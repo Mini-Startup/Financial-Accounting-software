@@ -1,8 +1,8 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { useUser } from '@clerk/nextjs';
-import { apiFetch } from '@/utils/apiClient';
+import { useUser, useAuth } from '@clerk/nextjs';
+import { apiFetch, setAuthTokenProvider } from '@/utils/apiClient';
 
 export interface UserPermission {
   feature: string;
@@ -54,15 +54,23 @@ export function AuthPermissionsProvider({
   children: React.ReactNode;
   isDevBypass?: boolean;
 }) {
+  const effectiveDevBypass = isDevBypass && process.env.NODE_ENV === 'development';
   const { user, isLoaded } = useUser();
+  const { getToken } = useAuth();
+
+  useEffect(() => {
+    setAuthTokenProvider(() => getToken());
+    return () => setAuthTokenProvider(null);
+  }, [getToken]);
+
   const [role, setRole] = useState<UserRoleInfo | null>(() => {
-    if (isDevBypass) {
+    if (effectiveDevBypass) {
       return { id: 'dev_admin_user', name: 'Owner', isOwner: true, isAdmin: true };
     }
     return null;
   });
   const [permissions, setPermissions] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState<boolean>(!isDevBypass);
+  const [loading, setLoading] = useState<boolean>(!effectiveDevBypass);
 
   const fetchProfile = useCallback(async (currentUserId: string) => {
     try {
@@ -94,7 +102,7 @@ export function AuthPermissionsProvider({
   }, []);
 
   useEffect(() => {
-    if (isDevBypass && !user?.id) {
+    if (effectiveDevBypass && !user?.id) {
       if (typeof window !== 'undefined') {
         (window as any).__BIZZMATE_USER_ID__ = 'dev_admin_user';
       }
@@ -115,7 +123,7 @@ export function AuthPermissionsProvider({
         delete (window as any).__BIZZMATE_USER_ID__;
       }
     }
-  }, [user?.id, isLoaded, fetchProfile, isDevBypass]);
+  }, [user?.id, isLoaded, fetchProfile, effectiveDevBypass]);
 
   const refreshPermissions = async () => {
     if (user?.id) {
@@ -146,8 +154,8 @@ export function AuthPermissionsProvider({
   return (
     <AuthPermissionsContext.Provider
       value={{
-        userId: user?.id || (isDevBypass ? 'dev_admin_user' : null),
-        userName: user?.fullName || user?.firstName || (isDevBypass ? 'Administrator' : null),
+        userId: user?.id || (effectiveDevBypass ? 'dev_admin_user' : null),
+        userName: user?.fullName || user?.firstName || (effectiveDevBypass ? 'Administrator' : null),
         userEmail: user?.primaryEmailAddress?.emailAddress || (isDevBypass ? 'admin@bizzmate.com' : null),
         role,
         roleName,

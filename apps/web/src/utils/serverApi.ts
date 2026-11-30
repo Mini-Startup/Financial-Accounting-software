@@ -19,10 +19,14 @@ export async function serverFetch(endpoint: string, options: RequestInit = {}): 
     } catch {}
   }
 
+  let token: string | null = null;
   if (!userId) {
     try {
       const session = await auth();
       userId = session?.userId || null;
+      if (session?.getToken) {
+        token = await session.getToken();
+      }
     } catch {
       // In background tasks or static generation without request context
     }
@@ -32,6 +36,9 @@ export async function serverFetch(endpoint: string, options: RequestInit = {}): 
   const url = endpoint.startsWith('http') ? endpoint : `${baseUrl}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
   const headers = new Headers(options.headers || {});
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
   if (userId && !headers.has('x-user-id')) {
     headers.set('x-user-id', userId);
   }

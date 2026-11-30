@@ -1,46 +1,47 @@
 import { Router } from 'express';
 import { exchangesService } from './services';
+import { requirePermission } from '../../middleware/auth';
 
 const router = Router();
 
-router.post('/', async (req, res, next) => {
+router.post('/', requirePermission('EXCHANGES', 'CREATE'), async (req, res, next) => {
   try {
     const result = await exchangesService.create(req.body);
     res.status(201).json(result);
   } catch (err) { next(err); }
 });
 
-router.get('/', async (req, res, next) => {
+router.get('/', requirePermission('EXCHANGES', 'VIEW'), async (req, res, next) => {
   try {
     const result = await exchangesService.findAll();
     res.json(result);
   } catch (err) { next(err); }
 });
 
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', requirePermission('EXCHANGES', 'VIEW'), async (req, res, next) => {
   try {
-    const result = await exchangesService.findOne(req.params.id);
+    const result = await exchangesService.findOne(String(req.params.id));
     res.json(result);
   } catch (err) { next(err); }
 });
 
-router.get('/:id/impact', async (req, res, next) => {
+router.get('/:id/impact', requirePermission('EXCHANGES', 'VIEW'), async (req, res, next) => {
   try {
-    const result = await exchangesService.getImpact(req.params.id);
+    const result = await exchangesService.getImpact(String(req.params.id));
     res.json(result);
   } catch (err) { next(err); }
 });
 
-router.patch('/:id', async (req, res, next) => {
+router.patch('/:id', requirePermission('EXCHANGES', 'EDIT'), async (req, res, next) => {
   try {
-    const result = await exchangesService.update(req.params.id, req.body);
+    const result = await exchangesService.update(String(req.params.id), req.body);
     res.json(result);
   } catch (err) { next(err); }
 });
 
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requirePermission('EXCHANGES', 'DELETE'), async (req, res, next) => {
   try {
-    const result = await exchangesService.remove(req.params.id);
+    const result = await exchangesService.remove(String(req.params.id));
     res.json(result);
   } catch (err) { next(err); }
 });

@@ -6,6 +6,7 @@ import { RouteScrollReset } from "@/components/navigation/RouteScrollReset";
 import { TradeImportProvider } from "@/components/trades/TradeImportContext";
 import { TopBarProvider } from "@/context/TopBarContext";
 import { TableSearchProvider } from "@/context/TableSearchContext";
+import { RoutePermissionGate } from "@/components/auth/RoutePermissionGate";
 
 export default function AppLayout({
   children,
@@ -28,7 +29,7 @@ export default function AppLayout({
               <TopBar />
               <main id="main-content-scroll" className="flex-1 p-3.5 md:p-5 lg:p-6 overflow-y-auto bg-slate-50/50">
                 <div className="max-w-425 w-full mx-auto">
-                  {children}
+                  <RoutePermissionGate>{children}</RoutePermissionGate>
                 </div>
               </main>
             </div>

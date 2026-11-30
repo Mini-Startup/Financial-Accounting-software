@@ -4,9 +4,16 @@ export interface ApiFetchOptions extends RequestInit {
   userId?: string | null;
 }
 
+type TokenProvider = () => Promise<string | null>;
+let authTokenProvider: TokenProvider | null = null;
+
+export function setAuthTokenProvider(provider: TokenProvider | null) {
+  authTokenProvider = provider;
+}
+
 /**
  * Enhanced fetch wrapper for API communication.
- * Automatically attaches authenticated user identification and handles 403 / 401 errors.
+ * Automatically attaches verified Clerk JWT (and dev user ID in local dev) and handles 403 / 401 errors.
  */
 export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}): Promise<Response> {
   const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -14,7 +21,18 @@ export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}):
 
   const headers = new Headers(options.headers || {});
 
-  // Attach user ID if provided or present in window.__CLERK_USER_ID__
+  if (authTokenProvider && !headers.has('Authorization')) {
+    try {
+      const token = await authTokenProvider();
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+    } catch {
+      // Fallback to header if token retrieval fails
+    }
+  }
+
+  // Attach user ID in local dev / fallback
   const activeUserId =
     options.userId ||
     (typeof window !== 'undefined' ? (window as any).__BIZZMATE_USER_ID__ : null);

@@ -12,6 +12,13 @@ const FRONTEND_URL = process.env.FRONTEND_URL || "https://finance-frontend-weld.
 
 // ─── Security & Performance Optimizations ────────────
 app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
 
 // Response timing header for debugging and profiling
 app.use((req, res, next) => {
@@ -44,6 +51,9 @@ app.use(cors({
       origin.endsWith('.vercel.app')
     ) {
       return callback(null, true);
+    }
+    if (process.env.NODE_ENV === 'production') {
+      return callback(new Error('Not allowed by CORS'));
     }
     return callback(null, true);
   },

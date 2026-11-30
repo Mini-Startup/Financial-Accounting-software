@@ -54,11 +54,11 @@ export class RoleService {
       throw new ForbiddenException('Cannot create roles named Owner or Admin.');
     }
 
-    const existing = await prisma.role.findUnique({
-      where: { name: cleanName },
+    const existing = await prisma.role.findFirst({
+      where: { name: { equals: cleanName, mode: 'insensitive' }, isDeleted: false },
     });
     if (existing) {
-      throw new BadRequestException(`A role named "${cleanName}" already exists.`);
+      throw new BadRequestException(`A role named "${existing.name}" already exists.`);
     }
 
     const newRole = await prisma.role.create({
@@ -128,11 +128,15 @@ export class RoleService {
       if (role.isSystem) {
         throw new BadRequestException('System role names cannot be renamed.');
       }
-      const existing = await prisma.role.findUnique({
-        where: { name: data.name.trim() },
+      const existing = await prisma.role.findFirst({
+        where: {
+          name: { equals: data.name.trim(), mode: 'insensitive' },
+          id: { not: roleId },
+          isDeleted: false,
+        },
       });
       if (existing) {
-        throw new BadRequestException(`A role named "${data.name.trim()}" already exists.`);
+        throw new BadRequestException(`A role named "${existing.name}" already exists.`);
       }
     }
 

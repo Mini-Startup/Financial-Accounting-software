@@ -32,7 +32,7 @@ router.post('/trade-import/confirm', requirePermission('TRADES', 'IMPORT'), asyn
   } catch (err) { next(err); }
 });
 
-router.post('/trade-import/save-debug-sample', async (req, res, next) => {
+router.post('/trade-import/save-debug-sample', requirePermission('TRADES', 'IMPORT'), async (req, res, next) => {
   try {
     const { fileName, csvContent } = req.body || {};
     if (!csvContent) {
@@ -45,7 +45,8 @@ router.post('/trade-import/save-debug-sample', async (req, res, next) => {
       fs.mkdirSync(dir, { recursive: true });
     }
 
-    const targetFile = path.join(dir, `sample_${Date.now()}_${fileName || 'debug'}.csv`);
+    const safeFileName = path.basename(String(fileName || 'debug')).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const targetFile = path.join(dir, `sample_${Date.now()}_${safeFileName}.csv`);
     fs.writeFileSync(targetFile, csvContent, 'utf8');
 
     console.log(`[DEBUG SAMPLE CSV SAVED] => ${targetFile}`);

@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { brokeragesService } from './services';
+import { requirePermission } from '../../middleware/auth';
 
 const router = Router();
 
 /**
  * POST /brokerages/calculate
  */
-router.post('/calculate', async (req, res, next) => {
+router.post('/calculate', requirePermission('BROKERAGE', 'VIEW'), async (req, res, next) => {
   try {
     const result = await brokeragesService.calculate(req.body);
     res.json(result);
@@ -16,7 +17,7 @@ router.post('/calculate', async (req, res, next) => {
 /**
  * GET /brokerages/resolve
  */
-router.get('/resolve', async (req, res, next) => {
+router.get('/resolve', requirePermission('BROKERAGE', 'VIEW'), async (req, res, next) => {
   try {
     const { accountId, appliesTo, scriptId, direction } = req.query;
     const result = await brokeragesService.resolve(
@@ -29,7 +30,7 @@ router.get('/resolve', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/bulk', async (req, res, next) => {
+router.post('/bulk', requirePermission('BROKERAGE', 'CREATE'), async (req, res, next) => {
   try {
     const rules = Array.isArray(req.body) ? req.body : req.body.rules;
     const result = await brokeragesService.upsertBulk(rules);
@@ -37,7 +38,7 @@ router.post('/bulk', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/bulk-delete', async (req, res, next) => {
+router.post('/bulk-delete', requirePermission('BROKERAGE', 'DELETE'), async (req, res, next) => {
   try {
     const ids = Array.isArray(req.body) ? req.body : req.body.ids;
     const result = await brokeragesService.removeBulk(ids);
@@ -45,14 +46,14 @@ router.post('/bulk-delete', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/', async (req, res, next) => {
+router.post('/', requirePermission('BROKERAGE', 'CREATE'), async (req, res, next) => {
   try {
     const result = await brokeragesService.create(req.body);
     res.status(201).json(result);
   } catch (err) { next(err); }
 });
 
-router.get('/', async (req, res, next) => {
+router.get('/', requirePermission('BROKERAGE', 'VIEW'), async (req, res, next) => {
   try {
     const { accountId, appliesTo, scriptId } = req.query;
     const result = await brokeragesService.findAll({
@@ -64,11 +65,11 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get('/account/:accountId', async (req, res, next) => {
+router.get('/account/:accountId', requirePermission('BROKERAGE', 'VIEW'), async (req, res, next) => {
   try {
     const { appliesTo, scriptId, direction } = req.query;
     const result = await brokeragesService.resolve(
-      req.params.accountId,
+      String(req.params.accountId),
       (appliesTo as 'CLIENT' | 'BROKER') || 'CLIENT',
       scriptId as string | undefined,
       direction as 'BUY' | 'SELL' | undefined,
@@ -77,23 +78,23 @@ router.get('/account/:accountId', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', requirePermission('BROKERAGE', 'VIEW'), async (req, res, next) => {
   try {
-    const result = await brokeragesService.findOne(req.params.id);
+    const result = await brokeragesService.findOne(String(req.params.id));
     res.json(result);
   } catch (err) { next(err); }
 });
 
-router.patch('/:id', async (req, res, next) => {
+router.patch('/:id', requirePermission('BROKERAGE', 'EDIT'), async (req, res, next) => {
   try {
-    const result = await brokeragesService.update(req.params.id, req.body);
+    const result = await brokeragesService.update(String(req.params.id), req.body);
     res.json(result);
   } catch (err) { next(err); }
 });
 
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requirePermission('BROKERAGE', 'DELETE'), async (req, res, next) => {
   try {
-    const result = await brokeragesService.remove(req.params.id);
+    const result = await brokeragesService.remove(String(req.params.id));
     res.json(result);
   } catch (err) { next(err); }
 });

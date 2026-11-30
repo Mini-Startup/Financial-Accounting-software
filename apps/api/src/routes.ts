@@ -1,5 +1,5 @@
 import type { Application } from 'express';
-import { authenticateUser } from './middleware/auth';
+import { authenticateUser, requireAuth } from './middleware/auth';
 import accountMastersRouter from './features/account-masters/routes';
 import brokeragesRouter from './features/brokerages/routes';
 import currenciesRouter from './features/currencies/routes';
@@ -26,8 +26,9 @@ export function registerRoutes(app: Application) {
     res.json({ status: 'ok', service: 'Financial Accounting API' });
   });
 
-  // Global authentication extractor
+  // Global authentication extractor + baseline auth gate for all API routes
   app.use(authenticateUser);
+  app.use(requireAuth);
 
   // User & Role Management (RBAC)
   app.use('/users', usersRouter);

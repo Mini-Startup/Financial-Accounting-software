@@ -8,16 +8,12 @@ const router = Router();
 // Get current logged-in user profile & active permissions
 router.get('/me', async (req, res, next) => {
   try {
-    const rawUserId =
-      (req.headers['x-user-id'] as string) ||
-      (req.headers['authorization']?.replace(/^Bearer\s+/i, '') as string);
-
-    if (!rawUserId) {
-      res.status(401).json({ error: 'Unauthorized', message: 'User identification header missing.' });
+    if (!req.user) {
+      res.status(401).json({ error: 'Unauthorized', message: 'Authentication required.' });
       return;
     }
 
-    const profile = await userService.getCurrentUserProfile(rawUserId);
+    const profile = await userService.getCurrentUserProfile(req.user.id);
     res.json(profile);
   } catch (err) {
     next(err);

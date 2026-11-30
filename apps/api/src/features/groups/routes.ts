@@ -1,9 +1,14 @@
 import { Router } from 'express';
 import { groupsService } from './services';
+import { requirePermission } from '../../middleware/auth';
 
 const router = Router();
 
-router.get('/', async (_req, res, next) => {
+router.get('/', requirePermission([
+  { feature: 'ACCOUNT_MASTER', action: 'VIEW' },
+  { feature: 'CLIENTS', action: 'VIEW' },
+  { feature: 'BROKERS', action: 'VIEW' },
+]), async (_req, res, next) => {
   try {
     const result = await groupsService.findAll();
     res.json(result);

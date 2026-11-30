@@ -77,7 +77,7 @@ const sections: NavSection[] = [
       { name: "Scripts",   path: "/scripts",       icon: ScrollText,      feature: "SCRIPTS" },
       { name: "Exchanges", path: "/exchanges",     icon: Globe,           feature: "EXCHANGES" },
       { name: "Currencies", path: "/currencies",   icon: Coins,           feature: "CURRENCIES" },
-      { name: "Expiry Dates", path: "/expiry-dates", icon: Calendar,       feature: "SCRIPTS" },
+      { name: "Expiry Dates", path: "/expiry-dates", icon: Calendar,       feature: "EXPIRY_DATES" },
       { name: "Brokerage", path: "/brokerage",     icon: Percent,         feature: "BROKERAGE" },
       { name: "Others",    path: "/account-master", icon: Layers,          feature: "ACCOUNT_MASTER" },
     ],
@@ -149,8 +149,8 @@ const sections: NavSection[] = [
     icon: ShieldCheckIcon,
     children: [
       { name: "Users & Roles", path: "/users", icon: Users, feature: "USER_MANAGEMENT" },
-      { name: "File Import Rules", path: "/file-import-rules", icon: Sliders, feature: "TRADES" },
-      { name: "Recycle Bin", path: "/recycle-bin", icon: RotateCcw },
+      { name: "File Import Rules", path: "/file-import-rules", icon: Sliders, feature: "FILE_IMPORT_RULES" },
+      { name: "Recycle Bin", path: "/recycle-bin", icon: RotateCcw, feature: "RECYCLE_BIN" },
     ],
   },
 ];

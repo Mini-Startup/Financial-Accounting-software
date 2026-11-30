@@ -5,21 +5,13 @@ import { requirePermission } from '../../middleware/auth';
 const router = Router();
 
 const canAccessRecycleBin = requirePermission([
+  { feature: 'RECYCLE_BIN', action: 'VIEW' },
   { feature: 'SETTINGS', action: 'VIEW' },
-  { feature: 'TRADES', action: 'VIEW' },
-  { feature: 'ACCOUNT_MASTER', action: 'VIEW' },
-  { feature: 'VOUCHERS', action: 'VIEW' },
-  { feature: 'CLOSING_RATES', action: 'VIEW' },
-  { feature: 'SCRIPTS', action: 'VIEW' },
 ]);
 
 const canRestoreItems = requirePermission([
+  { feature: 'RECYCLE_BIN', action: 'RESTORE' },
   { feature: 'SETTINGS', action: 'EDIT' },
-  { feature: 'TRADES', action: 'CREATE' },
-  { feature: 'ACCOUNT_MASTER', action: 'CREATE' },
-  { feature: 'VOUCHERS', action: 'CREATE' },
-  { feature: 'CLOSING_RATES', action: 'CREATE' },
-  { feature: 'SCRIPTS', action: 'CREATE' },
 ]);
 
 // GET /recycle-bin - List deleted items with filtering & search

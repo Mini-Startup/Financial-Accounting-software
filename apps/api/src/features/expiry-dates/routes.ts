@@ -1,16 +1,21 @@
 import { Router } from 'express';
 import { expiryDatesService } from './services';
+import { requirePermission } from '../../middleware/auth';
 
 const router = Router();
 
-router.post('/', async (req, res, next) => {
+router.post('/', requirePermission('EXPIRY_DATES', 'CREATE'), async (req, res, next) => {
   try {
     const result = await expiryDatesService.create(req.body);
     res.status(201).json(result);
   } catch (err) { next(err); }
 });
 
-router.get('/', async (req, res, next) => {
+router.get('/', requirePermission([
+  { feature: 'EXPIRY_DATES', action: 'VIEW' },
+  { feature: 'TRADES', action: 'VIEW' },
+  { feature: 'CLOSING_RATES', action: 'VIEW' },
+]), async (req, res, next) => {
   try {
     const activeOnly = req.query.activeOnly === 'true' || req.query.active === 'true';
     const minDate = req.query.minDate as string | undefined;
@@ -25,23 +30,23 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', requirePermission('EXPIRY_DATES', 'VIEW'), async (req, res, next) => {
   try {
-    const result = await expiryDatesService.findOne(req.params.id);
+    const result = await expiryDatesService.findOne(String(req.params.id));
     res.json(result);
   } catch (err) { next(err); }
 });
 
-router.patch('/:id', async (req, res, next) => {
+router.patch('/:id', requirePermission('EXPIRY_DATES', 'EDIT'), async (req, res, next) => {
   try {
-    const result = await expiryDatesService.update(req.params.id, req.body);
+    const result = await expiryDatesService.update(String(req.params.id), req.body);
     res.json(result);
   } catch (err) { next(err); }
 });
 
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requirePermission('EXPIRY_DATES', 'DELETE'), async (req, res, next) => {
   try {
-    const result = await expiryDatesService.remove(req.params.id);
+    const result = await expiryDatesService.remove(String(req.params.id));
     res.json(result);
   } catch (err) { next(err); }
 });
