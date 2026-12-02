@@ -1,18 +1,42 @@
-import { NotFoundException } from '../../errors';
+import { NotFoundException, BadRequestException } from '../../errors';
 import { prisma, Prisma } from '../../database';
 import { CreateExpiryDateInput, ExpiryDateFilter, UpdateExpiryDateInput } from './types';
 
+function parseCanonicalExpiry(rawDate: string, normalizedDateInput?: string | Date): { canonicalDate: string; utcMidnight: Date } {
+  const cleaned = String(rawDate || '').trim();
+  const ymd = cleaned.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/);
+  if (ymd) {
+    const y = parseInt(ymd[1], 10);
+    const m = parseInt(ymd[2], 10);
+    const d = parseInt(ymd[3], 10);
+    const utcMidnight = new Date(Date.UTC(y, m - 1, d));
+    const canonicalDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    return { canonicalDate, utcMidnight };
+  }
+  const dmy = cleaned.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})(?:[T\s].*)?$/);
+  if (dmy) {
+    const d = parseInt(dmy[1], 10);
+    const m = parseInt(dmy[2], 10);
+    let y = parseInt(dmy[3], 10);
+    if (y < 100) y += 2000;
+    const utcMidnight = new Date(Date.UTC(y, m - 1, d));
+    const canonicalDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    return { canonicalDate, utcMidnight };
+  }
+  const fallback = normalizedDateInput ? new Date(normalizedDateInput) : new Date(cleaned);
+  const valid = isNaN(fallback.getTime()) ? new Date() : fallback;
+  const y = valid.getUTCFullYear();
+  const m = valid.getUTCMonth() + 1;
+  const d = valid.getUTCDate();
+  return {
+    canonicalDate: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+    utcMidnight: new Date(Date.UTC(y, m - 1, d)),
+  };
+}
+
 export class ExpiryDatesService {
   async create(data: CreateExpiryDateInput) {
-    const rawDate = data.date.trim();
-    const normalizedDate = data.normalizedDate ? new Date(data.normalizedDate) : new Date(rawDate);
-
-    return prisma.expiryDate.create({
-      data: {
-        date: rawDate,
-        normalizedDate: isNaN(normalizedDate.getTime()) ? new Date() : normalizedDate,
-      },
-    });
+    return this.upsertExpiry(data.date, data.normalizedDate ? new Date(data.normalizedDate) : undefined);
   }
 
   async findAll(filter?: ExpiryDateFilter) {
@@ -68,7 +92,25 @@ export class ExpiryDatesService {
   }
 
   async remove(id: string) {
-    await this.findOne(id);
+    const existing = await this.findOne(id);
+    const targetCanonical = parseCanonicalExpiry(existing.date, existing.normalizedDate).canonicalDate;
+
+    const tradesWithExpiry = await prisma.trade.findMany({
+      where: { isDeleted: false, expiry: { not: null } },
+      select: { expiry: true },
+    });
+
+    const usedCount = tradesWithExpiry.filter((t) => {
+      if (!t.expiry) return false;
+      return parseCanonicalExpiry(t.expiry).canonicalDate === targetCanonical;
+    }).length;
+
+    if (usedCount > 0) {
+      throw new BadRequestException(
+        `Cannot delete Expiry Date (${targetCanonical}): It is referenced by ${usedCount} trade(s) (open or settled).`
+      );
+    }
+
     return prisma.expiryDate.update({
       where: { id },
       data: {
@@ -79,21 +121,39 @@ export class ExpiryDatesService {
   }
 
   async upsertExpiry(dateStr: string, normalizedDate?: Date) {
-    const trimmed = dateStr.trim();
-    const finalNorm = normalizedDate && !isNaN(normalizedDate.getTime())
-      ? normalizedDate
-      : new Date(trimmed);
+    const { canonicalDate, utcMidnight } = parseCanonicalExpiry(dateStr, normalizedDate);
+    const dayStart = new Date(Date.UTC(utcMidnight.getUTCFullYear(), utcMidnight.getUTCMonth(), utcMidnight.getUTCDate(), 0, 0, 0, 0));
+    const dayEnd = new Date(Date.UTC(utcMidnight.getUTCFullYear(), utcMidnight.getUTCMonth(), utcMidnight.getUTCDate(), 23, 59, 59, 999));
 
-    return prisma.expiryDate.upsert({
-      where: { date: trimmed },
-      update: {
-        normalizedDate: isNaN(finalNorm.getTime()) ? new Date() : finalNorm,
-        isDeleted: false,
-        deletedAt: null,
+    const existing = await prisma.expiryDate.findFirst({
+      where: {
+        OR: [
+          { date: canonicalDate },
+          { date: dateStr.trim() },
+          { normalizedDate: { gte: dayStart, lte: dayEnd } },
+        ],
       },
-      create: {
-        date: trimmed,
-        normalizedDate: isNaN(finalNorm.getTime()) ? new Date() : finalNorm,
+      orderBy: { isDeleted: 'asc' },
+    });
+
+    if (existing) {
+      if (existing.isDeleted || existing.date !== canonicalDate) {
+        return prisma.expiryDate.update({
+          where: { id: existing.id },
+          data: {
+            normalizedDate: utcMidnight,
+            isDeleted: false,
+            deletedAt: null,
+          },
+        });
+      }
+      return existing;
+    }
+
+    return prisma.expiryDate.create({
+      data: {
+        date: canonicalDate,
+        normalizedDate: utcMidnight,
       },
     });
   }
