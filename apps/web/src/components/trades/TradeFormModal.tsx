@@ -7,7 +7,7 @@ import { generateSecurityName, formatExpiryToDDMMMYY } from '@/utils/securityNam
 import { validateTradeForm } from '@/utils/validators';
 import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
 import { useScrollLock } from '../../hooks/useScrollLock';
-import { X, Lock, Trash2, ShieldCheck, RotateCcw, Check, Sparkles, Loader2, ArrowUpDown } from 'lucide-react';
+import { X, Lock, Trash2, ShieldCheck, RotateCcw, Check, Sparkles, Loader2, ArrowUpDown, Plus } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { notify } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
@@ -94,8 +94,25 @@ export function TradeFormModal({
   const [marketRate, setMarketRate] = useState(originalValues.marketRate);
 
   const [expiryList, setExpiryList] = useState<any[]>([]);
+  const [localClients, setLocalClients] = useState<any[]>(clients);
+  const [localBrokers, setLocalBrokers] = useState<any[]>(brokers);
+  const [quickAccountModal, setQuickAccountModal] = useState<{
+    type: 'CLIENT' | 'BROKER';
+    name: string;
+    code: string;
+    saving: boolean;
+  } | null>(null);
+  const hasAutoSelectedExpiryRef = useRef<boolean>(false);
   const [isCustomExpiry, setIsCustomExpiry] = useState<boolean>(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setLocalClients(clients);
+  }, [clients]);
+
+  useEffect(() => {
+    setLocalBrokers(brokers);
+  }, [brokers]);
 
   // Reset form to original values whenever initialTrade changes
   useEffect(() => {
@@ -138,8 +155,8 @@ export function TradeFormModal({
     () => script?.exchangeId || script?.exchange?.id || initialTrade?.exchangeId || initialTrade?.exchange?.id || '',
     [script, initialTrade]
   );
-  const client = useMemo(() => (clients || []).find((c) => c.id === clientId), [clients, clientId]);
-  const broker = useMemo(() => (brokers || []).find((b) => b.id === brokerId), [brokers, brokerId]);
+  const client = useMemo(() => (localClients || []).find((c) => c.id === clientId), [localClients, clientId]);
+  const broker = useMemo(() => (localBrokers || []).find((b) => b.id === brokerId), [localBrokers, brokerId]);
 
   const currSym = formatCurrencySymbol(script?.currency?.symbol, script?.currency?.code);
 
@@ -164,9 +181,10 @@ export function TradeFormModal({
       });
   }, [expiryList, date]);
 
-  // Auto-select nearest active expiry date when creating a new trade if not already set
+  // Auto-select nearest active expiry date ONCE when creating a new trade
   useEffect(() => {
-    if (!initialTrade && !expiryDate && expiryOptions.length > 0) {
+    if (!initialTrade && !hasAutoSelectedExpiryRef.current && !expiryDate && expiryOptions.length > 0) {
+      hasAutoSelectedExpiryRef.current = true;
       setExpiryDate(expiryOptions[0].value);
     }
   }, [initialTrade, expiryDate, expiryOptions]);
@@ -657,13 +675,25 @@ export function TradeFormModal({
             {/* Row 3: Client & Broker */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Client Account <span className="text-rose-500">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide">
+                    Client Account <span className="text-rose-500">*</span>
+                  </label>
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => setQuickAccountModal({ type: 'CLIENT', name: '', code: '', saving: false })}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-[#2652C8] hover:bg-blue-100 border border-blue-200/80 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-2.5 h-2.5" />
+                      <span>New Client</span>
+                    </button>
+                  )}
+                </div>
                 <div className={cn(touched.clientId && errors.accountId && 'rounded-lg ring-2 ring-rose-200 border-rose-400')}>
                   <UniversalDropdown
                     value={clientId}
-                    options={(clients || []).map((c) => ({
+                    options={(localClients || []).map((c) => ({
                       value: c.id,
                       label: `${c.code ? `${c.code} - ` : ''}${c.name || 'Unnamed'}`,
                     }))}
@@ -679,13 +709,25 @@ export function TradeFormModal({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Broker Account <span className="text-rose-500">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide">
+                    Broker Account <span className="text-rose-500">*</span>
+                  </label>
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => setQuickAccountModal({ type: 'BROKER', name: '', code: '', saving: false })}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-[#2652C8] hover:bg-blue-100 border border-blue-200/80 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-2.5 h-2.5" />
+                      <span>New Broker</span>
+                    </button>
+                  )}
+                </div>
                 <div className={cn(touched.brokerId && !brokerId && 'rounded-lg ring-2 ring-rose-200 border-rose-400')}>
                   <UniversalDropdown
                     value={brokerId}
-                    options={(brokers || []).map((b) => ({
+                    options={(localBrokers || []).map((b) => ({
                       value: b.id,
                       label: `${b.code ? `${b.code} - ` : ''}${b.name || 'Unnamed'}`,
                     }))}
@@ -948,6 +990,114 @@ export function TradeFormModal({
           </div>
         </form>
       </div>
+
+      {/* Inline Quick Create Client / Broker Modal */}
+      {quickAccountModal && (
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !quickAccountModal.saving) {
+              setQuickAccountModal(null);
+            }
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150"
+        >
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden animate-in zoom-in-95 duration-150">
+            <div className="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#2652C8] border border-blue-200">
+                  {quickAccountModal.type === 'CLIENT' ? 'Client' : 'Broker'}
+                </span>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Add New {quickAccountModal.type === 'CLIENT' ? 'Client' : 'Broker'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickAccountModal(null)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wide mb-1">
+                  Account Code <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  value={quickAccountModal.code}
+                  onChange={(e) => setQuickAccountModal((p) => (p ? { ...p, code: e.target.value.toUpperCase() } : null))}
+                  placeholder={quickAccountModal.type === 'CLIENT' ? 'e.g. CL01' : 'e.g. BR01'}
+                  className="w-full h-9 px-3 text-xs font-mono font-semibold rounded-lg border border-slate-200 focus:outline-none focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wide mb-1">
+                  Account Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={quickAccountModal.name}
+                  onChange={(e) => setQuickAccountModal((p) => (p ? { ...p, name: e.target.value } : null))}
+                  placeholder={quickAccountModal.type === 'CLIENT' ? 'Client full name' : 'Broker full name'}
+                  className="w-full h-9 px-3 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15"
+                />
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setQuickAccountModal(null)}
+                disabled={quickAccountModal.saving}
+                className="h-8.5 px-3.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={quickAccountModal.saving || !quickAccountModal.code.trim() || !quickAccountModal.name.trim()}
+                onClick={async () => {
+                  if (!quickAccountModal) return;
+                  setQuickAccountModal((p) => (p ? { ...p, saving: true } : null));
+                  try {
+                    const res = await apiFetch('/account-masters', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        code: quickAccountModal.code.trim(),
+                        name: quickAccountModal.name.trim(),
+                        groupName: quickAccountModal.type === 'CLIENT' ? 'Sundry Debtors' : 'Sundry Creditors',
+                      }),
+                    });
+                    if (!res.ok) {
+                      const err = await res.json().catch(() => ({}));
+                      throw new Error(err.message || 'Failed to create account');
+                    }
+                    const created = await res.json();
+                    if (quickAccountModal.type === 'CLIENT') {
+                      setLocalClients((prev) => [...prev, created]);
+                      setClientId(created.id);
+                    } else {
+                      setLocalBrokers((prev) => [...prev, created]);
+                      setBrokerId(created.id);
+                    }
+                    notify.success(`${quickAccountModal.type === 'CLIENT' ? 'Client' : 'Broker'} "${created.code}" created and selected!`);
+                    setQuickAccountModal(null);
+                  } catch (err: any) {
+                    notify.error(err.message || 'Failed to create account');
+                    setQuickAccountModal((p) => (p ? { ...p, saving: false } : null));
+                  }
+                }}
+                className="h-8.5 px-4 text-xs font-semibold text-white bg-[#2652C8] hover:bg-[#1E42A8] rounded-lg shadow-xs cursor-pointer disabled:opacity-60"
+              >
+                {quickAccountModal.saving ? 'Creating…' : 'Create & Select'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog

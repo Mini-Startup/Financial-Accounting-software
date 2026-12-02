@@ -3,6 +3,7 @@ import { prisma, Prisma } from '../../database';
 import { brokeragesService } from '../brokerages/services';
 import { calculateTradeRates, round } from '../../utils/brokerage';
 import { generateSecurityName } from './securityName';
+import { expiryDatesService } from '../expiry-dates/services';
 
 import { parseFlexibleDate } from '../Trade_FnO/services';
 
@@ -66,6 +67,11 @@ export class TradesService {
         marketLot: resolvedLot,
         tradeType: data.tradeType,
       });
+    }
+
+    // Persist custom expiry date into expiry_dates master table (deduplicated)
+    if (data.expiry && String(data.expiry).trim()) {
+      await expiryDatesService.upsertExpiry(String(data.expiry).trim()).catch(() => {});
     }
 
     const canonicalSecName = generateSecurityName({
@@ -294,6 +300,11 @@ export class TradesService {
 
     const targetScript = data.scriptId ? await prisma.script.findUnique({ where: { id: data.scriptId } }) : existing.script;
     const targetExpiry = data.expiry !== undefined ? data.expiry : existing.expiry;
+    // Persist custom expiry date into expiry_dates master table (deduplicated)
+    if (data.expiry && String(data.expiry).trim()) {
+      await expiryDatesService.upsertExpiry(String(data.expiry).trim()).catch(() => {});
+    }
+
     const canonicalSecName = generateSecurityName({
       scriptFullName: targetScript?.fullName || existing.script?.fullName,
       scriptShortName: targetScript?.shortName || existing.script?.shortName,
