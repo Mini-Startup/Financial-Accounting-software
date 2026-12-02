@@ -107,13 +107,24 @@ export function SearchableSelect({
     }
   };
 
-  const filteredOptions = isTyping
-    ? options.filter(
-        (opt) =>
-          opt.value.toUpperCase().includes(searchQuery.toUpperCase()) ||
-          opt.label.toUpperCase().includes(searchQuery.toUpperCase())
-      )
-    : options;
+  const filteredOptions = (() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!isTyping || !q) {
+      return [...options].sort((a, b) =>
+        a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true })
+      );
+    }
+    const score = (opt: { value: string; label: string }) => {
+      const v = opt.value.trim().toLowerCase();
+      const l = opt.label.trim().toLowerCase();
+      if (v === q || l === q) return 0;
+      if (v.startsWith(q) || l.startsWith(q)) return 1;
+      return 2;
+    };
+    return options
+      .filter((opt) => opt.value.toLowerCase().includes(q) || opt.label.toLowerCase().includes(q))
+      .sort((a, b) => score(a) - score(b) || a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true }));
+  })();
 
   const cleanAddLabel = addLabel.replace(/^\+\s*/, '');
 
