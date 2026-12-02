@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { UploadCloud, FileSpreadsheet, X } from 'lucide-react';
+import { UploadCloud, FileSpreadsheet, FileWarning, X } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
 export interface UniversalFileUploaderProps {
@@ -102,25 +102,81 @@ export function UniversalFileUploader({
 
   return (
     <div className={cn('flex flex-col gap-2 w-full', className)}>
-      {/* When a file is already selected, replace the dropzone with a clean file card */}
-      {fileName ? (
+      {/* Invalid file renders as a full dropzone-sized card (eliminates dead whitespace and allows instant replacement) */}
+      {fileName && isInvalid ? (
         <div
+          ref={dropZoneRef}
+          onDragEnter={handleDragEnter}
+          onDragLeave={handleDragLeave}
+          onDragOver={handleDragOver}
+          onDrop={handleDrop}
+          onClick={() => !isProcessing && fileInputRef.current?.click()}
           className={cn(
-            'flex items-center justify-between p-3.5 rounded-xl border transition-all animate-in fade-in duration-150',
-            isInvalid
-              ? 'bg-rose-50/70 border-rose-200'
-              : 'bg-white border-slate-200/90 shadow-2xs'
+            'relative flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-xl transition-all duration-200 cursor-pointer select-none text-center animate-in fade-in duration-150',
+            isDragging
+              ? 'border-blue-500 bg-blue-50/40 scale-[1.01]'
+              : 'border-rose-300/90 bg-rose-50/35 hover:border-rose-400 hover:bg-rose-50/55',
+            isProcessing && 'pointer-events-none opacity-80'
           )}
         >
-          <div className="flex items-center gap-3 min-w-0 mr-3">
-            <div
-              className={cn(
-                'w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border',
-                isInvalid
-                  ? 'bg-rose-100 text-rose-700 border-rose-200'
-                  : 'bg-blue-50 text-blue-600 border-blue-200'
-              )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={accept}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) validateAndSelect(f);
+            }}
+            className="hidden"
+          />
+
+          <div className="w-12 h-12 rounded-xl bg-rose-100/90 flex items-center justify-center text-rose-600 mb-2.5 shadow-xs border border-rose-200">
+            <FileWarning className="w-6 h-6 stroke-2" />
+          </div>
+
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 border border-rose-200/80 mb-1.5">
+            Invalid file
+          </span>
+
+          <h4 className="text-xs sm:text-sm font-semibold font-mono text-slate-900 truncate max-w-full px-4">
+            {fileName}
+          </h4>
+
+          <p className="text-xs text-slate-500 mt-1 max-w-sm">
+            {statusText || 'Unsupported format or mismatched columns. Drop a valid file here or browse to replace.'}
+          </p>
+
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!isProcessing) fileInputRef.current?.click();
+              }}
+              className="btn btn--secondary text-xs font-semibold py-1.5 px-4 shadow-xs"
             >
+              Browse Another File
+            </button>
+            {onClear && !isProcessing && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClear();
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-rose-700 hover:text-rose-800 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg shadow-xs transition-colors cursor-pointer"
+                title="Remove file"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Remove file</span>
+              </button>
+            )}
+          </div>
+        </div>
+      ) : fileName ? (
+        <div className="flex items-center justify-between p-3.5 rounded-xl border bg-white border-slate-200/90 shadow-2xs transition-all animate-in fade-in duration-150">
+          <div className="flex items-center gap-3 min-w-0 mr-3">
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border bg-blue-50 text-blue-600 border-blue-200">
               <FileSpreadsheet className="w-4.5 h-4.5" />
             </div>
             <div className="flex flex-col min-w-0">
@@ -128,15 +184,9 @@ export function UniversalFileUploader({
                 {fileName}
               </span>
               <div className="flex items-center gap-2 mt-0.5">
-                {isInvalid ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 bg-rose-100/70 px-2 py-0.2 rounded border border-rose-200/80">
-                    Invalid file
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-emerald-600 font-medium">
-                    {statusText || 'Ready for processing'}
-                  </span>
-                )}
+                <span className="text-[11px] text-emerald-600 font-medium">
+                  {statusText || 'Ready for processing'}
+                </span>
               </div>
             </div>
           </div>
