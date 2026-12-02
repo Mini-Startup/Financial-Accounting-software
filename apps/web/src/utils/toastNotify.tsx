@@ -96,7 +96,12 @@ export function showExecutiveToast(
     },
   }[alertStatus];
 
-  const hasBody = Boolean(description || (errors && errors.length > 0));
+  const rawColonIdx = !description && title.length > 45 ? title.indexOf(': ') : -1;
+  const displayTitle = rawColonIdx > 0 ? title.slice(0, rawColonIdx) : title;
+  const displayDescription =
+    description ?? (rawColonIdx > 0 ? title.slice(rawColonIdx + 2) : undefined);
+
+  const hasBody = Boolean(displayDescription || (errors && errors.length > 0));
   const hasProgress = typeof progress === 'number';
   const hasActions = Boolean(actionLabel || cancelLabel);
 
@@ -133,13 +138,13 @@ export function showExecutiveToast(
               </div>
 
               <div className="min-w-0 flex-1">
-                <h4 className="text-[13.5px] font-semibold text-slate-900 tracking-tight leading-snug break-words">
-                  {title}
-                </h4>
+                <p className="text-[13px] font-medium text-slate-900 tracking-tight leading-snug break-words">
+                  {displayTitle}
+                </p>
 
-                {description && (
-                  <p className="mt-0.5 text-[12.5px] text-slate-500 font-normal leading-relaxed break-words">
-                    {description}
+                {displayDescription && (
+                  <p className="mt-0.5 text-[12px] text-slate-500 font-normal leading-relaxed break-words">
+                    {displayDescription}
                   </p>
                 )}
 
