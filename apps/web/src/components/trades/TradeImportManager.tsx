@@ -977,13 +977,15 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
           <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="form-field">
-                <label className="text-xs font-semibold text-slate-700 uppercase tracking-wide flex items-center justify-between mb-1.5">
-                  <span className="flex items-center gap-1.5">
+                <label className="h-5 text-xs font-semibold text-slate-700 uppercase tracking-wide flex items-center justify-between gap-2 mb-1.5">
+                  <span className="flex items-center gap-1.5 whitespace-nowrap">
                     Select Broker <span className="text-rose-500">*</span>
                     {isLoadingBrokers && <RefreshCw className="w-3 h-3 text-blue-500 animate-spin" />}
                   </span>
                   {!selectedBrokerId && !isLoadingBrokers && (
-                    <span className="text-[10px] text-rose-600 font-bold bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">Required</span>
+                    <span className="text-[10px] text-rose-600 font-semibold bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap leading-none">
+                      Required
+                    </span>
                   )}
                 </label>
                 <UniversalDropdown
@@ -1002,10 +1004,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
               </div>
 
               <div className="form-field">
-                <label className="text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5 flex items-center justify-between">
-                  <span>Trade Format / Template</span>
+                <label className="h-5 text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5 flex items-center justify-between gap-2">
+                  <span className="whitespace-nowrap">Trade Format</span>
                   {detectedTemplate && (
-                    <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                    <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap leading-none">
                       Auto-detected
                     </span>
                   )}

@@ -112,7 +112,7 @@ export function UniversalFileUploader({
           onDrop={handleDrop}
           onClick={() => !isProcessing && fileInputRef.current?.click()}
           className={cn(
-            'relative flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-xl transition-all duration-200 cursor-pointer select-none text-center animate-in fade-in duration-150',
+            'relative flex flex-col items-center justify-center p-5 border-2 border-dashed rounded-xl transition-all duration-200 cursor-pointer select-none text-center animate-in fade-in duration-150',
             isDragging
               ? 'border-blue-500 bg-blue-50/40 scale-[1.01]'
               : 'border-rose-300/90 bg-rose-50/35 hover:border-rose-400 hover:bg-rose-50/55',
@@ -130,11 +130,11 @@ export function UniversalFileUploader({
             className="hidden"
           />
 
-          <div className="w-12 h-12 rounded-xl bg-rose-100/90 flex items-center justify-center text-rose-600 mb-2.5 shadow-xs border border-rose-200">
-            <FileWarning className="w-6 h-6 stroke-2" />
+          <div className="w-11 h-11 rounded-xl bg-rose-100/90 flex items-center justify-center text-rose-600 mb-2 shadow-xs border border-rose-200">
+            <FileWarning className="w-5 h-5 stroke-2" />
           </div>
 
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 border border-rose-200/80 mb-1.5">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-rose-100 text-rose-700 border border-rose-200/80 mb-1">
             Invalid file
           </span>
 
@@ -142,11 +142,11 @@ export function UniversalFileUploader({
             {fileName}
           </h4>
 
-          <p className="text-xs text-slate-500 mt-1 max-w-sm">
-            {statusText || 'Unsupported format or mismatched columns. Drop a valid file here or browse to replace.'}
+          <p className="text-xs text-slate-500 mt-0.5 max-w-sm">
+            {statusText || 'Unsupported format or mismatched columns. Drop or browse to replace.'}
           </p>
 
-          <div className="mt-4 flex items-center justify-center gap-2">
+          <div className="mt-3 flex items-center justify-center gap-2">
             <button
               type="button"
               onClick={(e) => {
