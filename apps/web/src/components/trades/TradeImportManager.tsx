@@ -396,8 +396,9 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     setFileName(file.name);
     setIsProcessing(true);
 
-    const isExcel = file.name.endsWith('.xlsx') || file.name.endsWith('.xls');
-    const isCsv = file.name.endsWith('.csv') || file.name.endsWith('.txt');
+    const lowerName = file.name.toLowerCase();
+    const isExcel = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls');
+    const isCsv = lowerName.endsWith('.csv') || lowerName.endsWith('.txt');
 
     if (!isExcel && !isCsv) {
       notify.error('Unsupported File Format', { description: 'Please upload an Excel (.xlsx, .xls) or CSV (.csv, .txt) file.' });
