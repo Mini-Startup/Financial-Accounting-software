@@ -1112,7 +1112,9 @@ export function UniversalSearch() {
   // ── TABLE MODE (`Ctrl+F`) COMPUTATIONS ───────────────────────────────
   const displayCols = useMemo(() => {
     if (!activeTable?.columns || activeTable.columns.length === 0) return [];
-    return activeTable.columns.slice(0, 4);
+    return activeTable.columns
+      .filter((col) => col.isDefault !== false)
+      .slice(0, 4);
   }, [activeTable?.columns]);
 
   const hasSelectedSpecificCols = Boolean(
@@ -1274,19 +1276,26 @@ export function UniversalSearch() {
   );
 
   const handleApplyTableAndClose = useCallback(
-    (selectedRecord?: any) => {
+    (selectedRecord?: any, matchedValue?: string) => {
       if (activeTable) {
-        activeTable.onSearchChange(tableInput);
+        if (selectedRecord) {
+          const fallbackColKey = displayCols[0]?.key || activeTable.columns[0]?.key || '';
+          const fallbackVal = fallbackColKey ? String(getRecordValue(selectedRecord, fallbackColKey) ?? '') : '';
+          const nextQuery = (matchedValue || fallbackVal || tableInput).trim();
+          activeTable.onSearchChange(nextQuery);
+          if (activeTable.onSelectRow) {
+            activeTable.onSelectRow(selectedRecord);
+          }
+        } else {
+          activeTable.onSearchChange(tableInput);
+        }
         if (activeTable.onAdvancedConditionsChange) {
           activeTable.onAdvancedConditionsChange(conditions.filter((c) => c.value?.trim()));
-        }
-        if (selectedRecord && activeTable.onSelectRow) {
-          activeTable.onSelectRow(selectedRecord);
         }
       }
       closeModal();
     },
-    [activeTable, tableInput, conditions, closeModal]
+    [activeTable, tableInput, conditions, closeModal, displayCols]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -1309,7 +1318,8 @@ export function UniversalSearch() {
       e.preventDefault();
       if (mode === 'table') {
         if (keyboardIndex >= 0 && filteredTableRows[keyboardIndex]) {
-          handleApplyTableAndClose(filteredTableRows[keyboardIndex].record);
+          const chosen = filteredTableRows[keyboardIndex];
+          handleApplyTableAndClose(chosen.record, chosen.matchedColumn?.value);
         } else {
           // Pressed Enter while typing directly -> apply query string to table filter
           handleApplyTableAndClose();
@@ -1787,7 +1797,7 @@ export function UniversalSearch() {
                       return (
                         <tr
                           key={rowId}
-                          onClick={() => handleApplyTableAndClose(row.record)}
+                          onClick={() => handleApplyTableAndClose(row.record, row.matchedColumn?.value)}
                           onMouseEnter={() => setHoveredId(rowId)}
                           onMouseLeave={() => setHoveredId(null)}
                           className={cn(

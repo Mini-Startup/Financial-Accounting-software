@@ -5,6 +5,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, Rea
 export interface TableColumnOption {
   key: string;
   label: string;
+  isDefault?: boolean;
 }
 
 export interface ActiveTableRegistration {

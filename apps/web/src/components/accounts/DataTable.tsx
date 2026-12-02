@@ -24,8 +24,7 @@ const TABLE_COLUMNS = [
   { key: 'code', label: 'Code / ID', required: true },
   { key: 'name', label: 'Account Name', required: true },
   { key: 'openingBalance', label: 'Opening Balance' },
-  { key: 'mobileNumber', label: 'Mobile Number' },
-  { key: 'email', label: 'Email Address' },
+  { key: 'email', label: 'Email Address', isDefault: false },
   { key: 'bankName', label: 'Bank Name', isDefault: false },
   { key: 'ifscCode', label: 'IFSC Code', isDefault: false },
 ];
@@ -69,7 +68,6 @@ export function DataTable({
     'code',
     'name',
     'openingBalance',
-    'mobileNumber',
   ]);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
