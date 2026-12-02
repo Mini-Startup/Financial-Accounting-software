@@ -342,58 +342,59 @@ export default function SettlementDetailPage() {
 
       {/* ─── METRIC OVERVIEW CARDS ─────────────────────────────────────────── */}
       {auditData && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Total Trades
             </span>
-            <p className="text-xl font-bold font-mono text-slate-900 mt-1">
-              {auditData.metrics.totalTrades.toLocaleString('en-IN')}
+            <p className="text-xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
+              {auditData.metrics.totalTrades.toLocaleString('en-US')}
             </p>
           </div>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700">
               Regular Trades
             </span>
-            <p className="text-xl font-bold font-mono text-slate-900 mt-1">
-              {auditData.metrics.regularCount.toLocaleString('en-IN')}
+            <p className="text-xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
+              {auditData.metrics.regularCount.toLocaleString('en-US')}
             </p>
           </div>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
               Carry Forward (CF)
             </span>
-            <p className="text-xl font-bold font-mono text-slate-900 mt-1">
-              {auditData.metrics.cfCount.toLocaleString('en-IN')}
+            <p className="text-xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
+              {auditData.metrics.cfCount.toLocaleString('en-US')}
             </p>
           </div>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
               Back Forward (BF)
             </span>
-            <p className="text-xl font-bold font-mono text-slate-900 mt-1">
-              {auditData.metrics.bfCount.toLocaleString('en-IN')}
+            <p className="text-xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
+              {auditData.metrics.bfCount.toLocaleString('en-US')}
             </p>
           </div>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
               Settlement Trades
             </span>
-            <p className="text-xl font-bold font-mono text-slate-900 mt-1">
-              {auditData.metrics.settlementCount.toLocaleString('en-IN')}
+            <p className="text-xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
+              {auditData.metrics.settlementCount.toLocaleString('en-US')}
             </p>
           </div>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+          <div className="col-span-2 sm:col-span-3 lg:col-span-2 bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Total Cycle PnL
             </span>
             <p
-              className={`text-xl font-bold font-mono mt-1 ${
+              title={`${auditData.metrics.totalCyclePnL > 0 ? '+' : auditData.metrics.totalCyclePnL < 0 ? '-' : ''}$${Math.abs(auditData.metrics.totalCyclePnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+              className={`text-lg xl:text-xl font-bold font-mono mt-1 tabular-nums truncate ${
                 auditData.metrics.totalCyclePnL > 0
                   ? 'text-emerald-700'
                   : auditData.metrics.totalCyclePnL < 0
@@ -401,8 +402,8 @@ export default function SettlementDetailPage() {
                   : 'text-slate-900'
               }`}
             >
-              {auditData.metrics.totalCyclePnL > 0 ? '+' : ''}₹
-              {auditData.metrics.totalCyclePnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {auditData.metrics.totalCyclePnL > 0 ? '+' : auditData.metrics.totalCyclePnL < 0 ? '-' : ''}$
+              {Math.abs(auditData.metrics.totalCyclePnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
           </div>
         </div>
