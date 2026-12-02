@@ -18,6 +18,7 @@ export interface ParsedTrade {
   exchangeTime: string;
   orderTime: string;
   instrumentType?: string;
+  marketLot?: number;
 }
 
 export interface PreviewRow {

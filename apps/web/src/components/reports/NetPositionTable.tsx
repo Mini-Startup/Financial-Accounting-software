@@ -166,7 +166,7 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
                   <div>
                     <span className="text-slate-500 mr-1 font-sans font-medium">Mkt Val:</span>
                     <span className="font-bold text-slate-900">
-                      {group.items[0]?.currencySymbol || '$'}{group.totals.marketValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {group.positions?.[0]?.currencySymbol || '$'}{group.totals.marketValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
 
@@ -181,7 +181,7 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
                       )}
                     >
                       {isGroupPnlPositive ? '+' : ''}
-                      {group.items[0]?.currencySymbol || '$'}{group.totals.unrealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {group.positions?.[0]?.currencySymbol || '$'}{group.totals.unrealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 </div>
@@ -359,7 +359,7 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
 
                       {/* ── Client Financial Summary Strip (Matching Old Reference Image) ── */}
                       {group.financialSummary && (() => {
-                        const groupCurrSym = group.items[0]?.currencySymbol || '$';
+                        const groupCurrSym = group.positions?.[0]?.currencySymbol || '$';
                         return (
                         <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs font-mono font-bold text-slate-700">
                           <div className="flex items-center gap-4 flex-wrap">
