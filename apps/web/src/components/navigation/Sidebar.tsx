@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { usePermissions } from "@/context/AuthPermissionsContext";
-import { apiFetch } from "@/utils/apiClient";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -186,22 +185,6 @@ export function Sidebar() {
   const [isLocked, setIsLocked] = React.useState(true);
   const [isHovered, setIsHovered] = React.useState(false);
   const [mounted, setMounted] = React.useState(false);
-  const [hasSettlements, setHasSettlements] = React.useState<boolean>(true);
-
-  React.useEffect(() => {
-    let active = true;
-    apiFetch("/settlement/list")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => {
-        if (active && Array.isArray(data)) {
-          setHasSettlements(data.length > 0);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [pathname]);
 
   // Track open/closed state per section and sub-group
   const [openSections, setOpenSections] = React.useState<Record<string, boolean>>({
@@ -232,9 +215,6 @@ export function Sidebar() {
               return { ...child, children: validSub };
             }
 
-            if (!hasSettlements && (child.path === "/reports/settlement" || child.path === "/reports/settlement-summary")) {
-              return null;
-            }
             if (child.permission) {
               if (!hasPermission(child.permission.feature, child.permission.action)) return null;
             } else if (child.feature) {
@@ -248,7 +228,7 @@ export function Sidebar() {
         return { ...sec, children: filteredChildren };
       })
       .filter(Boolean) as NavSection[];
-  }, [hasFeature, hasPermission, hasSettlements]);
+  }, [hasFeature, hasPermission]);
 
   React.useEffect(() => {
     const saved = localStorage.getItem("sidebar-locked");
