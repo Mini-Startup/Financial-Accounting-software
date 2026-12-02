@@ -551,7 +551,11 @@ export function ClosingRatePageManager({
     };
   };
 
-  const verification = performVerification();
+  const verification = useMemo(
+    () => performVerification(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rawOpenPositionRows, settlementItems, localScripts, localAccounts]
+  );
   const isValidated = verification.status === 'VALIDATED';
 
   const executeImport = async (ratesToImport: any[]) => {
@@ -801,10 +805,17 @@ export function ClosingRatePageManager({
     };
 
     return typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-150 select-none">
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !isProcessing) {
+              handleImportBack();
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-150 select-none"
+        >
           <div
             className={cn(
-              "flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden transition-all duration-200",
+              "flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden transition-[width,max-width,height,max-height] duration-300 ease-out",
               parsedItems.length > 0
                 ? "w-[98vw] max-w-7xl h-[94vh] max-h-[94vh]"
                 : "w-full max-w-xl max-h-[88vh]"
@@ -919,48 +930,116 @@ export function ClosingRatePageManager({
                 </div>
               </div>
             ) : (
-              /* ── 2. Preview State (Full-Width, Directly Visible Table, Dropzone Hidden) ── */
-              <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 bg-slate-50/50">
-                {/* Control Strip: Active File Pill, Verification Status, and Action Buttons */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 p-3.5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-200 text-xs shadow-2xs">
-                      <div className="w-6 h-6 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-[#2652C8]">
-                        <FileSpreadsheet className="w-3.5 h-3.5" />
-                      </div>
-                      <span className="font-mono font-bold text-slate-900 truncate max-w-[200px]" title={fileName}>{fileName}</span>
-                      <span className="text-slate-300">|</span>
-                      <span className="text-slate-600 font-medium">Date: {formatDateToDDMMYY(importDate) || importDate}</span>
-                      <span className="text-slate-300">|</span>
+              /* ── 2. Preview State (Compact 10-15% Control Bar + 85-90% Table Workspace) ── */
+              <div className="p-3 sm:p-4 overflow-y-auto space-y-2.5 flex-1 bg-slate-50/50">
+                {/* Hidden re-upload input for instant file swap */}
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept=".csv,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleFileSelect(f);
+                  }}
+                />
+                {/* Compact Single-Row Control Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 rounded-full border border-slate-200 text-[11px]">
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />
+                      <span className="font-mono font-bold text-slate-900 truncate max-w-[160px]" title={fileName}>{fileName}</span>
+                      <span className="text-slate-300">•</span>
                       <span className="text-slate-500 font-semibold">{rawOpenPositionRows.length.toLocaleString()} rows</span>
-                      <span className="text-slate-300">|</span>
-                      <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 text-[10px] flex items-center gap-1">
-                        {detectedTemplate?.name || closingRateTemplates.find((t) => t.code === selectedTemplateCode)?.name || selectedTemplateCode}
-                        {detectedTemplate && (
-                          <span className="text-[9px] bg-emerald-200/70 text-emerald-800 font-semibold px-1 rounded">
-                            Auto
-                          </span>
-                        )}
-                      </span>
                     </div>
 
-                    {/* Clean single-line Remove file button (compact X icon with tooltip) */}
+                    <button
+                      type="button"
+                      onClick={() => inputRef.current?.click()}
+                      disabled={isProcessing}
+                      className="h-7 px-2.5 rounded-full text-[11px] font-semibold text-[#2652C8] bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1 cursor-pointer"
+                      title="Upload a different file without closing"
+                    >
+                      <UploadCloud className="w-3 h-3" />
+                      <span>Change File</span>
+                    </button>
+
+                    <div className="w-32">
+                      <UniversalDatePicker
+                        value={importDate}
+                        onChange={(d) => setImportDate(d)}
+                        placeholder="DD-MM-YY"
+                        compact={true}
+                      />
+                    </div>
+
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                      {detectedTemplate?.name || closingRateTemplates.find((t) => t.code === selectedTemplateCode)?.name || selectedTemplateCode}
+                    </span>
+
+                    <div className={cn(
+                      "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold",
+                      verification.netQtyMatched
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : "bg-rose-50 text-rose-800 border-rose-200"
+                    )}>
+                      {verification.netQtyMatched ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      )}
+                      <span>{verification.netQtyMatched ? 'Qty Matched' : `Mismatch (${verification.discrepancies.length})`}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {/* Status View Filter Pills */}
+                    <div className="inline-flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-full border border-slate-200/80">
+                      <button
+                        type="button"
+                        onClick={() => { setPreviewStatusFilter('MATCHED'); setTablePage(1); }}
+                        className={cn(
+                          'px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer',
+                          previewStatusFilter === 'MATCHED' ? 'bg-white text-[#2652C8] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                        )}
+                      >
+                        Valid ({matchedParsedItems.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPreviewStatusFilter('INVALID'); setTablePage(1); }}
+                        className={cn(
+                          'px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer',
+                          previewStatusFilter === 'INVALID' ? 'bg-white text-amber-800 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                        )}
+                      >
+                        Invalid ({unmappedCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPreviewStatusFilter('ALL'); setTablePage(1); }}
+                        className={cn(
+                          'px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer',
+                          previewStatusFilter === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                        )}
+                      >
+                        All ({parsedItems.length})
+                      </button>
+                    </div>
+
                     <button
                       type="button"
                       onClick={handleClearFile}
-                      className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-xl shadow-2xs transition-colors cursor-pointer"
-                      title="Remove file"
+                      className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-full transition-colors cursor-pointer"
+                      title="Clear file"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  </div>
 
-                  {/* Top Action Buttons */}
-                  <div className="flex items-center gap-2 self-end lg:self-auto shrink-0">
                     <button
                       onClick={handleConfirmImport}
                       disabled={isProcessing || selectedCount === 0}
-                      className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold rounded-xl bg-[#2652C8] hover:bg-[#1E40AF] text-white shadow-md shadow-blue-600/20 transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold rounded-xl bg-[#2652C8] hover:bg-[#1E40AF] text-white shadow-sm transition-all duration-150 active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isProcessing ? (
                         <>
@@ -968,99 +1047,8 @@ export function ClosingRatePageManager({
                           <span>Saving…</span>
                         </>
                       ) : (
-                        <>Import {selectedCount} Selected Rates</>
+                        <>Import {selectedCount} Selected</>
                       )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Minimalist Stats Chips Bar */}
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    {/* Matched Closing Rates Chip */}
-                    <div className="flex items-center gap-2 px-3.5 py-2 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
-                      <span className="w-2 h-2 rounded-full bg-blue-500" />
-                      <span className="text-xs font-semibold text-slate-500">Matched Closing Rates:</span>
-                      <span className="text-sm font-extrabold font-mono text-slate-900">{matchedParsedItems.length}</span>
-                      {matchedParsedItems.length < parsedItems.length && (
-                        <span className="text-[11px] text-slate-400 font-medium">({parsedItems.length} in file)</span>
-                      )}
-                    </div>
-
-                    {/* Invalid / Unmapped Rows Chip */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPreviewStatusFilter((prev) => (prev === 'INVALID' ? 'MATCHED' : 'INVALID'));
-                        setTablePage(1);
-                      }}
-                      className={cn(
-                        'flex items-center gap-2 px-3.5 py-2 rounded-xl border shadow-2xs text-xs font-semibold transition-colors cursor-pointer',
-                        previewStatusFilter === 'INVALID'
-                          ? 'bg-amber-100 text-amber-900 border-amber-400'
-                          : unmappedCount > 0
-                            ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                            : 'bg-white text-slate-600 border-slate-200/90 hover:bg-slate-50'
-                      )}
-                      title="Click to inspect invalid/unmapped rows and their reasons"
-                    >
-                      <span className={cn('w-2 h-2 rounded-full', unmappedCount > 0 ? 'bg-amber-500' : 'bg-slate-300')} />
-                      <span>Invalid / Unmapped:</span>
-                      <span className="text-sm font-extrabold font-mono">{unmappedCount}</span>
-                    </button>
-
-                    {/* Net Quantity Matched Chip */}
-                    <div className={cn(
-                      "flex items-center gap-2 px-3.5 py-2 rounded-xl border shadow-2xs text-xs font-semibold",
-                      verification.netQtyMatched
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                        : "bg-rose-50 text-rose-800 border-rose-300"
-                    )}>
-                      {verification.netQtyMatched ? (
-                        <>
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          <span>Net Quantity: <strong>Matched (True)</strong></span>
-                        </>
-                      ) : (
-                        <>
-                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                          <span>Net Quantity: <strong>Mismatched ({verification.discrepancies.length})</strong></span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Status View Filter Tabs */}
-                  <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/80">
-                    <button
-                      type="button"
-                      onClick={() => { setPreviewStatusFilter('MATCHED'); setTablePage(1); }}
-                      className={cn(
-                        'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                        previewStatusFilter === 'MATCHED' ? 'bg-white text-[#2652C8] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                      )}
-                    >
-                      Matched Valid ({matchedParsedItems.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setPreviewStatusFilter('INVALID'); setTablePage(1); }}
-                      className={cn(
-                        'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                        previewStatusFilter === 'INVALID' ? 'bg-white text-amber-800 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                      )}
-                    >
-                      Invalid ({unmappedCount})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setPreviewStatusFilter('ALL'); setTablePage(1); }}
-                      className={cn(
-                        'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                        previewStatusFilter === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                      )}
-                    >
-                      All Rows ({parsedItems.length})
                     </button>
                   </div>
                 </div>
