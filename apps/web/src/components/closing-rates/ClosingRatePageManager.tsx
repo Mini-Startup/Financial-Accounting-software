@@ -162,19 +162,27 @@ export function ClosingRatePageManager({
 
   // Filter Parsed Closing Rates to only those relevant to active unsettled trades
   // Matched means: script exists in our system and has active unsettled trades
-  const activeUnsettledScriptIds = new Set(
-    settlementItems
-      .filter((i) => i.scriptId && i.netQty !== 0)
-      .map((i) => i.scriptId)
+  const activeUnsettledScriptIds = useMemo(
+    () =>
+      new Set(
+        settlementItems
+          .filter((i) => i.scriptId && i.netQty !== 0)
+          .map((i) => i.scriptId)
+      ),
+    [settlementItems]
   );
 
-  const matchedParsedItems = parsedItems.filter((item) => {
-    // If no active settlement trades on this date, show all valid parsed items so user can import closing rates
-    if (activeUnsettledScriptIds.size === 0) return item.status === 'Valid';
+  const matchedParsedItems = useMemo(
+    () =>
+      parsedItems.filter((item) => {
+        // If no active settlement trades on this date, show all valid parsed items so user can import closing rates
+        if (activeUnsettledScriptIds.size === 0) return item.status === 'Valid';
 
-    // Must have a resolved script ID in our DB that belongs to active unsettled trades
-    return item.status === 'Valid' && item.resolvedScriptId && activeUnsettledScriptIds.has(item.resolvedScriptId);
-  });
+        // Must have a resolved script ID in our DB that belongs to active unsettled trades
+        return item.status === 'Valid' && item.resolvedScriptId && activeUnsettledScriptIds.has(item.resolvedScriptId);
+      }),
+    [parsedItems, activeUnsettledScriptIds]
+  );
 
   // Sync selectedRateIndices whenever parsedItems or matchedParsedItems changes
   // Default to selecting all matched rates (which are all Valid and in active unsettled trades)

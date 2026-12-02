@@ -214,17 +214,23 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                                 </span>
                               )}
                               {t.tradeType === 'CARRY_FORWARD' && (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                  CARRY FORWARD
+                                <span
+                                  title="Carry Forward"
+                                  className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap"
+                                >
+                                  CF
                                 </span>
                               )}
                               {t.tradeType === 'BACK_FORWARD' && (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                  BACK FORWARD
+                                <span
+                                  title="Back Forward"
+                                  className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap"
+                                >
+                                  BF
                                 </span>
                               )}
                               {t.tradeType === 'SETTLEMENT' && (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                                   SETTLEMENT
                                 </span>
                               )}

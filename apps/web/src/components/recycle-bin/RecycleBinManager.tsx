@@ -10,6 +10,7 @@ import {
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
+import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
 import { useTopBar } from '@/context/TopBarContext';
 import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
@@ -361,59 +362,44 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
         </div>
       </div>
 
-      {/* ── Navigation Tabs ──────────────────────────────────────── */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                'px-3 py-2 rounded-lg text-xs font-medium transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0',
-                isActive
-                  ? 'bg-[#0A1A4A] text-white shadow-2xs font-semibold'
-                  : 'bg-white hover:bg-slate-50 text-slate-600 border border-slate-200/80 hover:text-slate-900'
-              )}
-            >
-              <Icon className={cn('w-3.5 h-3.5', isActive ? 'text-white' : 'text-slate-400')} />
-              <span>{tab.label}</span>
-              <span
-                className={cn(
-                  'px-1.5 py-0.2 rounded-full text-[10px] font-bold',
-                  isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                )}
-              >
-                {tab.count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {/* ── Filter Bar (Compact Entity Dropdown + Search + Date Range) ── */}
+      <div className="bg-white rounded-xl border border-slate-200/80 p-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap flex-1">
+          {/* Entity Type Dropdown instead of wide 8-tab strip */}
+          <div className="w-48 shrink-0">
+            <UniversalDropdown
+              value={activeTab}
+              preserveOrder={true}
+              searchable={true}
+              onChange={(val) => setActiveTab((val as any) || 'all')}
+              options={tabs.map((t) => ({
+                value: t.id,
+                label: `${t.label} (${t.count})`,
+              }))}
+              placeholder="Filter by type..."
+            />
+          </div>
 
-      {/* ── Filter Bar ────────────────────────────────────────── */}
-      <div className="bg-white rounded-xl border border-slate-200/80 p-3 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-3">
-        {/* Search Input */}
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by code, name, identifier..."
-            className="w-full pl-9 pr-8 h-9 text-xs rounded-lg border border-slate-200 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#2652C8] focus:border-[#2652C8]"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+          {/* Search Input */}
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by code, name, identifier..."
+              className="w-full pl-9 pr-8 h-9 text-xs rounded-lg border border-slate-200 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#2652C8] focus:border-[#2652C8]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Date Filter & Clear */}
