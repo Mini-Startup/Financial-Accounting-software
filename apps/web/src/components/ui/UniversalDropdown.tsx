@@ -104,10 +104,34 @@ export function UniversalDropdown({
       const sub = (opt.sublabel || '').toLowerCase().trim();
       const codePart = lbl.includes(' - ') ? lbl.split(' - ')[0].trim() : lbl;
       const namePart = lbl.includes(' - ') ? lbl.split(' - ').slice(1).join(' - ').trim() : lbl;
+      const parenCodes = Array.from(lbl.matchAll(/\(([^)]+)\)/g)).map((m) => m[1].trim().toLowerCase());
+      const parenFreeName = namePart.replace(/\([^)]*\)/g, '').trim();
 
-      if (codePart === q || namePart === q || lbl === q || sub === q) return 0;
-      if (codePart.startsWith(q) || namePart.startsWith(q) || lbl.startsWith(q) || sub.startsWith(q)) return 1;
-      return 2;
+      if (
+        parenCodes.includes(q) ||
+        codePart === q ||
+        namePart === q ||
+        parenFreeName === q ||
+        lbl === q ||
+        sub === q
+      ) {
+        return 0;
+      }
+      if (
+        parenCodes.some((c) => c.startsWith(q)) ||
+        codePart.startsWith(q) ||
+        namePart.startsWith(q) ||
+        parenFreeName.startsWith(q) ||
+        lbl.startsWith(q) ||
+        sub.startsWith(q)
+      ) {
+        return 1;
+      }
+      const words = `${lbl} ${sub}`.split(/[\s\-_()/]+/).filter(Boolean);
+      if (words.some((w) => w.startsWith(q))) {
+        return 2;
+      }
+      return 3;
     };
 
     return options
