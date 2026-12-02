@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
 import { X, TrendingUp, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
 import { UniversalDatePicker } from '../ui/UniversalDatePicker';
 import { ExpiryDropdown } from '../ui/ExpiryDropdown';

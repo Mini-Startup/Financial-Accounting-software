@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
 import { X, Coins } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { formatCurrencySymbol } from '@/utils/currency';

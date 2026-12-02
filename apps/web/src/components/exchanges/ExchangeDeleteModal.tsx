@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { AlertTriangle, Trash2, X, AlertOctagon, ShieldAlert, Loader2 } from 'lucide-react';
 import { apiFetch } from '@/utils/apiClient';
 

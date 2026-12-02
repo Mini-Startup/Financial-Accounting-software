@@ -23,11 +23,28 @@ function parseCanonicalExpiry(rawDate: string, normalizedDateInput?: string | Da
     const canonicalDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     return { canonicalDate, utcMidnight };
   }
+  const mmm = cleaned.match(/^(\d{1,2})[-\s/]?([A-Za-z]{3})[-\s/]?(\d{2}|\d{4})(?:[T\s].*)?$/);
+  if (mmm) {
+    const monthMap: Record<string, number> = {
+      JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6,
+      JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12,
+    };
+    const m = monthMap[mmm[2].toUpperCase()];
+    if (m) {
+      const d = parseInt(mmm[1], 10);
+      let y = parseInt(mmm[3], 10);
+      if (y < 100) y += 2000;
+      const utcMidnight = new Date(Date.UTC(y, m - 1, d));
+      const canonicalDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      return { canonicalDate, utcMidnight };
+    }
+  }
   const fallback = normalizedDateInput ? new Date(normalizedDateInput) : new Date(cleaned);
   const valid = isNaN(fallback.getTime()) ? new Date() : fallback;
-  const y = valid.getUTCFullYear();
-  const m = valid.getUTCMonth() + 1;
-  const d = valid.getUTCDate();
+  const useUtc = valid.getUTCHours() === 0 && valid.getUTCMinutes() === 0 && valid.getUTCSeconds() === 0;
+  const y = useUtc ? valid.getUTCFullYear() : valid.getFullYear();
+  const m = (useUtc ? valid.getUTCMonth() : valid.getMonth()) + 1;
+  const d = useUtc ? valid.getUTCDate() : valid.getDate();
   return {
     canonicalDate: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
     utcMidnight: new Date(Date.UTC(y, m - 1, d)),

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { 
   FileText, Search, User, Briefcase, ExternalLink, 
   RotateCcw, ArrowUpDown, ChevronDown, CheckCircle2,

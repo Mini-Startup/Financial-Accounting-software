@@ -6,7 +6,7 @@ import {
   Save, X, RefreshCw, Sliders, Database, Percent, Ban, ArrowLeftRight,
   Search, Sparkles, Tag, Check
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { cn } from '@/utils/cn';
 import { apiFetch } from '@/utils/apiClient';
 import { useTopBar } from '@/context/TopBarContext';

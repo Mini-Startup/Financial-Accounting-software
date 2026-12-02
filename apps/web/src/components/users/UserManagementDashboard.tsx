@@ -14,7 +14,7 @@ import {
   Sliders,
   AlertTriangle,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
 import { usePermissions } from '@/context/AuthPermissionsContext';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';

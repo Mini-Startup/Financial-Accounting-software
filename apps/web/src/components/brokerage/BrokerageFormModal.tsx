@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { X, Calculator, Building2, User, Layers, ArrowRight, Plus, Loader2 } from 'lucide-react';
 import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
 import { useScrollLock } from '../../hooks/useScrollLock';

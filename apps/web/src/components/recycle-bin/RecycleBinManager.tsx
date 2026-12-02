@@ -12,7 +12,7 @@ import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
 import { useTopBar } from '@/context/TopBarContext';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { cn } from '@/utils/cn';
 
 export interface RecycleBinItem {

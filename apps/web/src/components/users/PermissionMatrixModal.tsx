@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Check, Shield, Lock, Layers, Save, RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
 
 interface PermissionItem {
