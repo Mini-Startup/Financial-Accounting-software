@@ -115,7 +115,8 @@ export default async function RootLayout({
           {/* Executive Notification Toaster */}
           <Toaster
             position="top-right"
-            offset={36}
+            offset={24}
+            gap={10}
             toastOptions={{
               className: 'rounded-xl border border-slate-200/80 shadow-lg text-sm font-medium',
               duration: 3500,

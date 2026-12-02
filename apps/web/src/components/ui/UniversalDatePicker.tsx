@@ -117,6 +117,8 @@ export function UniversalDatePicker({
   const activeDate = parseToDate(value || textValue);
   const [viewYear, setViewYear] = useState(activeDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(activeDate.getMonth());
+  const [pickerView, setPickerView] = useState<'DAYS' | 'MONTHS' | 'YEARS'>('DAYS');
+  const [yearRangeStart, setYearRangeStart] = useState(() => Math.floor(activeDate.getFullYear() / 12) * 12);
 
   const openPicker = () => {
     if (disabled) return;
@@ -127,6 +129,8 @@ export function UniversalDatePicker({
     const d = parseToDate(value || textValue);
     setViewYear(d.getFullYear());
     setViewMonth(d.getMonth());
+    setYearRangeStart(Math.floor(d.getFullYear() / 12) * 12);
+    setPickerView('DAYS');
     setIsOpen(true);
   };
 
@@ -436,7 +440,11 @@ export function UniversalDatePicker({
               <button
                 type="button"
                 onClick={() => {
-                  if (viewMonth === 0) {
+                  if (pickerView === 'YEARS') {
+                    setYearRangeStart((y) => y - 12);
+                  } else if (pickerView === 'MONTHS') {
+                    setViewYear((y) => y - 1);
+                  } else if (viewMonth === 0) {
                     setViewMonth(11);
                     setViewYear(viewYear - 1);
                   } else {
@@ -444,19 +452,51 @@ export function UniversalDatePicker({
                   }
                 }}
                 className="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                title="Previous month"
+                title={pickerView === 'YEARS' ? 'Previous 12 years' : pickerView === 'MONTHS' ? 'Previous year' : 'Previous month'}
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
-              <span className="text-xs font-bold text-slate-900 tracking-tight">
-                {monthNames[viewMonth]} {viewYear}
-              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPickerView((v) => (v === 'MONTHS' ? 'DAYS' : 'MONTHS'))}
+                  className={cn(
+                    'px-2 py-0.5 rounded-md text-xs font-bold transition-colors cursor-pointer',
+                    pickerView === 'MONTHS'
+                      ? 'bg-[#2652C8] text-white'
+                      : 'text-slate-900 hover:bg-blue-50 hover:text-[#2652C8]'
+                  )}
+                  title="Select month"
+                >
+                  {monthNames[viewMonth]}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setYearRangeStart(Math.floor(viewYear / 12) * 12);
+                    setPickerView((v) => (v === 'YEARS' ? 'DAYS' : 'YEARS'));
+                  }}
+                  className={cn(
+                    'px-2 py-0.5 rounded-md text-xs font-bold font-mono transition-colors cursor-pointer',
+                    pickerView === 'YEARS'
+                      ? 'bg-[#2652C8] text-white'
+                      : 'text-slate-900 hover:bg-blue-50 hover:text-[#2652C8]'
+                  )}
+                  title="Select year"
+                >
+                  {viewYear}
+                </button>
+              </div>
 
               <button
                 type="button"
                 onClick={() => {
-                  if (viewMonth === 11) {
+                  if (pickerView === 'YEARS') {
+                    setYearRangeStart((y) => y + 12);
+                  } else if (pickerView === 'MONTHS') {
+                    setViewYear((y) => y + 1);
+                  } else if (viewMonth === 11) {
                     setViewMonth(0);
                     setViewYear(viewYear + 1);
                   } else {
@@ -464,54 +504,100 @@ export function UniversalDatePicker({
                   }
                 }}
                 className="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                title="Next month"
+                title={pickerView === 'YEARS' ? 'Next 12 years' : pickerView === 'MONTHS' ? 'Next year' : 'Next month'}
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Weekdays */}
-            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-              <span>Su</span>
-              <span>Mo</span>
-              <span>Tu</span>
-              <span>We</span>
-              <span>Th</span>
-              <span>Fr</span>
-              <span>Sa</span>
-            </div>
-
-            {/* Days */}
-            <div className="grid grid-cols-7 gap-1 text-xs">
-              {daysGrid.map((item, idx) => {
-                const isSelected = item.dateStr === selectedIso;
-                const now = new Date();
-                const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-                const isToday = item.dateStr === todayStr;
-
-                return (
+            {pickerView === 'YEARS' ? (
+              <div className="grid grid-cols-3 gap-1.5 py-2">
+                {Array.from({ length: 12 }, (_, idx) => yearRangeStart + idx).map((yr) => (
                   <button
-                    key={idx}
+                    key={yr}
                     type="button"
                     onClick={() => {
-                      onChange(item.dateStr);
-                      setTextValue(formatDateToDDMMYY(item.dateStr));
-                      setLocalError(null);
-                      setIsOpen(false);
+                      setViewYear(yr);
+                      setPickerView('MONTHS');
                     }}
                     className={cn(
-                      'py-1.5 rounded-lg text-center font-mono text-[11px] transition-colors cursor-pointer',
-                      !item.isCurrentMonth && 'text-slate-400',
-                      item.isCurrentMonth && !isSelected && !isToday && 'text-slate-800 hover:bg-blue-50',
-                      item.isCurrentMonth && !isSelected && isToday && 'text-[#2652C8] font-bold ring-1 ring-blue-300 bg-blue-50/50 hover:bg-blue-100/50',
-                      isSelected && 'bg-[#2652C8] text-white font-bold shadow-xs'
+                      'py-2 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer',
+                      yr === viewYear
+                        ? 'bg-[#2652C8] text-white shadow-xs'
+                        : 'text-slate-700 hover:bg-blue-50 hover:text-[#2652C8]'
                     )}
                   >
-                    {item.day}
+                    {yr}
                   </button>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ) : pickerView === 'MONTHS' ? (
+              <div className="grid grid-cols-3 gap-1.5 py-2">
+                {monthNames.map((mName, mIdx) => (
+                  <button
+                    key={mName}
+                    type="button"
+                    onClick={() => {
+                      setViewMonth(mIdx);
+                      setPickerView('DAYS');
+                    }}
+                    className={cn(
+                      'py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                      mIdx === viewMonth
+                        ? 'bg-[#2652C8] text-white shadow-xs'
+                        : 'text-slate-700 hover:bg-blue-50 hover:text-[#2652C8]'
+                    )}
+                  >
+                    {mName.slice(0, 3)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <>
+                {/* Weekdays */}
+                <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  <span>Su</span>
+                  <span>Mo</span>
+                  <span>Tu</span>
+                  <span>We</span>
+                  <span>Th</span>
+                  <span>Fr</span>
+                  <span>Sa</span>
+                </div>
+
+                {/* Days */}
+                <div className="grid grid-cols-7 gap-1 text-xs">
+                  {daysGrid.map((item, idx) => {
+                    const isSelected = item.dateStr === selectedIso;
+                    const now = new Date();
+                    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                    const isToday = item.dateStr === todayStr;
+
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          onChange(item.dateStr);
+                          setTextValue(formatDateToDDMMYY(item.dateStr));
+                          setLocalError(null);
+                          setIsOpen(false);
+                        }}
+                        className={cn(
+                          'py-1.5 rounded-lg text-center font-mono text-[11px] transition-colors cursor-pointer',
+                          !item.isCurrentMonth && 'text-slate-400',
+                          item.isCurrentMonth && !isSelected && !isToday && 'text-slate-800 hover:bg-blue-50',
+                          item.isCurrentMonth && !isSelected && isToday && 'text-[#2652C8] font-bold ring-1 ring-blue-300 bg-blue-50/50 hover:bg-blue-100/50',
+                          isSelected && 'bg-[#2652C8] text-white font-bold shadow-xs'
+                        )}
+                      >
+                        {item.day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
 
             {/* Calendar Footer: Clear & Today */}
             <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-slate-100">

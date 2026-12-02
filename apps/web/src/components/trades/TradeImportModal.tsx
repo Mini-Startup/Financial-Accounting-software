@@ -52,10 +52,10 @@ export function TradeImportModal({ isOpen, onClose, onComplete, initialFile }: T
       <div
         ref={modalRef}
         className={cn(
-          "flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden transition-all duration-200",
+          "flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden transition-[width,max-width,height] duration-300 ease-out",
           step === 'PREVIEW'
-            ? "w-[98vw] max-w-7xl h-[94vh] max-h-[94vh]"
-            : "w-full max-w-xl max-h-[88vh]"
+            ? "w-[98vw] max-w-7xl h-[94vh]"
+            : "w-[580px] max-w-[95vw] h-[520px]"
         )}
       >
         {/* ── Modal Executive Header ────────────────────────────────────────── */}

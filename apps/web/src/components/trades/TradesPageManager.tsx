@@ -23,7 +23,7 @@ import {
   type SortDirection,
   type AdvancedCondition,
 } from '@/utils/tableFilter';
-import { Trash2, Plus, UploadCloud, Pencil, Lock, ChevronUp, ChevronDown, ChevronsUpDown, X, Calculator } from 'lucide-react';
+import { Trash2, Plus, UploadCloud, Pencil, Lock, ChevronUp, ChevronDown, ChevronsUpDown, X, Calculator, RefreshCw } from 'lucide-react';
 import { notify } from '@/utils/toastNotify';
 import { cn } from '@/utils/cn';
 import { formatDateToDDMMYY, formatDateForInput } from '@/utils/dateUtils';
@@ -225,6 +225,13 @@ export function TradesPageManager({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [batchDeleteModal, setBatchDeleteModal] = useState<{
+    isOpen: boolean;
+    total: number;
+    deleted: number;
+    phase: 'CONFIRM' | 'DELETING' | 'DONE';
+    error?: string;
+  } | null>(null);
 
   const { setTopBar, resetTopBar } = useTopBar();
 
@@ -413,18 +420,25 @@ export function TradesPageManager({
     })),
   ], [brokers]);
 
-  const expiryFilterOptions = useMemo(() => [
-    { value: '', label: 'All Expiries' },
-    ...expiryList.map((exp: any) => {
-      const expDate = exp.expiryDate || exp.date;
-      const formatted = formatDateToDDMMYY(expDate);
-      const code = formatExpiryToDDMMMYY(expDate);
-      return {
-        value: formatted,
-        label: `${formatted} (${code})`,
-      };
-    }),
-  ], [expiryList]);
+  const expiryFilterOptions = useMemo(() => {
+    const sorted = [...expiryList].sort((a: any, b: any) => {
+      const da = formatDateForInput(a.normalizedDate || a.expiryDate || a.date) || '';
+      const db = formatDateForInput(b.normalizedDate || b.expiryDate || b.date) || '';
+      return db.localeCompare(da);
+    });
+    return [
+      { value: '', label: 'All Expiries' },
+      ...sorted.map((exp: any) => {
+        const expDate = exp.expiryDate || exp.date;
+        const formatted = formatDateToDDMMYY(expDate);
+        const code = formatExpiryToDDMMMYY(expDate);
+        return {
+          value: formatted,
+          label: `${formatted} (${code})`,
+        };
+      }),
+    ];
+  }, [expiryList]);
 
   const typeOptions = useMemo(() => [
     { value: '', label: 'All' },
@@ -678,43 +692,89 @@ export function TradesPageManager({
       return;
     }
 
-    setConfirmDialog({
+    setBatchDeleteModal({
       isOpen: true,
-      title: 'Delete Selected Trades',
-      message: `Are you sure you want to delete all ${count} selected trades?`,
-      confirmLabel: `Delete ${count} Trades`,
-      onConfirm: async () => {
-        setIsDeleting(true);
-        const ids = Array.from(selectedIds);
-        let successCount = 0;
-        let lastErrorMessage = '';
-        try {
-          for (const id of ids) {
-            const res = await apiFetch(`/trades/${id}`, {
-              method: 'DELETE',
-            });
-            if (res.ok) {
-              removeEntity(id);
-              successCount++;
-            } else {
-              const err = await res.json().catch(() => ({}));
-              if (err.message) lastErrorMessage = err.message;
-            }
-          }
-          if (successCount > 0) {
-            notify.success(`${successCount} trades deleted successfully`);
-          }
-          if (lastErrorMessage) {
-            notify.error(lastErrorMessage);
-          }
-          setSelectedIds(new Set());
-        } catch {
-          notify.error('Failed to delete some trades on server');
-        } finally {
-          setIsDeleting(false);
-        }
-      },
+      total: count,
+      deleted: 0,
+      phase: 'CONFIRM',
     });
+  };
+
+  const executeBatchDelete = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+
+    setIsDeleting(true);
+    setBatchDeleteModal({
+      isOpen: true,
+      total: ids.length,
+      deleted: 0,
+      phase: 'DELETING',
+    });
+
+    const CHUNK_SIZE = 100;
+    const deletedSet = new Set<string>();
+    let totalDeleted = 0;
+
+    try {
+      for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+        const chunk = ids.slice(i, i + CHUNK_SIZE);
+        const res = await apiFetch('/trades/bulk-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: chunk }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message || 'Batch delete failed');
+        }
+
+        const data = await res.json();
+        const chunkDeletedIds: string[] = Array.isArray(data.deletedIds) ? data.deletedIds : chunk;
+        chunkDeletedIds.forEach((id) => deletedSet.add(id));
+        totalDeleted += data.deletedCount ?? chunkDeletedIds.length;
+
+        setBatchDeleteModal({
+          isOpen: true,
+          total: ids.length,
+          deleted: Math.min(ids.length, totalDeleted),
+          phase: 'DELETING',
+        });
+      }
+
+      if (deletedSet.size > 0) {
+        setTrades((prev) => prev.filter((t) => !deletedSet.has(t.id)));
+      }
+      setSelectedIds(new Set());
+      setBatchDeleteModal({
+        isOpen: true,
+        total: ids.length,
+        deleted: totalDeleted,
+        phase: 'DONE',
+      });
+      notify.success(`${totalDeleted} trades deleted successfully`);
+      setTimeout(() => {
+        setBatchDeleteModal(null);
+      }, 900);
+    } catch (err: any) {
+      setBatchDeleteModal((prev) =>
+        prev
+          ? { ...prev, phase: 'CONFIRM', error: err.message || 'Failed to delete some trades on server' }
+          : null
+      );
+      if (deletedSet.size > 0) {
+        setTrades((prev) => prev.filter((t) => !deletedSet.has(t.id)));
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          deletedSet.forEach((id) => next.delete(id));
+          return next;
+        });
+      }
+      notify.error(err.message || 'Failed to delete selected trades');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const handleSave = (savedTrade?: any) => {
@@ -926,6 +986,7 @@ export function TradesPageManager({
             <UniversalDropdown
               options={expiryFilterOptions}
               value={expiryFilter}
+              preserveOrder={true}
               onChange={(val) => {
                 setExpiryFilter(val);
                 setCurrentPage(1);
@@ -1436,6 +1497,118 @@ export function TradesPageManager({
           onMatchChange={setFindReplaceMatch}
         />
       )} */}
+
+      {/* Batch Delete Progress Modal */}
+      {batchDeleteModal?.isOpen && (
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && batchDeleteModal.phase !== 'DELETING') {
+              setBatchDeleteModal(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150"
+        >
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden animate-in zoom-in-95 duration-150">
+            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200/70">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-slate-900 tracking-tight">Batch Delete Trades</h2>
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                      {batchDeleteModal.total} selected
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {batchDeleteModal.phase === 'CONFIRM'
+                      ? 'Confirm permanent soft-deletion to Recycle Bin'
+                      : batchDeleteModal.phase === 'DELETING'
+                        ? 'Processing batch deletion on server…'
+                        : 'Batch deletion complete'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {batchDeleteModal.phase === 'CONFIRM' ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Are you sure you want to delete <strong className="text-slate-900">{batchDeleteModal.total} selected trades</strong>? Deleted trades can be recovered later from the Recycle Bin.
+                  </p>
+                  {batchDeleteModal.error && (
+                    <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                      {batchDeleteModal.error}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span className="text-slate-600">
+                      {batchDeleteModal.phase === 'DONE' ? 'Completed' : 'Deleting trades…'}
+                    </span>
+                    <span className="font-mono text-slate-900">
+                      {batchDeleteModal.deleted} / {batchDeleteModal.total} (
+                      {Math.round((batchDeleteModal.deleted / Math.max(1, batchDeleteModal.total)) * 100)}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/80">
+                    <div
+                      className={cn(
+                        'h-full rounded-full transition-all duration-200 ease-out',
+                        batchDeleteModal.phase === 'DONE' ? 'bg-emerald-500' : 'bg-[#2652C8]'
+                      )}
+                      style={{
+                        width: `${Math.min(100, Math.round((batchDeleteModal.deleted / Math.max(1, batchDeleteModal.total)) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-end gap-2.5">
+              {batchDeleteModal.phase === 'CONFIRM' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setBatchDeleteModal(null)}
+                    className="h-9 px-4 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={executeBatchDelete}
+                    className="h-9 px-4 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete {batchDeleteModal.total} Trades</span>
+                  </button>
+                </>
+              )}
+              {batchDeleteModal.phase === 'DELETING' && (
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2652C8]" />
+                  <span>Please wait…</span>
+                </span>
+              )}
+              {batchDeleteModal.phase === 'DONE' && (
+                <button
+                  type="button"
+                  onClick={() => setBatchDeleteModal(null)}
+                  className="h-9 px-4 text-xs font-semibold text-white bg-[#2652C8] hover:bg-[#1E42A8] rounded-lg transition-colors cursor-pointer"
+                >
+                  Done
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Manual Entry Form Modal */}
       {isAdding && (

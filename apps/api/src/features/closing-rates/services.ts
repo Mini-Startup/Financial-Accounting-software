@@ -276,7 +276,23 @@ export class ClosingRatesService {
   }
 
   async remove(id: string) {
-    await this.findOne(id);
+    const existing = await this.findOne(id);
+    if (existing.scriptId) {
+      const settledTrade = await prisma.trade.findFirst({
+        where: {
+          isDeleted: false,
+          settlementId: { not: null },
+          scriptId: existing.scriptId,
+          tradeDate: { lte: existing.rateDate },
+        },
+        select: { id: true },
+      });
+      if (settledTrade) {
+        throw new BadRequestException(
+          'Cannot delete Closing Rate: It is referenced by settled trades. Revert or delete the settlement first.'
+        );
+      }
+    }
     return prisma.closingRate.update({
       where: { id },
       data: {

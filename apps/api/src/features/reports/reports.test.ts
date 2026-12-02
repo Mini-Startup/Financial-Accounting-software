@@ -59,10 +59,10 @@ describe('Financial Reports — Mathematical & Logic Engine', () => {
   });
 
   describe('Tier 2: Market Lot & Weighted Average Rate Calculations', () => {
-    it('should prioritize trade.marketLot over script.lotSize', () => {
+    it('should strictly use trade.marketLot and never pull from script.lotSize', () => {
       assert.strictEqual(getEffectiveMarketLot(100, 50), 100);
-      assert.strictEqual(getEffectiveMarketLot(null, 50), 50);
-      assert.strictEqual(getEffectiveMarketLot(0, 50), 50);
+      assert.strictEqual(getEffectiveMarketLot(null, 50), 1);
+      assert.strictEqual(getEffectiveMarketLot(0, 50), 1);
       assert.strictEqual(getEffectiveMarketLot(null, null), 1);
       assert.strictEqual(getEffectiveMarketLot(0, 0), 1);
     });

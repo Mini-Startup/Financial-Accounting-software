@@ -403,12 +403,20 @@ export class ReportsService {
     } else if (query.fromDate || query.toDate) {
       const fromBoundary = parseDateBoundary(query.fromDate, false);
       const toBoundary = parseDateBoundary(query.toDate, true);
+      whereClause.settlementId = { not: null };
       whereClause.tradeDate = {};
       if (fromBoundary) whereClause.tradeDate.gte = fromBoundary;
       if (toBoundary) whereClause.tradeDate.lte = toBoundary;
     } else {
-      // Default LIVE active trades
-      whereClause.settlementId = null;
+      // Only show already-settled trades (most recent settlement); never open trades
+      settlement = await prisma.settlement.findFirst({
+        orderBy: { toDate: 'desc' },
+      });
+      if (settlement) {
+        whereClause.settlementId = settlement.id;
+      } else {
+        whereClause.id = '__NO_SETTLEMENT__';
+      }
     }
 
     if (query.tradeType && query.tradeType !== 'ALL') {
@@ -594,14 +602,14 @@ export class ReportsService {
       if (fromBoundary) whereClause.tradeDate.gte = fromBoundary;
       if (toBoundary) whereClause.tradeDate.lte = toBoundary;
     } else {
-      // Default to the most recently created settlement or active trades
+      // Only show already-settled trades (most recent settlement); never open trades
       settlement = await prisma.settlement.findFirst({
         orderBy: { toDate: 'desc' },
       });
       if (settlement) {
         whereClause.settlementId = settlement.id;
       } else {
-        whereClause.settlementId = null;
+        whereClause.id = '__NO_SETTLEMENT__';
       }
     }
 

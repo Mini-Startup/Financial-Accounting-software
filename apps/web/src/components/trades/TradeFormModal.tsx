@@ -7,7 +7,7 @@ import { generateSecurityName, formatExpiryToDDMMMYY } from '@/utils/securityNam
 import { validateTradeForm } from '@/utils/validators';
 import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
 import { useScrollLock } from '../../hooks/useScrollLock';
-import { X, Lock, Trash2, ShieldCheck, RotateCcw, Check, Sparkles, Loader2, ArrowUpDown } from 'lucide-react';
+import { X, Lock, Trash2, ShieldCheck, RotateCcw, Check, Sparkles, Loader2, ArrowUpDown, Plus } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { notify } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
@@ -16,6 +16,7 @@ import { UniversalDatePicker } from '../ui/UniversalDatePicker';
 import { ExpiryDropdown } from '../ui/ExpiryDropdown';
 import { formatCurrencySymbol } from '@/utils/currency';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { FormModal as AccountFormModal } from '../accounts/FormModal';
 
 function todayISO() {
   const d = new Date();
@@ -48,8 +49,11 @@ export function TradeFormModal({
   onSave,
   onDelete,
 }: TradeFormModalProps) {
+  const [quickAccountType, setQuickAccountType] = useState<'CLIENT' | 'BROKER' | null>(null);
   useScrollLock(true);
-  const modalRef = useOutsideClickClose<HTMLDivElement>(onClose);
+  const modalRef = useOutsideClickClose<HTMLDivElement>(() => {
+    if (!quickAccountType) onClose();
+  });
   const quantityInputRef = useRef<HTMLInputElement>(null);
 
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -94,8 +98,19 @@ export function TradeFormModal({
   const [marketRate, setMarketRate] = useState(originalValues.marketRate);
 
   const [expiryList, setExpiryList] = useState<any[]>([]);
+  const [localClients, setLocalClients] = useState<any[]>(clients);
+  const [localBrokers, setLocalBrokers] = useState<any[]>(brokers);
+  const hasAutoSelectedExpiryRef = useRef<boolean>(false);
   const [isCustomExpiry, setIsCustomExpiry] = useState<boolean>(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setLocalClients(clients);
+  }, [clients]);
+
+  useEffect(() => {
+    setLocalBrokers(brokers);
+  }, [brokers]);
 
   // Reset form to original values whenever initialTrade changes
   useEffect(() => {
@@ -138,8 +153,8 @@ export function TradeFormModal({
     () => script?.exchangeId || script?.exchange?.id || initialTrade?.exchangeId || initialTrade?.exchange?.id || '',
     [script, initialTrade]
   );
-  const client = useMemo(() => (clients || []).find((c) => c.id === clientId), [clients, clientId]);
-  const broker = useMemo(() => (brokers || []).find((b) => b.id === brokerId), [brokers, brokerId]);
+  const client = useMemo(() => (localClients || []).find((c) => c.id === clientId), [localClients, clientId]);
+  const broker = useMemo(() => (localBrokers || []).find((b) => b.id === brokerId), [localBrokers, brokerId]);
 
   const currSym = formatCurrencySymbol(script?.currency?.symbol, script?.currency?.code);
 
@@ -164,9 +179,10 @@ export function TradeFormModal({
       });
   }, [expiryList, date]);
 
-  // Auto-select nearest active expiry date when creating a new trade if not already set
+  // Auto-select nearest active expiry date ONCE when creating a new trade
   useEffect(() => {
-    if (!initialTrade && !expiryDate && expiryOptions.length > 0) {
+    if (!initialTrade && !hasAutoSelectedExpiryRef.current && !expiryDate && expiryOptions.length > 0) {
+      hasAutoSelectedExpiryRef.current = true;
       setExpiryDate(expiryOptions[0].value);
     }
   }, [initialTrade, expiryDate, expiryOptions]);
@@ -663,7 +679,7 @@ export function TradeFormModal({
                 <div className={cn(touched.clientId && errors.accountId && 'rounded-lg ring-2 ring-rose-200 border-rose-400')}>
                   <UniversalDropdown
                     value={clientId}
-                    options={(clients || []).map((c) => ({
+                    options={(localClients || []).map((c) => ({
                       value: c.id,
                       label: `${c.code ? `${c.code} - ` : ''}${c.name || 'Unnamed'}`,
                     }))}
@@ -674,6 +690,13 @@ export function TradeFormModal({
                     placeholder="Select Client..."
                     disabled={isLocked}
                     searchable={true}
+                    stickyTopOption={!isLocked ? {
+                      value: '__add_client__',
+                      label: 'Add New Client...',
+                      sublabel: 'Create client account',
+                      icon: <Plus className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />,
+                      onClick: () => setQuickAccountType('CLIENT'),
+                    } : undefined}
                   />
                 </div>
               </div>
@@ -685,7 +708,7 @@ export function TradeFormModal({
                 <div className={cn(touched.brokerId && !brokerId && 'rounded-lg ring-2 ring-rose-200 border-rose-400')}>
                   <UniversalDropdown
                     value={brokerId}
-                    options={(brokers || []).map((b) => ({
+                    options={(localBrokers || []).map((b) => ({
                       value: b.id,
                       label: `${b.code ? `${b.code} - ` : ''}${b.name || 'Unnamed'}`,
                     }))}
@@ -696,6 +719,13 @@ export function TradeFormModal({
                     placeholder="Select Broker..."
                     disabled={isLocked}
                     searchable={true}
+                    stickyTopOption={!isLocked ? {
+                      value: '__add_broker__',
+                      label: 'Add New Broker...',
+                      sublabel: 'Create broker account',
+                      icon: <Plus className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />,
+                      onClick: () => setQuickAccountType('BROKER'),
+                    } : undefined}
                   />
                 </div>
               </div>
@@ -948,6 +978,28 @@ export function TradeFormModal({
           </div>
         </form>
       </div>
+
+      {/* Full Client / Broker Creation Modal */}
+      {quickAccountType && (
+        <AccountFormModal
+          entityLabel={quickAccountType === 'CLIENT' ? 'Client' : 'Broker'}
+          groupName={quickAccountType === 'CLIENT' ? 'Sundry Debtors' : 'Sundry Creditors'}
+          accounts={quickAccountType === 'CLIENT' ? localClients : localBrokers}
+          onClose={() => setQuickAccountType(null)}
+          onSuccess={(saved) => {
+            if (saved?.id) {
+              if (quickAccountType === 'CLIENT') {
+                setLocalClients((prev) => [...prev, saved]);
+                setClientId(saved.id);
+              } else {
+                setLocalBrokers((prev) => [...prev, saved]);
+                setBrokerId(saved.id);
+              }
+            }
+            setQuickAccountType(null);
+          }}
+        />
+      )}
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog

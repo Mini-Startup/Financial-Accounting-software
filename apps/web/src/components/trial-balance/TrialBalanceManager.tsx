@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback } from 'react';
 import Link from 'next/link';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import {
   Scale,
   Search,

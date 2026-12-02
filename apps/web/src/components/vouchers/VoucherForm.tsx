@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { Trash2, AlertCircle, CheckCircle, Scale, FileText, Plus, Sparkles, Loader2 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { ConfirmDialog } from '../ui/ConfirmDialog';

@@ -94,7 +94,7 @@ export function NetPositionCards({ summary }: NetPositionCardsProps) {
             </div>
             <div className="mt-2 flex items-baseline gap-1">
               <span className="text-2xl font-extrabold font-mono tracking-tight text-slate-900">
-                ₹{summary.totalNotionalMarketValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ${summary.totalNotionalMarketValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -139,7 +139,7 @@ export function NetPositionCards({ summary }: NetPositionCardsProps) {
                 )}
               >
                 {isPnlPositive ? '+' : ''}
-                ₹{summary.totalUnrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ${summary.totalUnrealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
           </div>

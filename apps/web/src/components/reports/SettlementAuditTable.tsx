@@ -147,13 +147,13 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                   <div>
                     <span className="text-slate-500 mr-1.5 font-sans font-medium">Buy Val:</span>
                     <span className="font-bold text-slate-900">
-                      ₹{group.subtotals.buyValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ${group.subtotals.buyValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-500 mr-1.5 font-sans font-medium">Sell Val:</span>
                     <span className="font-bold text-slate-900">
-                      ₹{group.subtotals.sellValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ${group.subtotals.sellValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div>
@@ -167,7 +167,7 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                       )}
                     >
                       {isPnlPositive ? '+' : ''}
-                      ₹{group.subtotals.cyclePnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ${group.subtotals.cyclePnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 </div>
@@ -214,17 +214,23 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                                 </span>
                               )}
                               {t.tradeType === 'CARRY_FORWARD' && (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                  CARRY FORWARD
+                                <span
+                                  title="Carry Forward"
+                                  className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap"
+                                >
+                                  CF
                                 </span>
                               )}
                               {t.tradeType === 'BACK_FORWARD' && (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                  BACK FORWARD
+                                <span
+                                  title="Back Forward"
+                                  className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap"
+                                >
+                                  BF
                                 </span>
                               )}
                               {t.tradeType === 'SETTLEMENT' && (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                                   SETTLEMENT
                                 </span>
                               )}
@@ -260,7 +266,7 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                               {t.rate.toFixed(4)}
                             </td>
                             <td className="py-2.5 px-4 font-mono text-right text-slate-900 font-semibold">
-                              ₹{t.tradeValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              ${t.tradeValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
                             <td
                               className={cn(
@@ -271,7 +277,7 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                               )}
                             >
                               {isPnlPos ? '+' : ''}
-                              ₹{t.pnl.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              ${t.pnl.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
                           </tr>
                         );

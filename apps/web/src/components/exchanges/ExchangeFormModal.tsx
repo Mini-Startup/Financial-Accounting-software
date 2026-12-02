@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
 import { X, Building2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
 export function ExchangeFormModal({

@@ -3,6 +3,7 @@ import { prisma, Prisma } from '../../database';
 import { brokeragesService } from '../brokerages/services';
 import { calculateTradeRates, round } from '../../utils/brokerage';
 import { generateSecurityName } from './securityName';
+import { expiryDatesService } from '../expiry-dates/services';
 
 import { parseFlexibleDate } from '../Trade_FnO/services';
 
@@ -66,6 +67,11 @@ export class TradesService {
         marketLot: resolvedLot,
         tradeType: data.tradeType,
       });
+    }
+
+    // Persist custom expiry date into expiry_dates master table (deduplicated)
+    if (data.expiry && String(data.expiry).trim()) {
+      await expiryDatesService.upsertExpiry(String(data.expiry).trim()).catch(() => {});
     }
 
     const canonicalSecName = generateSecurityName({
@@ -294,6 +300,11 @@ export class TradesService {
 
     const targetScript = data.scriptId ? await prisma.script.findUnique({ where: { id: data.scriptId } }) : existing.script;
     const targetExpiry = data.expiry !== undefined ? data.expiry : existing.expiry;
+    // Persist custom expiry date into expiry_dates master table (deduplicated)
+    if (data.expiry && String(data.expiry).trim()) {
+      await expiryDatesService.upsertExpiry(String(data.expiry).trim()).catch(() => {});
+    }
+
     const canonicalSecName = generateSecurityName({
       scriptFullName: targetScript?.fullName || existing.script?.fullName,
       scriptShortName: targetScript?.shortName || existing.script?.shortName,
@@ -342,6 +353,49 @@ export class TradesService {
         deletedAt: new Date(),
       },
     });
+  }
+
+  async bulkRemove(ids: string[]) {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return { deletedCount: 0, deletedIds: [] as string[] };
+    }
+
+    const targets = await prisma.trade.findMany({
+      where: { id: { in: ids }, isDeleted: false },
+      select: {
+        id: true,
+        settlementId: true,
+        source: true,
+        tradeType: true,
+      },
+    });
+
+    const lockedCount = targets.filter(
+      (t) =>
+        t.settlementId != null ||
+        (t.source === 'SYSTEM' && ['CARRY_FORWARD', 'BACK_FORWARD', 'SETTLEMENT'].includes(t.tradeType))
+    ).length;
+
+    if (lockedCount > 0) {
+      throw new BadRequestException(
+        `Cannot delete batch: ${lockedCount} trade(s) are locked under a settlement. Delete or revert the settlement first.`
+      );
+    }
+
+    const deletableIds = targets.map((t) => t.id);
+    if (deletableIds.length === 0) {
+      return { deletedCount: 0, deletedIds: [] as string[] };
+    }
+
+    const result = await prisma.trade.updateMany({
+      where: { id: { in: deletableIds }, isDeleted: false },
+      data: {
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+    });
+
+    return { deletedCount: result.count, deletedIds: deletableIds };
   }
 
   private async validateTradeData(data: any) {

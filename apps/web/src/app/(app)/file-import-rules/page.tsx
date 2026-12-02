@@ -10,9 +10,11 @@ export const dynamic = 'force-dynamic';
 
 async function getTemplates() {
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/file-import-templates`, { cache: 'no-store' });
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const res = await fetch(`${apiUrl}/file-import-templates`, { cache: 'no-store' });
     if (!res.ok) return [];
-    return await res.json();
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
   } catch (err) {
     console.error('Failed to fetch file import templates:', err);
     return [];

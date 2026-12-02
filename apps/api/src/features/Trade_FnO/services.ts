@@ -18,6 +18,7 @@ export interface ParsedTrade {
   exchangeTime: string;
   orderTime: string;
   instrumentType?: string;
+  marketLot?: number;
 }
 
 export interface PreviewRow {
@@ -197,7 +198,7 @@ export class TradeImportService {
     }
 
     // ── 3. Batch fetch scripts by shortName or fullName ─────────────
-    const scriptFallbackMap = new Map<string, { scriptId: string; exchangeId: string; exchangeCode: string }>();
+    const scriptFallbackMap = new Map<string, { scriptId: string; exchangeId: string; exchangeCode: string; lotSize: number }>();
     const allSearchNames = Array.from(new Set([...uniqueScriptCodes, ...uniqueScriptNames]));
 
     if (allSearchNames.length > 0) {
@@ -223,6 +224,7 @@ export class TradeImportService {
           scriptId: script.id,
           exchangeId: exId,
           exchangeCode: exCode,
+          lotSize: Number(script.lotSize) || 1,
         };
         // Index by both shortName and fullName
         if (script.shortName) scriptFallbackMap.set(script.shortName.toUpperCase(), entry);
@@ -265,6 +267,13 @@ export class TradeImportService {
           resolvedScriptId = resolved.scriptId;
           resolvedExchangeId = resolved.exchangeId;
           exchangeCode = resolved.exchangeCode;
+          // Strict Market Lot match check: incoming file marketLot must match Script lotSize in DB
+          if (row.marketLot !== undefined && row.marketLot !== null && Number(row.marketLot) > 0) {
+            const incomingLot = Number(row.marketLot);
+            if (Math.abs(incomingLot - resolved.lotSize) > 0.0001) {
+              errors.push(`Market Lot mismatch: File (${incomingLot}) ≠ Script Lot Size (${resolved.lotSize})`);
+            }
+          }
         } else {
           errors.push(`Script mapping for '${scriptCode}' not found on any exchange`);
         }

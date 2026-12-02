@@ -34,6 +34,8 @@ import { cn } from '@/utils/cn';
 import { useTableSearch } from '@/context/TableSearchContext';
 import { apiFetch } from '@/utils/apiClient';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { TradeFormModal } from '@/components/trades/TradeFormModal';
+import { FormModal as AccountFormModal } from '@/components/accounts/FormModal';
 
 export type MainCategoryTab = 'All' | 'Pages' | 'Actions' | 'Reports' | 'Entities' | 'Shortcuts';
 
@@ -289,34 +291,41 @@ const STATIC_REGISTRY: SearchItem[] = [
   {
     id: 'action-add-trade',
     title: 'Add New Trade',
-    description: 'Open the quick trade entry modal with smart keyboard focus',
+    description: 'Open the quick trade entry modal directly from anywhere',
     category: 'Actions',
     keywords: ['add trade', 'new trade', 'create trade', 'enter trade', 'add order', 'trade entry', 'trades'],
     icon: Plus,
     action: () => {
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('bizzmate-open-add-trade'));
+        window.dispatchEvent(new CustomEvent('bizzmate-quick-action', { detail: { type: 'TRADE' } }));
       }
     },
-    href: '/trades?action=add',
   },
   {
     id: 'action-add-client',
     title: 'Add New Client',
-    description: 'Register a new institutional or retail client account',
+    description: 'Open the client registration modal directly from anywhere',
     category: 'Actions',
     keywords: ['add client', 'new client', 'create client', 'new account', 'add party'],
     icon: Plus,
-    href: '/clients?action=add',
+    action: () => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('bizzmate-quick-action', { detail: { type: 'CLIENT' } }));
+      }
+    },
   },
   {
     id: 'action-add-broker',
     title: 'Add New Broker',
-    description: 'Register a new clearing broker or counterparty firm',
+    description: 'Open the broker registration modal directly from anywhere',
     category: 'Actions',
     keywords: ['add broker', 'new broker', 'create broker'],
     icon: Plus,
-    href: '/brokers?action=add',
+    action: () => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('bizzmate-quick-action', { detail: { type: 'BROKER' } }));
+      }
+    },
   },
   {
     id: 'action-create-voucher',
@@ -709,6 +718,44 @@ export function UniversalSearch() {
 
   // Dynamic accounts & scripts loaded once for instant deep entity search
   const [dynamicEntities, setDynamicEntities] = useState<SearchItem[]>([]);
+  const [quickModal, setQuickModal] = useState<'TRADE' | 'CLIENT' | 'BROKER' | null>(null);
+  const [quickMasterData, setQuickMasterData] = useState<{
+    scripts: any[];
+    accounts: any[];
+    exchanges: any[];
+  }>({ scripts: [], accounts: [], exchanges: [] });
+
+  useEffect(() => {
+    const handler = async (e: Event) => {
+      const custom = e as CustomEvent<{ type?: 'TRADE' | 'CLIENT' | 'BROKER' }>;
+      const type = custom.detail?.type;
+      if (!type) return;
+
+      if (quickMasterData.scripts.length === 0 || quickMasterData.accounts.length === 0) {
+        try {
+          const [scRes, accRes, exRes] = await Promise.all([
+            apiFetch('/scripts'),
+            apiFetch('/account-masters'),
+            apiFetch('/exchanges'),
+          ]);
+          const [scripts, accounts, exchanges] = await Promise.all([
+            scRes.ok ? scRes.json() : [],
+            accRes.ok ? accRes.json() : [],
+            exRes.ok ? exRes.json() : [],
+          ]);
+          setQuickMasterData({
+            scripts: Array.isArray(scripts) ? scripts : [],
+            accounts: Array.isArray(accounts) ? accounts : [],
+            exchanges: Array.isArray(exchanges) ? exchanges : [],
+          });
+        } catch {}
+      }
+      setQuickModal(type);
+    };
+
+    window.addEventListener('bizzmate-quick-action', handler);
+    return () => window.removeEventListener('bizzmate-quick-action', handler);
+  }, [quickMasterData.scripts.length, quickMasterData.accounts.length]);
 
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1065,7 +1112,9 @@ export function UniversalSearch() {
   // ── TABLE MODE (`Ctrl+F`) COMPUTATIONS ───────────────────────────────
   const displayCols = useMemo(() => {
     if (!activeTable?.columns || activeTable.columns.length === 0) return [];
-    return activeTable.columns.slice(0, 4);
+    return activeTable.columns
+      .filter((col) => col.isDefault !== false)
+      .slice(0, 4);
   }, [activeTable?.columns]);
 
   const hasSelectedSpecificCols = Boolean(
@@ -1227,19 +1276,26 @@ export function UniversalSearch() {
   );
 
   const handleApplyTableAndClose = useCallback(
-    (selectedRecord?: any) => {
+    (selectedRecord?: any, matchedValue?: string) => {
       if (activeTable) {
-        activeTable.onSearchChange(tableInput);
+        if (selectedRecord) {
+          const fallbackColKey = displayCols[0]?.key || activeTable.columns[0]?.key || '';
+          const fallbackVal = fallbackColKey ? String(getRecordValue(selectedRecord, fallbackColKey) ?? '') : '';
+          const nextQuery = (matchedValue || fallbackVal || tableInput).trim();
+          activeTable.onSearchChange(nextQuery);
+          if (activeTable.onSelectRow) {
+            activeTable.onSelectRow(selectedRecord);
+          }
+        } else {
+          activeTable.onSearchChange(tableInput);
+        }
         if (activeTable.onAdvancedConditionsChange) {
           activeTable.onAdvancedConditionsChange(conditions.filter((c) => c.value?.trim()));
-        }
-        if (selectedRecord && activeTable.onSelectRow) {
-          activeTable.onSelectRow(selectedRecord);
         }
       }
       closeModal();
     },
-    [activeTable, tableInput, conditions, closeModal]
+    [activeTable, tableInput, conditions, closeModal, displayCols]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -1262,7 +1318,8 @@ export function UniversalSearch() {
       e.preventDefault();
       if (mode === 'table') {
         if (keyboardIndex >= 0 && filteredTableRows[keyboardIndex]) {
-          handleApplyTableAndClose(filteredTableRows[keyboardIndex].record);
+          const chosen = filteredTableRows[keyboardIndex];
+          handleApplyTableAndClose(chosen.record, chosen.matchedColumn?.value);
         } else {
           // Pressed Enter while typing directly -> apply query string to table filter
           handleApplyTableAndClose();
@@ -1279,15 +1336,73 @@ export function UniversalSearch() {
     }
   };
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  const quickClients = useMemo(
+    () =>
+      (quickMasterData.accounts || []).filter((a: any) => {
+        const g = (a.group?.name || a.groupName || (typeof a.group === 'string' ? a.group : '') || '').toLowerCase().trim();
+        return g === 'sundry debtors';
+      }),
+    [quickMasterData.accounts]
+  );
+
+  const quickBrokers = useMemo(
+    () =>
+      (quickMasterData.accounts || []).filter((a: any) => {
+        const g = (a.group?.name || a.groupName || (typeof a.group === 'string' ? a.group : '') || '').toLowerCase().trim();
+        return g === 'sundry creditors';
+      }),
+    [quickMasterData.accounts]
+  );
+
+  const quickModalOverlay =
+    quickModal && typeof document !== 'undefined'
+      ? createPortal(
+          <>
+            {quickModal === 'TRADE' && (
+              <TradeFormModal
+                exchanges={quickMasterData.exchanges}
+                scripts={quickMasterData.scripts}
+                clients={quickClients}
+                brokers={quickBrokers}
+                initialMode="edit"
+                onClose={() => setQuickModal(null)}
+                onSave={(_saved, keepOpen) => {
+                  router.refresh();
+                  if (!keepOpen) setQuickModal(null);
+                }}
+              />
+            )}
+            {(quickModal === 'CLIENT' || quickModal === 'BROKER') && (
+              <AccountFormModal
+                entityLabel={quickModal === 'CLIENT' ? 'Client' : 'Broker'}
+                groupName={quickModal === 'CLIENT' ? 'Sundry Debtors' : 'Sundry Creditors'}
+                accounts={quickModal === 'CLIENT' ? quickClients : quickBrokers}
+                onClose={() => setQuickModal(null)}
+                onSuccess={(saved) => {
+                  if (saved) {
+                    setQuickMasterData((prev) => ({ ...prev, accounts: [...prev.accounts, saved] }));
+                  }
+                  router.refresh();
+                  setQuickModal(null);
+                }}
+              />
+            )}
+          </>,
+          document.body
+        )
+      : null;
+
+  if (!isOpen || typeof document === 'undefined') return quickModalOverlay;
 
   let currentAppCounter = 0;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-99999 flex items-start justify-center pt-[8vh] sm:pt-[11vh] px-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150 select-none"
-      onClick={closeModal}
-    >
+  return (
+    <>
+      {createPortal(
+        <div
+          className="fixed inset-0 z-99999 flex items-start justify-center pt-[8vh] sm:pt-[11vh] px-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150 select-none"
+          onClick={closeModal}
+        >
       <div
         className={cn(
           'w-full flex flex-col p-0 overflow-hidden shadow-[0_24px_60px_rgba(15,23,42,0.18)] border border-slate-200/90 bg-white rounded-2xl animate-in zoom-in-95 duration-150 max-h-[84vh]',
@@ -1682,7 +1797,7 @@ export function UniversalSearch() {
                       return (
                         <tr
                           key={rowId}
-                          onClick={() => handleApplyTableAndClose(row.record)}
+                          onClick={() => handleApplyTableAndClose(row.record, row.matchedColumn?.value)}
                           onMouseEnter={() => setHoveredId(rowId)}
                           onMouseLeave={() => setHoveredId(null)}
                           className={cn(
@@ -1944,5 +2059,8 @@ export function UniversalSearch() {
       </div>
     </div>,
     document.body
+  )}
+      {quickModalOverlay}
+    </>
   );
 }

@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
 import { X, Loader2, Building2, AlertCircle } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
 
 export function AccountMasterFormModal({

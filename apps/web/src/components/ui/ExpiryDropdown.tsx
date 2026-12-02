@@ -72,10 +72,15 @@ export function ExpiryDropdown({
   // If value is set to a custom date not in master options, detect it
   useEffect(() => {
     if (!value || isLoading) return;
+    const normVal = formatDateForInput(value);
+    if (!normVal) return;
     const match = internalList.some(
-      (exp) => exp.date === value || exp.normalizedDate === value
+      (exp) =>
+        exp.date === value ||
+        exp.normalizedDate === value ||
+        formatDateForInput(exp.normalizedDate || exp.date) === normVal
     );
-    if (!match && value !== '') {
+    if (!match) {
       setIsCustomDate(true);
     }
   }, [value, internalList, isLoading]);
@@ -99,45 +104,43 @@ export function ExpiryDropdown({
           value: dateVal,
           label: formatted,
           sublabel: code ? `Exchange Code: ${code}` : undefined,
+          _sortNorm: formatDateForInput(exp.normalizedDate || dateVal) || '',
         };
-      });
+      })
+      .sort((a: any, b: any) => b._sortNorm.localeCompare(a._sortNorm))
+      .map(({ _sortNorm, ...rest }: any) => rest);
   }, [internalList, tradeDate]);
 
   if (isCustomDate) {
     return (
-      <div className="space-y-1 w-full">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] text-blue-600 font-semibold flex items-center gap-1">
-            <Calendar className="w-3 h-3" />
-            Custom Date Selected
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setIsCustomDate(false);
-              // Pick first valid master date or clear
-              if (masterOptions.length > 0) {
-                onChange(masterOptions[0].value);
-              }
+      <div className="flex items-center gap-1.5 w-full">
+        <div className="flex-1 min-w-0">
+          <UniversalDatePicker
+            id={id}
+            value={value}
+            onChange={(newDate) => {
+              onChange(newDate);
             }}
-            className="text-[10px] text-[#2652C8] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
-          >
-            <ListFilter className="w-2.5 h-2.5" />
-            Choose from Master
-          </button>
+            disabled={disabled}
+            variant={variant}
+            placeholder="DD-MM-YY"
+            className={className}
+          />
         </div>
-        <UniversalDatePicker
-          id={id}
-          value={value}
-          onChange={(newDate) => {
-            onChange(newDate);
-            if (onBlur) onBlur();
+        <button
+          type="button"
+          onClick={() => {
+            setIsCustomDate(false);
+            if (masterOptions.length > 0) {
+              onChange(masterOptions[0].value);
+            }
           }}
-          disabled={disabled}
-          variant={variant}
-          placeholder="DD-MM-YY"
-          className={className}
-        />
+          title="Switch back to Master Expiry List"
+          className="h-10 px-2.5 shrink-0 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 text-[11px] font-semibold text-[#2652C8] inline-flex items-center gap-1 transition-colors cursor-pointer"
+        >
+          <ListFilter className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Master</span>
+        </button>
       </div>
     );
   }
@@ -147,6 +150,7 @@ export function ExpiryDropdown({
       id={id}
       value={value}
       options={masterOptions}
+      preserveOrder={true}
       loading={isLoading}
       disabled={disabled}
       variant={variant}

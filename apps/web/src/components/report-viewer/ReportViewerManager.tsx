@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import {
   ArrowLeft,
   Printer,
@@ -347,7 +347,7 @@ export function ReportViewerManager() {
     } else if (reportType === 'invoice') {
       const title = 'Client & Broker Invoice Statement';
       const subtitle = `Settlement contract billing statement for ${entityType.toLowerCase()}s`;
-      const headers = ['Security / Script', 'Buy Qty', 'Sell Qty', 'Net Bill Amount (₹)'];
+      const headers = ['Security / Script', 'Buy Qty', 'Sell Qty', 'Net Bill Amount'];
       const alignments: ('left' | 'right' | 'right' | 'right')[] = ['left', 'right', 'right', 'right'];
 
       const groups: ViewerGroup[] = [];
@@ -397,7 +397,7 @@ export function ReportViewerManager() {
     } else if (reportType === 'settlement-detail') {
       const title = 'Settlement Audit Report';
       const subtitle = `Trade provenance breakdown for ${settlementDetailData?.settlementInfo?.name || 'Active Settlement'}`;
-      const headers = ['Date', 'Trade No', 'Type', 'Security', 'Qty', 'Price', 'Settlement Rate', 'PnL (₹)'];
+      const headers = ['Date', 'Trade No', 'Type', 'Security', 'Qty', 'Price', 'Settlement Rate', 'PnL'];
       const alignments: ('center' | 'center' | 'center' | 'left' | 'right' | 'right' | 'right' | 'right')[] = [
         'center',
         'center',
@@ -471,7 +471,7 @@ export function ReportViewerManager() {
       // Settlement Summary (Matching Image 2 - Futures Settlement Clearing Sheet)
       const title = 'Financial Settlement Summary Sheet';
       const subtitle = `Consolidated counterparty settlement clearing for ${settlementSummaryData?.settlement?.name || 'Cycle'}`;
-      const headers = ['Account Name', 'Code', 'Gross PnL (₹)', 'Brokerage (₹)', 'Debit (₹)', 'Credit (₹)'];
+      const headers = ['Account Name', 'Code', 'Gross PnL', 'Brokerage', 'Debit', 'Credit'];
       const alignments: ('left' | 'center' | 'right' | 'right' | 'right' | 'right')[] = [
         'left',
         'center',

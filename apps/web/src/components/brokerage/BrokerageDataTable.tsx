@@ -1,7 +1,7 @@
 'use client';
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TableToolbar } from '@/components/ui/TableToolbar';
 import { CustomCheckbox } from '@/components/ui/CustomCheckbox';

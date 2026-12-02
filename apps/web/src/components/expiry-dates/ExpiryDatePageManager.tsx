@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { Plus, Calendar, X, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { formatDateToDDMMYY, parseDateDetailed } from '@/utils/dateUtils';
 import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -170,19 +170,20 @@ export function ExpiryDatePageManager({
     const target = deleteTarget;
     setIsDeleting(true);
 
-    removeEntity(target.id);
-    toast.success('Expiry date deleted');
-    setDeleteTarget(null);
-
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/expiry-dates/${target.id}`, {
         method: 'DELETE',
       });
       if (!res.ok) {
-        throw new Error('Server deletion failed');
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Cannot delete expiry date');
       }
-    } catch {
-      toast.error('Failed to delete on server');
+      removeEntity(target.id);
+      toast.success('Expiry date deleted');
+      setDeleteTarget(null);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete on server');
+      setDeleteTarget(null);
     } finally {
       setIsDeleting(false);
     }

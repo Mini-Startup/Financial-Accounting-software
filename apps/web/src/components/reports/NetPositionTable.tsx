@@ -166,7 +166,7 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
                   <div>
                     <span className="text-slate-500 mr-1 font-sans font-medium">Mkt Val:</span>
                     <span className="font-bold text-slate-900">
-                      ₹{group.totals.marketValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {group.positions?.[0]?.currencySymbol || '$'}{group.totals.marketValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
 
@@ -181,7 +181,7 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
                       )}
                     >
                       {isGroupPnlPositive ? '+' : ''}
-                      ₹{group.totals.unrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {group.positions?.[0]?.currencySymbol || '$'}{group.totals.unrealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 </div>
@@ -358,22 +358,24 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
                       </div>
 
                       {/* ── Client Financial Summary Strip (Matching Old Reference Image) ── */}
-                      {group.financialSummary && (
+                      {group.financialSummary && (() => {
+                        const groupCurrSym = group.positions?.[0]?.currencySymbol || '$';
+                        return (
                         <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs font-mono font-bold text-slate-700">
                           <div className="flex items-center gap-4 flex-wrap">
                             <div>
                               <span className="text-slate-500 font-sans font-medium mr-1">Exposure:</span>
-                              <span className="text-slate-900">₹{group.financialSummary.exposure.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              <span className="text-slate-900">{groupCurrSym}{group.financialSummary.exposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             </div>
                             <span className="text-slate-300">|</span>
                             <div>
                               <span className="text-slate-500 font-sans font-medium mr-1">+ Expo:</span>
-                              <span className="text-emerald-700">₹{group.financialSummary.positiveExposure.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              <span className="text-emerald-700">{groupCurrSym}{group.financialSummary.positiveExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             </div>
                             <span className="text-slate-300">|</span>
                             <div>
                               <span className="text-slate-500 font-sans font-medium mr-1">- Expo:</span>
-                              <span className="text-rose-700">₹{group.financialSummary.negativeExposure.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              <span className="text-rose-700">{groupCurrSym}{group.financialSummary.negativeExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             </div>
                             <span className="text-slate-300">|</span>
                             <div>
@@ -386,27 +388,28 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
                             <div>
                               <span className="text-slate-500 font-sans font-medium mr-1">Total M-to-M:</span>
                               <span className={cn(group.financialSummary.totalMtm >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                                ₹{group.financialSummary.totalMtm.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {groupCurrSym}{group.financialSummary.totalMtm.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </span>
                             </div>
                             <span className="text-slate-300">|</span>
                             <div>
                               <span className="text-slate-500 font-sans font-medium mr-1">Total Margin:</span>
-                              <span className="text-slate-900">₹{group.financialSummary.totalMargin.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              <span className="text-slate-900">{groupCurrSym}{group.financialSummary.totalMargin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             </div>
                             <span className="text-slate-300">|</span>
                             <div>
                               <span className="text-slate-500 font-sans font-medium mr-1">A/c Balance:</span>
-                              <span className="text-slate-900">₹{group.financialSummary.accountBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              <span className="text-slate-900">{groupCurrSym}{group.financialSummary.accountBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             </div>
                             <span className="text-slate-300">|</span>
                             <div>
                               <span className="text-slate-500 font-sans font-medium mr-1">Outstanding:</span>
-                              <span className="text-[#2652C8]">₹{group.financialSummary.outstanding.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              <span className="text-[#2652C8]">{groupCurrSym}{group.financialSummary.outstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             </div>
                           </div>
                         </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

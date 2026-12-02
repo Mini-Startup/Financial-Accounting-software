@@ -1,7 +1,7 @@
 'use client';
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { ExchangeFormModal } from './ExchangeFormModal';
 import { ExchangeDeleteModal } from './ExchangeDeleteModal';
 import { TableToolbar } from '@/components/ui/TableToolbar';

@@ -7,7 +7,7 @@ import { TableToolbar } from '../ui/TableToolbar';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FindAndReplace } from '../ui/FindAndReplace';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import {
   sortRecords,
   filterRecordsWithAdvanced,

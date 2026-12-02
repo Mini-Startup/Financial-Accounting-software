@@ -63,7 +63,7 @@ export function SettlementSummaryCards({
               clientTotals.netSettlementAmount === 0 && 'text-slate-900'
             )}
           >
-            {clientTotals.netSettlementAmount > 0 ? '+' : ''}₹
+            {clientTotals.netSettlementAmount > 0 ? '+' : ''}$
             {clientTotals.netSettlementAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
           <span className="text-xs font-semibold text-slate-500">
@@ -71,8 +71,8 @@ export function SettlementSummaryCards({
           </span>
         </div>
         <div className="mt-3 flex items-center justify-between text-xs text-slate-500 font-mono font-medium pt-2 border-t border-slate-100">
-          <span>Dr: ₹{clientTotals.netReceivable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-          <span>Cr: ₹{clientTotals.netPayable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+          <span>Dr: ${clientTotals.netReceivable.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+          <span>Cr: ${clientTotals.netPayable.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
         </div>
       </div>
 
@@ -95,7 +95,7 @@ export function SettlementSummaryCards({
               brokerTotals.netSettlementAmount === 0 && 'text-slate-900'
             )}
           >
-            {brokerTotals.netSettlementAmount > 0 ? '+' : ''}₹
+            {brokerTotals.netSettlementAmount > 0 ? '+' : ''}$
             {brokerTotals.netSettlementAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
           <span className="text-xs font-semibold text-slate-500">
@@ -103,8 +103,8 @@ export function SettlementSummaryCards({
           </span>
         </div>
         <div className="mt-3 flex items-center justify-between text-xs text-slate-500 font-mono font-medium pt-2 border-t border-slate-100">
-          <span>Dr: ₹{brokerTotals.netReceivable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-          <span>Cr: ₹{brokerTotals.netPayable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+          <span>Dr: ${brokerTotals.netReceivable.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+          <span>Cr: ${brokerTotals.netPayable.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
         </div>
       </div>
 
@@ -141,13 +141,13 @@ export function SettlementSummaryCards({
               !isFirmProfitPositive && !isFirmProfitNegative && 'text-slate-900'
             )}
           >
-            {isFirmProfitPositive ? '+' : ''}₹
+            {isFirmProfitPositive ? '+' : ''}$
             {reconciliation.firmNetRealizedProfit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
         </div>
         <div className="mt-3 flex items-center justify-between text-xs text-slate-500 font-mono font-medium pt-2 border-t border-slate-100">
-          <span>Brokerage: +₹{reconciliation.firmBrokerageSpread.toFixed(2)}</span>
-          <span>Spread: ₹{reconciliation.firmTradingMargin.toFixed(2)}</span>
+          <span>Brokerage: +${reconciliation.firmBrokerageSpread.toFixed(2)}</span>
+          <span>Spread: ${reconciliation.firmTradingMargin.toFixed(2)}</span>
         </div>
       </div>
 
@@ -183,7 +183,7 @@ export function SettlementSummaryCards({
               <div>
                 <p className="font-bold text-sm">Perfect Balance (0.00)</p>
                 <p className="text-xs text-emerald-700 mt-0.5">
-                  Δ = Client + Broker + Firm ≡ ₹0.00
+                  Δ = Client + Broker + Firm ≡ $0.00
                 </p>
               </div>
             </div>
@@ -193,7 +193,7 @@ export function SettlementSummaryCards({
               <div>
                 <p className="font-bold text-sm">Imbalance Alert</p>
                 <p className="text-xs text-rose-700 mt-0.5 font-mono">
-                  Δ = ₹{reconciliation.imbalanceDelta.toFixed(2)} discrepancy
+                  Δ = ${reconciliation.imbalanceDelta.toFixed(2)} discrepancy
                 </p>
               </div>
             </div>

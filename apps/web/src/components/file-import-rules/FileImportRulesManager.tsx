@@ -6,7 +6,7 @@ import {
   Save, X, RefreshCw, Sliders, Database, Percent, Ban, ArrowLeftRight,
   Search, Sparkles, Tag, Check
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { cn } from '@/utils/cn';
 import { apiFetch } from '@/utils/apiClient';
 import { useTopBar } from '@/context/TopBarContext';
@@ -226,6 +226,40 @@ export function FileImportRulesManager({ initialTemplates }: { initialTemplates:
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
     initialTemplates?.[0]?.id || null
   );
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(
+    !initialTemplates || initialTemplates.length === 0
+  );
+
+  useEffect(() => {
+    if (initialTemplates && initialTemplates.length > 0) {
+      setTemplates(initialTemplates);
+      setSelectedTemplateId((prev) => prev || initialTemplates[0]?.id || null);
+      setIsLoadingTemplates(false);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        setIsLoadingTemplates(true);
+        const res = await apiFetch('/file-import-templates');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data) && data.length > 0) {
+          setTemplates(data);
+          setSelectedTemplateId((prev) => prev || data[0]?.id || null);
+        }
+      } catch (err) {
+        console.error('Client fallback fetch for file-import-templates failed:', err);
+      } finally {
+        if (!cancelled) setIsLoadingTemplates(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialTemplates]);
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'TRADE' | 'CLOSING_RATE'>('ALL');
   const [sectionTab, setSectionTab] = useState<'RULES' | 'MAPPINGS' | 'FORMAT'>('RULES');
   const [mappingSearch, setMappingSearch] = useState('');
@@ -551,6 +585,15 @@ export function FileImportRulesManager({ initialTemplates }: { initialTemplates:
           </div>
 
           <div className="space-y-2">
+            {isLoadingTemplates && filteredTemplates.length === 0 ? (
+              <div className="p-6 rounded-2xl border border-slate-200/90 bg-white text-center text-xs text-slate-500">
+                Loading file import templates...
+              </div>
+            ) : filteredTemplates.length === 0 ? (
+              <div className="p-6 rounded-2xl border border-slate-200/90 bg-white text-center text-xs text-slate-500">
+                No file import templates found.
+              </div>
+            ) : null}
             {filteredTemplates.map((tpl) => {
               const isSelected = tpl.id === selectedTemplateId;
               const isTrade = tpl.importType === 'TRADE';
