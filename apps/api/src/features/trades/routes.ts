@@ -25,6 +25,14 @@ router.post('/trades/recalculate-brokerage', requirePermission('TRADES', 'EDIT')
   } catch (err) { next(err); }
 });
 
+router.post('/trades/bulk-delete', requirePermission('TRADES', 'DELETE'), async (req, res, next) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const result = await tradesService.bulkRemove(ids);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
 router.put('/trades/:id', requirePermission('TRADES', 'EDIT'), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;

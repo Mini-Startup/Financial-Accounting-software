@@ -344,6 +344,49 @@ export class TradesService {
     });
   }
 
+  async bulkRemove(ids: string[]) {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return { deletedCount: 0, deletedIds: [] as string[] };
+    }
+
+    const targets = await prisma.trade.findMany({
+      where: { id: { in: ids }, isDeleted: false },
+      select: {
+        id: true,
+        settlementId: true,
+        source: true,
+        tradeType: true,
+      },
+    });
+
+    const lockedCount = targets.filter(
+      (t) =>
+        t.settlementId != null ||
+        (t.source === 'SYSTEM' && ['CARRY_FORWARD', 'BACK_FORWARD', 'SETTLEMENT'].includes(t.tradeType))
+    ).length;
+
+    if (lockedCount > 0) {
+      throw new BadRequestException(
+        `Cannot delete batch: ${lockedCount} trade(s) are locked under a settlement. Delete or revert the settlement first.`
+      );
+    }
+
+    const deletableIds = targets.map((t) => t.id);
+    if (deletableIds.length === 0) {
+      return { deletedCount: 0, deletedIds: [] as string[] };
+    }
+
+    const result = await prisma.trade.updateMany({
+      where: { id: { in: deletableIds }, isDeleted: false },
+      data: {
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+    });
+
+    return { deletedCount: result.count, deletedIds: deletableIds };
+  }
+
   private async validateTradeData(data: any) {
     if (!data.tradeNumber || String(data.tradeNumber).trim() === '') {
       throw new BadRequestException('Trade Number is required');

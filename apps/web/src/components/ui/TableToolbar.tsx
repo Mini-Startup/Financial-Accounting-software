@@ -298,41 +298,37 @@ export function TableToolbar({
           )}
 
           {filterSlot}
-        </div>
 
-        {/* Floating Bulk Action Bar (Executive Dark Slate Pill, High Contrast) */}
-        {selectedCount > 0 && typeof document !== 'undefined' && createPortal(
-          <div className="fixed bottom-7 left-1/2 -translate-x-1/2 z-99999 bg-slate-900/95 text-white rounded-lg shadow-[0_16px_36px_rgba(15,23,42,0.4)] px-4 py-2 flex items-center gap-3.5 border border-slate-700/80 backdrop-blur-md animate-in fade-in slide-in-from-bottom-4 duration-200 ease-out select-none">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-xs bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-              <span className="text-xs font-bold text-slate-100 tracking-wide">
+          {/* Inline Header Bulk Selection & Delete Controls (No Floating Tray) */}
+          {selectedCount > 0 && (
+            <div className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-full bg-rose-50/90 border border-rose-200/90 shadow-2xs animate-in fade-in duration-150">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-800">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
                 {selectedCount} selected
               </span>
+              {onClearSelection && (
+                <button
+                  type="button"
+                  onClick={onClearSelection}
+                  className="px-2 py-0.5 rounded-full text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-white/80 transition-colors cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+              {onBulkDelete && (
+                <button
+                  type="button"
+                  onClick={onBulkDelete}
+                  disabled={isDeleting}
+                  className="px-3 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold shadow-2xs transition-all inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 active:scale-95"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>{isDeleting ? 'Deleting...' : `Delete (${selectedCount})`}</span>
+                </button>
+              )}
             </div>
-            <div className="h-4 w-px bg-slate-700" />
-            {onClearSelection && (
-              <button
-                type="button"
-                onClick={onClearSelection}
-                className="text-xs text-slate-300 hover:text-white font-medium hover:bg-slate-800 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-              >
-                Clear
-              </button>
-            )}
-            {onBulkDelete && (
-              <button
-                type="button"
-                onClick={onBulkDelete}
-                disabled={isDeleting}
-                className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 active:scale-95"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{isDeleting ? 'Deleting...' : `Delete Selected (${selectedCount})`}</span>
-              </button>
-            )}
-          </div>,
-          document.body
-        )}
+          )}
+        </div>
 
         {/* Right side: Actions & Top Pagination Toolbar */}
         <div className="flex items-center gap-3 self-end lg:self-auto flex-wrap">
