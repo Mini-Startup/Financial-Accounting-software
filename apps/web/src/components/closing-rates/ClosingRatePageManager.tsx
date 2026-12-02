@@ -154,6 +154,7 @@ export function ClosingRatePageManager({
   const [selectedRateIndices, setSelectedRateIndices] = useState<Set<number>>(new Set());
   const [previewSearchQuery, setPreviewSearchQuery] = useState('');
   const [previewSearchColumn, setPreviewSearchColumn] = useState('ALL');
+  const [previewStatusFilter, setPreviewStatusFilter] = useState<'MATCHED' | 'INVALID' | 'ALL'>('MATCHED');
   const [showPreviewFindAndReplace, setShowPreviewFindAndReplace] = useState(false);
 
   // System settlement trades for date verification
@@ -680,10 +681,18 @@ export function ClosingRatePageManager({
       const gIdx = parsedItems.indexOf(i);
       return gIdx !== -1 && selectedRateIndices.has(gIdx);
     }).length;
-    const unmappedCount = matchedParsedItems.filter((i) => i.status === 'Unmapped').length;
+    const invalidItems = parsedItems.filter((i) => i.status !== 'Valid');
+    const unmappedCount = invalidItems.length;
+
+    const basePreviewItems =
+      previewStatusFilter === 'INVALID'
+        ? invalidItems
+        : previewStatusFilter === 'ALL'
+          ? parsedItems
+          : matchedParsedItems;
 
     // Filter parsed items based on preview search
-    const filteredParsedItems = matchedParsedItems.filter((item) => {
+    const filteredParsedItems = basePreviewItems.filter((item) => {
       if (!previewSearchQuery.trim()) return true;
       const q = previewSearchQuery.toLowerCase().trim();
       if (previewSearchColumn === 'exchangeCode') return (item.exchangeCode || '').toLowerCase().includes(q);
@@ -966,35 +975,93 @@ export function ClosingRatePageManager({
                 </div>
 
                 {/* Minimalist Stats Chips Bar */}
-                <div className="flex items-center gap-3 flex-wrap">
-                  {/* Matched Closing Rates Chip */}
-                  <div className="flex items-center gap-2 px-3.5 py-2 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
-                    <span className="w-2 h-2 rounded-full bg-blue-500" />
-                    <span className="text-xs font-semibold text-slate-500">Matched Closing Rates:</span>
-                    <span className="text-sm font-extrabold font-mono text-slate-900">{matchedParsedItems.length}</span>
-                    {matchedParsedItems.length < parsedItems.length && (
-                      <span className="text-[11px] text-slate-400 font-medium">({parsedItems.length} in file)</span>
-                    )}
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {/* Matched Closing Rates Chip */}
+                    <div className="flex items-center gap-2 px-3.5 py-2 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
+                      <span className="w-2 h-2 rounded-full bg-blue-500" />
+                      <span className="text-xs font-semibold text-slate-500">Matched Closing Rates:</span>
+                      <span className="text-sm font-extrabold font-mono text-slate-900">{matchedParsedItems.length}</span>
+                      {matchedParsedItems.length < parsedItems.length && (
+                        <span className="text-[11px] text-slate-400 font-medium">({parsedItems.length} in file)</span>
+                      )}
+                    </div>
+
+                    {/* Invalid / Unmapped Rows Chip */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewStatusFilter((prev) => (prev === 'INVALID' ? 'MATCHED' : 'INVALID'));
+                        setTablePage(1);
+                      }}
+                      className={cn(
+                        'flex items-center gap-2 px-3.5 py-2 rounded-xl border shadow-2xs text-xs font-semibold transition-colors cursor-pointer',
+                        previewStatusFilter === 'INVALID'
+                          ? 'bg-amber-100 text-amber-900 border-amber-400'
+                          : unmappedCount > 0
+                            ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                            : 'bg-white text-slate-600 border-slate-200/90 hover:bg-slate-50'
+                      )}
+                      title="Click to inspect invalid/unmapped rows and their reasons"
+                    >
+                      <span className={cn('w-2 h-2 rounded-full', unmappedCount > 0 ? 'bg-amber-500' : 'bg-slate-300')} />
+                      <span>Invalid / Unmapped:</span>
+                      <span className="text-sm font-extrabold font-mono">{unmappedCount}</span>
+                    </button>
+
+                    {/* Net Quantity Matched Chip */}
+                    <div className={cn(
+                      "flex items-center gap-2 px-3.5 py-2 rounded-xl border shadow-2xs text-xs font-semibold",
+                      verification.netQtyMatched
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                        : "bg-rose-50 text-rose-800 border-rose-300"
+                    )}>
+                      {verification.netQtyMatched ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>Net Quantity: <strong>Matched (True)</strong></span>
+                        </>
+                      ) : (
+                        <>
+                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                          <span>Net Quantity: <strong>Mismatched ({verification.discrepancies.length})</strong></span>
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Net Quantity Matched Chip */}
-                  <div className={cn(
-                    "flex items-center gap-2 px-3.5 py-2 rounded-xl border shadow-2xs text-xs font-semibold",
-                    verification.netQtyMatched
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                      : "bg-rose-50 text-rose-800 border-rose-300"
-                  )}>
-                    {verification.netQtyMatched ? (
-                      <>
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>Net Quantity: <strong>Matched (True)</strong></span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                        <span>Net Quantity: <strong>Mismatched ({verification.discrepancies.length})</strong></span>
-                      </>
-                    )}
+                  {/* Status View Filter Tabs */}
+                  <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/80">
+                    <button
+                      type="button"
+                      onClick={() => { setPreviewStatusFilter('MATCHED'); setTablePage(1); }}
+                      className={cn(
+                        'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                        previewStatusFilter === 'MATCHED' ? 'bg-white text-[#2652C8] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                      )}
+                    >
+                      Matched Valid ({matchedParsedItems.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setPreviewStatusFilter('INVALID'); setTablePage(1); }}
+                      className={cn(
+                        'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                        previewStatusFilter === 'INVALID' ? 'bg-white text-amber-800 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                      )}
+                    >
+                      Invalid ({unmappedCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setPreviewStatusFilter('ALL'); setTablePage(1); }}
+                      className={cn(
+                        'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                        previewStatusFilter === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                      )}
+                    >
+                      All Rows ({parsedItems.length})
+                    </button>
                   </div>
                 </div>
 
@@ -1115,19 +1182,43 @@ export function ClosingRatePageManager({
                           <th className="py-3 px-4">Expiry / DelMonth</th>
                           <th className="py-3 px-4 text-right font-bold">Closing Rate</th>
                           <th className="py-3 px-4 text-center">Status</th>
+                          {previewStatusFilter !== 'MATCHED' && (
+                            <th className="py-3 px-4">Reason / Details</th>
+                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {paginatedItems.map((item, idx) => {
+                        {paginatedItems.length === 0 ? (
+                          <tr>
+                            <td colSpan={previewStatusFilter !== 'MATCHED' ? 10 : 9} className="py-10 text-center text-xs text-slate-500">
+                              {previewStatusFilter === 'INVALID'
+                                ? 'No invalid or unmapped rows found in this file.'
+                                : 'No closing rate rows match your current filter.'}
+                            </td>
+                          </tr>
+                        ) : paginatedItems.map((item, idx) => {
                           const globalIdx = parsedItems.indexOf(item);
                           const isSelected = selectedRateIndices.has(globalIdx);
+                          const isMatchedOpenTrade =
+                            item.status === 'Valid' &&
+                            (activeUnsettledScriptIds.size === 0 ||
+                              Boolean(item.resolvedScriptId && activeUnsettledScriptIds.has(item.resolvedScriptId)));
+                          const rowReason =
+                            item.status !== 'Valid'
+                              ? (item.errors && item.errors.length > 0 ? item.errors.join(' • ') : 'Unmapped exchange or script')
+                              : !isMatchedOpenTrade
+                                ? 'Valid rate (no active open position on this date)'
+                                : 'Ready to import';
 
                           return (
-                            <tr key={globalIdx} className={`hover:bg-slate-50 transition-colors ${item.status !== 'Valid' ? 'bg-amber-50/25' : ''}`}>
+                            <tr key={globalIdx} className={`hover:bg-slate-50 transition-colors ${item.status !== 'Valid' ? 'bg-amber-50/30' : ''}`}>
                               <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                                 <CustomCheckbox
                                   checked={isSelected}
-                                  onChange={() => handleToggleRow(globalIdx)}
+                                  disabled={item.status !== 'Valid'}
+                                  onChange={() => {
+                                    if (item.status === 'Valid') handleToggleRow(globalIdx);
+                                  }}
                                 />
                               </td>
                               <td className="py-3 px-4 font-mono text-slate-500">
@@ -1152,13 +1243,21 @@ export function ClosingRatePageManager({
                                     type="button"
                                     onClick={() => handleOpenScriptModal(item.commodityCode, item.securityName, item.exchangeCode)}
                                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 cursor-pointer transition-colors shadow-2xs"
-                                    title="Script not found in database. Click to create this script before importing."
+                                    title={rowReason}
                                   >
                                     <Plus className="w-3 h-3 text-amber-700 stroke-[2.5]" />
                                     <span>Add Script First</span>
                                   </button>
                                 )}
                               </td>
+                              {previewStatusFilter !== 'MATCHED' && (
+                                <td className={cn(
+                                  'py-3 px-4 text-xs whitespace-normal min-w-[240px]',
+                                  item.status !== 'Valid' ? 'text-rose-700 font-medium' : 'text-slate-500'
+                                )}>
+                                  {rowReason}
+                                </td>
+                              )}
                             </tr>
                           );
                         })}
