@@ -147,13 +147,13 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                   <div>
                     <span className="text-slate-500 mr-1.5 font-sans font-medium">Buy Val:</span>
                     <span className="font-bold text-slate-900">
-                      ₹{group.subtotals.buyValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ${group.subtotals.buyValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-500 mr-1.5 font-sans font-medium">Sell Val:</span>
                     <span className="font-bold text-slate-900">
-                      ₹{group.subtotals.sellValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ${group.subtotals.sellValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div>
@@ -167,7 +167,7 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                       )}
                     >
                       {isPnlPositive ? '+' : ''}
-                      ₹{group.subtotals.cyclePnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ${group.subtotals.cyclePnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 </div>
@@ -260,7 +260,7 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                               {t.rate.toFixed(4)}
                             </td>
                             <td className="py-2.5 px-4 font-mono text-right text-slate-900 font-semibold">
-                              ₹{t.tradeValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              ${t.tradeValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
                             <td
                               className={cn(
@@ -271,7 +271,7 @@ export function SettlementAuditTable({ clientGroups }: SettlementAuditTableProps
                               )}
                             >
                               {isPnlPos ? '+' : ''}
-                              ₹{t.pnl.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              ${t.pnl.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
                           </tr>
                         );

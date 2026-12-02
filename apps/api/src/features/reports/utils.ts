@@ -77,11 +77,10 @@ export function parseDateBoundary(dateStr: string | undefined | null, isEndOfDay
 
 /**
  * Resolves effective contract lot size for trade calculation.
- * Falls back to script lotSize, or default 1.
+ * Strictly uses the marketLot stored on the trade record (never overrides from script.lotSize).
  */
-export function getEffectiveMarketLot(tradeLot?: number | null, scriptLot?: number | null): number {
+export function getEffectiveMarketLot(tradeLot?: number | null, _scriptLot?: number | null): number {
   if (tradeLot && tradeLot > 0) return tradeLot;
-  if (scriptLot && scriptLot > 0) return scriptLot;
   return 1;
 }
 

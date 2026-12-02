@@ -67,6 +67,8 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
   );
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(20);
 
   // Restore modals state
   const [singleRestoreTarget, setSingleRestoreTarget] = useState<RecycleBinItem | null>(null);
@@ -91,6 +93,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
       }
       const data = await res.json();
       setItems(data.items || []);
+      setCurrentPage(1);
       if (data.counts) setCounts(data.counts);
       // Clear selections that no longer exist
       setSelectedIds(new Set());
@@ -116,7 +119,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
             <button
               type="button"
               onClick={() => setIsBulkRestoreOpen(true)}
-              className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 animate-in fade-in zoom-in-95 duration-150"
+              className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1E42A8] text-white text-xs font-semibold rounded-full shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 animate-in fade-in zoom-in-95 duration-150"
             >
               <RotateCcw className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Restore Selected ({selectedIds.size})</span>
@@ -469,7 +472,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
             <button
               type="button"
               onClick={() => setIsBulkRestoreOpen(true)}
-              className="h-7 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-md shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+              className="h-7 px-3 bg-[#2652C8] hover:bg-[#1E42A8] text-white text-xs font-semibold rounded-full shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
             >
               <RotateCcw className="w-3 h-3 stroke-[2.5]" />
               <span>Restore All Selected</span>
@@ -522,7 +525,9 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                   </td>
                 </tr>
               ) : (
-                items.map((item) => {
+                items
+                  .slice((currentPage - 1) * pageSize, currentPage * pageSize)
+                  .map((item) => {
                   const isSelected = selectedIds.has(item.id);
                   return (
                     <tr
@@ -587,7 +592,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
 
                           {item.entityType === 'closingRate' && (
                             <div className="flex items-center gap-3">
-                              <span className="font-medium text-slate-800">₹{item.details.rate?.toFixed(2)}</span>
+                              <span className="font-medium text-slate-800">${item.details.rate?.toFixed(2)}</span>
                               <span className="text-slate-400">•</span>
                               <span>Exchange: {item.details.exchange || 'NSE'}</span>
                             </div>
@@ -604,7 +609,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                           {item.entityType === 'voucher' && (
                             <div className="flex items-center gap-3">
                               <span className="font-medium text-slate-800">
-                                Total: ₹{item.details.totalAmount?.toFixed(2)}
+                                Total: ${item.details.totalAmount?.toFixed(2)}
                               </span>
                               <span className="text-slate-400">•</span>
                               <span>{item.details.lineCount} Lines</span>
@@ -621,7 +626,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                             <div className="flex items-center gap-3">
                               <span>Scope: {item.details.scope}</span>
                               <span className="text-slate-400">•</span>
-                              <span className="font-medium text-slate-800">Tariff: ₹{item.details.brokerage}</span>
+                              <span className="font-medium text-slate-800">Tariff: ${item.details.brokerage}</span>
                             </div>
                           )}
 
@@ -649,7 +654,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                           <button
                             type="button"
                             onClick={() => setSingleRestoreTarget(item)}
-                            className="h-8 px-3 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer"
+                            className="h-8 px-3 rounded-full border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#2652C8] text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer"
                           >
                             <RotateCcw className="w-3.5 h-3.5 stroke-[2.2]" />
                             <span>Restore</span>
@@ -663,6 +668,57 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination & Limit Bar */}
+        {items.length > 0 && (
+          <div className="px-4 py-3 bg-slate-50/80 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500 font-medium">Rows per page:</span>
+              {[20, 50, 100].map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => {
+                    setPageSize(size);
+                    setCurrentPage(1);
+                  }}
+                  className={cn(
+                    'px-2.5 py-1 rounded-full font-semibold transition-colors cursor-pointer border',
+                    pageSize === size
+                      ? 'bg-[#2652C8] text-white border-[#2652C8]'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                  )}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="text-slate-600 font-medium">
+                Page {currentPage} of {Math.max(1, Math.ceil(items.length / pageSize))} ({items.length} items)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="h-8 px-3 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={currentPage >= Math.ceil(items.length / pageSize)}
+                  onClick={() => setCurrentPage((p) => Math.min(Math.ceil(items.length / pageSize), p + 1))}
+                  className="h-8 px-3 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Single Restore Confirmation Dialog ───────────────────── */}
