@@ -89,6 +89,13 @@ export function parseSortableNumber(val: any): number | null {
   return null;
 }
 
+function toSortablePrimitive(val: any): any {
+  if (val && typeof val === 'object' && !(val instanceof Date)) {
+    return val.code ?? val.shortName ?? val.name ?? val.fullName ?? val.tradeNumber ?? '';
+  }
+  return val;
+}
+
 export function sortRecords<T extends Record<string, any>>(
   records: T[],
   sortKey: keyof T | string | null,
@@ -97,12 +104,12 @@ export function sortRecords<T extends Record<string, any>>(
   if (!sortKey || !direction) return records;
 
   return [...records].sort((a, b) => {
-    const valA = getNestedValue(a, String(sortKey));
-    const valB = getNestedValue(b, String(sortKey));
+    const valA = toSortablePrimitive(getNestedValue(a, String(sortKey)));
+    const valB = toSortablePrimitive(getNestedValue(b, String(sortKey)));
 
     if (valA === valB) return 0;
-    if (valA === null || valA === undefined) return direction === 'asc' ? 1 : -1;
-    if (valB === null || valB === undefined) return direction === 'asc' ? -1 : 1;
+    if (valA === null || valA === undefined || valA === '') return direction === 'asc' ? 1 : -1;
+    if (valB === null || valB === undefined || valB === '') return direction === 'asc' ? -1 : 1;
 
     // 1. Numeric Comparison (handles raw numbers and currency/formatted strings)
     const numA = parseSortableNumber(valA);
@@ -111,17 +118,22 @@ export function sortRecords<T extends Record<string, any>>(
       return direction === 'asc' ? numA - numB : numB - numA;
     }
 
-    // 2. Date Comparison
-    const dateA = Date.parse(String(valA));
-    const dateB = Date.parse(String(valB));
-    if (!isNaN(dateA) && !isNaN(dateB) && typeof valA === 'string' && (valA.includes('-') || valA.includes('/'))) {
-      return direction === 'asc' ? dateA - dateB : dateB - dateA;
+    // 2. Strict Date Comparison (only strings starting with YYYY-MM-DD or DD/MM/YYYY)
+    const isDateLikeA = valA instanceof Date || (typeof valA === 'string' && /^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}/.test(valA.trim()));
+    const isDateLikeB = valB instanceof Date || (typeof valB === 'string' && /^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}/.test(valB.trim()));
+    if (isDateLikeA && isDateLikeB) {
+      const dateA = valA instanceof Date ? valA.getTime() : Date.parse(String(valA));
+      const dateB = valB instanceof Date ? valB.getTime() : Date.parse(String(valB));
+      if (!isNaN(dateA) && !isNaN(dateB)) {
+        return direction === 'asc' ? dateA - dateB : dateB - dateA;
+      }
     }
 
-    // 3. String Collation
-    const strA = String(valA).toLowerCase();
-    const strB = String(valB).toLowerCase();
-    return direction === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA);
+    // 3. String Collation (case-insensitive, natural numeric)
+    const strA = String(valA).trim();
+    const strB = String(valB).trim();
+    const cmp = strA.localeCompare(strB, undefined, { sensitivity: 'base', numeric: true });
+    return direction === 'asc' ? cmp : -cmp;
   });
 }
 

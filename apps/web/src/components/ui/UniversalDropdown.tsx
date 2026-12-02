@@ -34,6 +34,7 @@ export interface UniversalDropdownProps {
   stickyTopOption?: StickyTopOption;
   onAddClick?: () => void;
   addLabel?: string;
+  preserveOrder?: boolean;
   id?: string;
   title?: string;
 }
@@ -61,6 +62,7 @@ export function UniversalDropdown({
   stickyTopOption,
   onAddClick,
   addLabel = 'Add New',
+  preserveOrder = false,
   id,
   title,
 }: UniversalDropdownProps) {
@@ -85,16 +87,43 @@ export function UniversalDropdown({
     setSearchQuery('');
   }
 
-  // Filter options based on typable search query
-  const filteredOptions = options.filter((opt) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      opt.label.toLowerCase().includes(q) ||
-      (opt.sublabel && opt.sublabel.toLowerCase().includes(q)) ||
-      opt.value.toLowerCase().includes(q)
-    );
-  });
+  // Sort & rank options: exact/prefix matches first when searching, clean alphabetical order by default
+  const filteredOptions = (() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) {
+      if (preserveOrder) return options;
+      return [...options].sort((a, b) => {
+        if (a.value === '' && b.value !== '') return -1;
+        if (b.value === '' && a.value !== '') return 1;
+        return a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true });
+      });
+    }
+
+    const scoreOption = (opt: DropdownOption): number => {
+      const lbl = opt.label.toLowerCase().trim();
+      const sub = (opt.sublabel || '').toLowerCase().trim();
+      const codePart = lbl.includes(' - ') ? lbl.split(' - ')[0].trim() : lbl;
+      const namePart = lbl.includes(' - ') ? lbl.split(' - ').slice(1).join(' - ').trim() : lbl;
+
+      if (codePart === q || namePart === q || lbl === q || sub === q) return 0;
+      if (codePart.startsWith(q) || namePart.startsWith(q) || lbl.startsWith(q) || sub.startsWith(q)) return 1;
+      return 2;
+    };
+
+    return options
+      .filter((opt) => {
+        return (
+          opt.label.toLowerCase().includes(q) ||
+          (opt.sublabel && opt.sublabel.toLowerCase().includes(q)) ||
+          opt.value.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const diff = scoreOption(a) - scoreOption(b);
+        if (diff !== 0) return diff;
+        return a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true });
+      });
+  })();
 
   // Automatically scroll highlighted option into view
   useEffect(() => {

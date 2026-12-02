@@ -420,18 +420,25 @@ export function TradesPageManager({
     })),
   ], [brokers]);
 
-  const expiryFilterOptions = useMemo(() => [
-    { value: '', label: 'All Expiries' },
-    ...expiryList.map((exp: any) => {
-      const expDate = exp.expiryDate || exp.date;
-      const formatted = formatDateToDDMMYY(expDate);
-      const code = formatExpiryToDDMMMYY(expDate);
-      return {
-        value: formatted,
-        label: `${formatted} (${code})`,
-      };
-    }),
-  ], [expiryList]);
+  const expiryFilterOptions = useMemo(() => {
+    const sorted = [...expiryList].sort((a: any, b: any) => {
+      const da = formatDateForInput(a.normalizedDate || a.expiryDate || a.date) || '';
+      const db = formatDateForInput(b.normalizedDate || b.expiryDate || b.date) || '';
+      return db.localeCompare(da);
+    });
+    return [
+      { value: '', label: 'All Expiries' },
+      ...sorted.map((exp: any) => {
+        const expDate = exp.expiryDate || exp.date;
+        const formatted = formatDateToDDMMYY(expDate);
+        const code = formatExpiryToDDMMMYY(expDate);
+        return {
+          value: formatted,
+          label: `${formatted} (${code})`,
+        };
+      }),
+    ];
+  }, [expiryList]);
 
   const typeOptions = useMemo(() => [
     { value: '', label: 'All' },
@@ -979,6 +986,7 @@ export function TradesPageManager({
             <UniversalDropdown
               options={expiryFilterOptions}
               value={expiryFilter}
+              preserveOrder={true}
               onChange={(val) => {
                 setExpiryFilter(val);
                 setCurrentPage(1);

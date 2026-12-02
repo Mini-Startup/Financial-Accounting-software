@@ -104,8 +104,11 @@ export function ExpiryDropdown({
           value: dateVal,
           label: formatted,
           sublabel: code ? `Exchange Code: ${code}` : undefined,
+          _sortNorm: formatDateForInput(exp.normalizedDate || dateVal) || '',
         };
-      });
+      })
+      .sort((a: any, b: any) => b._sortNorm.localeCompare(a._sortNorm))
+      .map(({ _sortNorm, ...rest }: any) => rest);
   }, [internalList, tradeDate]);
 
   if (isCustomDate) {
@@ -147,6 +150,7 @@ export function ExpiryDropdown({
       id={id}
       value={value}
       options={masterOptions}
+      preserveOrder={true}
       loading={isLoading}
       disabled={disabled}
       variant={variant}
