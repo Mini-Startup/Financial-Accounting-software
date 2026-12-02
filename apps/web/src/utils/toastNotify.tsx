@@ -22,8 +22,8 @@ export interface ToastOptions {
 
 /**
  * Executive Alert Notification Toaster
- * Consistent width (380px), compact adaptive height (no dead whitespace),
- * crisp left semantic accent bar, circular status icon badge, and pill-shaped actions.
+ * Double-framed card aesthetic: crisp white outer shell with concentric inner tinted surface,
+ * soft semantic border, floating white circular icon badge, and pill-shaped actions.
  */
 export function showExecutiveToast(
   type: 'success' | 'error' | 'warning' | 'info' | 'upload',
@@ -55,33 +55,29 @@ export function showExecutiveToast(
 
   const statusConfig = {
     success: {
-      accentBar: 'bg-emerald-500',
-      borderClass: 'border-emerald-200/80',
-      badgeClass: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/80',
+      innerCardClass: 'border-emerald-200/75 bg-gradient-to-br from-emerald-50/80 via-emerald-50/35 to-white',
+      iconWrapClass: 'bg-white text-emerald-600 border border-emerald-100 shadow-2xs',
       btnClass: 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white',
       progressBarClass: 'bg-emerald-500',
       icon: <Check className="w-4 h-4 stroke-[2.5]" />,
     },
     danger: {
-      accentBar: 'bg-rose-500',
-      borderClass: 'border-rose-200/80',
-      badgeClass: 'bg-rose-50 text-rose-600 ring-1 ring-rose-200/80',
+      innerCardClass: 'border-rose-200/75 bg-gradient-to-br from-rose-50/80 via-rose-50/35 to-white',
+      iconWrapClass: 'bg-white text-rose-500 border border-rose-100 shadow-2xs',
       btnClass: 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white',
       progressBarClass: 'bg-rose-500',
       icon: <AlertCircle className="w-4 h-4 stroke-[2.2]" />,
     },
     warning: {
-      accentBar: 'bg-amber-500',
-      borderClass: 'border-amber-200/80',
-      badgeClass: 'bg-amber-50 text-amber-600 ring-1 ring-amber-200/80',
+      innerCardClass: 'border-amber-200/75 bg-gradient-to-br from-amber-50/80 via-amber-50/35 to-white',
+      iconWrapClass: 'bg-white text-amber-500 border border-amber-100 shadow-2xs',
       btnClass: 'bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white',
       progressBarClass: 'bg-amber-500',
       icon: <AlertTriangle className="w-4 h-4 stroke-[2.2]" />,
     },
     accent: {
-      accentBar: 'bg-[#2652C8]',
-      borderClass: 'border-blue-200/80',
-      badgeClass: 'bg-blue-50 text-[#2652C8] ring-1 ring-blue-200/80',
+      innerCardClass: 'border-blue-200/75 bg-gradient-to-br from-blue-50/80 via-blue-50/35 to-white',
+      iconWrapClass: 'bg-white text-[#2652C8] border border-blue-100 shadow-2xs',
       btnClass: 'bg-[#2652C8] hover:bg-[#1E42A8] active:bg-[#183688] text-white',
       progressBarClass: 'bg-[#2652C8]',
       icon:
@@ -92,9 +88,8 @@ export function showExecutiveToast(
         ),
     },
     default: {
-      accentBar: 'bg-slate-600',
-      borderClass: 'border-slate-200/90',
-      badgeClass: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200/80',
+      innerCardClass: 'border-slate-200/80 bg-gradient-to-br from-slate-50/80 via-slate-50/35 to-white',
+      iconWrapClass: 'bg-white text-slate-700 border border-slate-200/80 shadow-2xs',
       btnClass: 'bg-slate-800 hover:bg-slate-900 active:bg-slate-950 text-white',
       progressBarClass: 'bg-slate-700',
       icon: <Info className="w-4 h-4 stroke-[2.2]" />,
@@ -111,24 +106,27 @@ export function showExecutiveToast(
         data-executive-toast="true"
         className="w-[380px] max-w-[calc(100vw-2rem)] select-none pointer-events-auto"
       >
+        {/* Outer White Shell */}
         <div
           className={cn(
-            'relative overflow-hidden rounded-2xl border bg-white/95 backdrop-blur-md shadow-[0_12px_32px_-8px_rgba(15,23,42,0.14),0_4px_12px_-4px_rgba(15,23,42,0.06)] transition-all duration-200 animate-in fade-in slide-in-from-top-2',
-            statusConfig.borderClass,
+            'rounded-[22px] bg-white p-1.5 border border-slate-200/80 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.12),0_4px_12px_-4px_rgba(15,23,42,0.06)] transition-all duration-200 animate-in fade-in slide-in-from-top-2',
             customClassName
           )}
         >
-          {/* Left Semantic Accent Strip */}
-          <div className={cn('absolute left-0 top-0 bottom-0 w-1', statusConfig.accentBar)} />
-
-          <div className="pl-4 pr-3 py-3.5">
+          {/* Inner Tinted Card */}
+          <div
+            className={cn(
+              'rounded-[16px] border px-3.5 py-3',
+              statusConfig.innerCardClass
+            )}
+          >
             {/* Main Row */}
             <div className={cn('flex gap-3', hasBody ? 'items-start' : 'items-center')}>
               <div
                 className={cn(
-                  'size-8 rounded-full flex items-center justify-center shrink-0',
+                  'size-9 rounded-full flex items-center justify-center shrink-0',
                   hasBody && 'mt-0.5',
-                  statusConfig.badgeClass
+                  statusConfig.iconWrapClass
                 )}
               >
                 {statusConfig.icon}
@@ -146,7 +144,7 @@ export function showExecutiveToast(
                 )}
 
                 {errors && errors.length > 0 && (
-                  <ul className="mt-2 pt-2 border-t border-slate-100 max-h-[120px] overflow-y-auto pr-1 space-y-1.5">
+                  <ul className="mt-2 pt-2 border-t border-slate-200/60 max-h-[120px] overflow-y-auto pr-1 space-y-1.5">
                     {errors.map((err, idx) => {
                       const colonIndex = err.indexOf(':');
                       const hasPrefix = colonIndex > 0 && colonIndex < 35;
@@ -176,7 +174,7 @@ export function showExecutiveToast(
               <button
                 type="button"
                 onClick={() => toast.dismiss(t)}
-                className="p-1 -mr-0.5 -mt-0.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer shrink-0"
+                className="p-1 -mr-1 -mt-0.5 text-slate-400 hover:text-slate-700 hover:bg-white/80 rounded-full transition-colors cursor-pointer shrink-0"
                 aria-label="Dismiss notification"
               >
                 <X className="w-3.5 h-3.5" />
@@ -185,8 +183,8 @@ export function showExecutiveToast(
 
             {/* Progress Bar (if active) */}
             {hasProgress && (
-              <div className="mt-3 pl-11 space-y-1">
-                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+              <div className="mt-3 pl-12 space-y-1">
+                <div className="w-full h-1.5 bg-white/80 border border-slate-200/60 rounded-full overflow-hidden">
                   <div
                     className={cn(
                       'h-full transition-all duration-300 rounded-full',
@@ -204,7 +202,7 @@ export function showExecutiveToast(
 
             {/* Action Buttons (only rendered when provided) */}
             {!hasProgress && hasActions && (
-              <div className="mt-3 pl-11 flex items-center justify-end gap-2">
+              <div className="mt-3 pl-12 flex items-center justify-end gap-2">
                 {cancelLabel && (
                   <button
                     type="button"
@@ -212,7 +210,7 @@ export function showExecutiveToast(
                       if (onCancel) onCancel();
                       toast.dismiss(t);
                     }}
-                    className="h-7 px-3.5 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                    className="h-7 px-3.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white/80 hover:bg-white border border-slate-200/80 rounded-full transition-colors cursor-pointer"
                   >
                     {cancelLabel}
                   </button>
