@@ -335,22 +335,28 @@ export function TradesPageManager({
   }, [initialTrades, syncWithServer]);
 
   // Load active contract expiries from ExpiryDate master
-  useEffect(() => {
-    const fetchExpiries = async () => {
-      try {
-        const res = await apiFetch('/expiry-dates?activeOnly=true');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data)) {
-            setExpiryList(data);
-          }
+  const fetchExpiries = useCallback(async () => {
+    try {
+      const res = await apiFetch('/expiry-dates?activeOnly=true');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setExpiryList(data);
         }
-      } catch (err) {
-        console.error('Failed to load active expiry dates:', err);
       }
-    };
-    fetchExpiries();
+    } catch (err) {
+      console.error('Failed to load active expiry dates:', err);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchExpiries();
+    const handleExpiriesUpdated = () => {
+      fetchExpiries();
+    };
+    window.addEventListener('expiry-dates-updated', handleExpiriesUpdated);
+    return () => window.removeEventListener('expiry-dates-updated', handleExpiriesUpdated);
+  }, [fetchExpiries]);
 
   /* Find & Replace disabled outside import flows
   // Global Ctrl+F / Cmd+F keyboard shortcut to toggle Find & Replace

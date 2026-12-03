@@ -64,8 +64,13 @@ export function ExpiryDropdown({
     };
 
     fetchExpiries();
+    const handleExpiriesUpdated = () => {
+      fetchExpiries();
+    };
+    window.addEventListener('expiry-dates-updated', handleExpiriesUpdated);
     return () => {
       isMounted = false;
+      window.removeEventListener('expiry-dates-updated', handleExpiriesUpdated);
     };
   }, [externalExpiryList]);
 
