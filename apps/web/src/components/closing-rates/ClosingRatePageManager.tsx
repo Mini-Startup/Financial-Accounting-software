@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { notify as toast } from '@/utils/toastNotify';
@@ -154,11 +154,21 @@ export function ClosingRatePageManager({
   const [selectedRateIndices, setSelectedRateIndices] = useState<Set<number>>(new Set());
   const [previewSearchQuery, setPreviewSearchQuery] = useState('');
   const [previewSearchColumn, setPreviewSearchColumn] = useState('ALL');
-  const [previewStatusFilter, setPreviewStatusFilter] = useState<'MATCHED' | 'INVALID' | 'ALL'>('MATCHED');
+  const [previewStatusFilter, setPreviewStatusFilter] = useState<'MATCHED' | 'NEW' | 'EXACT' | 'MISMATCH' | 'INVALID' | 'ALL'>('MATCHED');
   const [showPreviewFindAndReplace, setShowPreviewFindAndReplace] = useState(false);
+
+  // DB comparison map for importDate: tracks NEW vs EXACT (already in DB) vs MISMATCH (will override)
+  const [dbStatusMap, setDbStatusMap] = useState<
+    Record<string, { status: 'NEW' | 'EXACT' | 'MISMATCH'; existingRate?: number; existingId?: string }>
+  >({});
 
   // System settlement trades for date verification
   const [settlementItems, setSettlementItems] = useState<any[]>([]);
+
+  const getRateDbKey = useCallback((item: ParsedClosingRateItem) => {
+    const secName = (item.securityName || item.scriptFullName || item.commodityCode || '').trim().toUpperCase();
+    return `${item.resolvedExchangeId || ''}_${secName}`;
+  }, []);
 
   // All parsed rows with status === 'Valid' are eligible for import regardless of importDate;
   // importDate only specifies which Rate Date the imported closing rates are stored under.
@@ -167,16 +177,86 @@ export function ClosingRatePageManager({
     [parsedItems]
   );
 
-  // Sync selectedRateIndices whenever parsedItems or matchedParsedItems changes
-  // Default to selecting all matched rates (which are all Valid and in active unsettled trades)
+  // Automatically check DB duplicates/overrides whenever parsedItems or importDate changes
   useEffect(() => {
+    if (!isImportModalOpen || !importDate || matchedParsedItems.length === 0) {
+      setDbStatusMap({});
+      return;
+    }
+
+    const validForCheck = matchedParsedItems.filter(
+      (item) => item.resolvedExchangeId && item.resolvedScriptId
+    );
+    if (validForCheck.length === 0) {
+      setDbStatusMap({});
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const payloadRates = validForCheck.map((item) => ({
+          exchangeId: item.resolvedExchangeId,
+          scriptId: item.resolvedScriptId || null,
+          securityName: item.securityName || item.scriptFullName || item.commodityCode,
+          rateDate: importDate,
+          rate: item.closingPrice,
+        }));
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/closing-rates/check-duplicates`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rates: payloadRates }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+
+        const nextMap: Record<string, { status: 'NEW' | 'EXACT' | 'MISMATCH'; existingRate?: number; existingId?: string }> = {};
+        for (const r of data.newRates || []) {
+          const k = `${r.exchangeId || ''}_${(r.securityName || '').trim().toUpperCase()}`;
+          nextMap[k] = { status: 'NEW' };
+        }
+        for (const d of data.exactDuplicates || []) {
+          const k = `${d.exchangeId || ''}_${(d.securityName || '').trim().toUpperCase()}`;
+          nextMap[k] = { status: 'EXACT', existingRate: d.existingRate, existingId: d.existingId };
+        }
+        for (const c of data.conflicts || []) {
+          const k = `${c.exchangeId || ''}_${(c.securityName || '').trim().toUpperCase()}`;
+          nextMap[k] = { status: 'MISMATCH', existingRate: c.existingRate, existingId: c.existingId };
+        }
+        setDbStatusMap(nextMap);
+
+        // Select NEW and MISMATCH (override) by default; leave EXACT (already in DB) unselected
+        const nextSelected = new Set<number>();
+        matchedParsedItems.forEach((item) => {
+          const idx = parsedItems.indexOf(item);
+          if (idx === -1) return;
+          const info = nextMap[getRateDbKey(item)];
+          if (!info || info.status !== 'EXACT') {
+            nextSelected.add(idx);
+          }
+        });
+        setSelectedRateIndices(nextSelected);
+      } catch (err) {
+        console.error('Auto check-duplicates failed:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isImportModalOpen, importDate, matchedParsedItems, parsedItems, getRateDbKey]);
+
+  // Fallback initial selection before dbStatusMap resolves
+  useEffect(() => {
+    if (Object.keys(dbStatusMap).length > 0) return;
     const init = new Set<number>();
     matchedParsedItems.forEach((item) => {
       const idx = parsedItems.indexOf(item);
       if (idx !== -1) init.add(idx);
     });
     setSelectedRateIndices(init);
-  }, [matchedParsedItems, parsedItems]);
+  }, [matchedParsedItems, parsedItems, dbStatusMap]);
 
   // Pagination for Accordion Table
   const [tablePage, setTablePage] = useState(1);
@@ -430,10 +510,21 @@ export function ClosingRatePageManager({
       // Skip inactive rows where net lots is 0 and no bought/sold trades exist
       if (netLots === 0 && bought === 0 && sold === 0) continue;
 
-      const scriptObj = localScripts.find(
-        (s) => (s.shortName && s.shortName.toUpperCase() === row.commodityCode.toUpperCase()) ||
-               (s.fullName && s.fullName.toUpperCase() === row.commodityCode.toUpperCase())
-      );
+      const rawComm = row.commodityCode.trim().toUpperCase();
+      const strippedComm = /^0+\d+$/.test(rawComm) ? rawComm.replace(/^0+/, '') : rawComm;
+      const scriptObj =
+        localScripts.find(
+          (s) =>
+            (s.shortName && s.shortName.toUpperCase() === rawComm) ||
+            (s.fullName && s.fullName.toUpperCase() === rawComm)
+        ) ||
+        (strippedComm !== rawComm
+          ? localScripts.find(
+              (s) =>
+                (s.shortName && s.shortName.toUpperCase() === strippedComm) ||
+                (s.fullName && s.fullName.toUpperCase() === strippedComm)
+            )
+          : undefined);
 
       const clientObj = localAccounts.find(
         (a) => (a.code && a.code.trim().toUpperCase() === clientCode)
@@ -648,7 +739,7 @@ export function ClosingRatePageManager({
       const checkData = await checkRes.json();
       const { newRates = [], exactDuplicates = [], conflicts = [] } = checkData;
 
-      if (conflicts.length > 0 || exactDuplicates.length > 0) {
+      if (exactDuplicates.length > 0) {
         setDuplicateCheckModal({
           isOpen: true,
           newRates,
@@ -656,7 +747,7 @@ export function ClosingRatePageManager({
           conflicts,
         });
       } else {
-        // All are new rates, proceed directly
+        // New rates and user-confirmed red override rows proceed directly
         await executeImport(payloadRates);
       }
     } catch (err: any) {
@@ -670,8 +761,7 @@ export function ClosingRatePageManager({
   const renderImportModal = () => {
     if (!isImportModalOpen) return null;
 
-    // Use matchedParsedItems (matched against active unsettled trades) by default
-    const validCount = matchedParsedItems.filter((i) => i.status === 'Valid').length;
+    const validCount = matchedParsedItems.length;
     const selectedCount = matchedParsedItems.filter((i) => {
       const gIdx = parsedItems.indexOf(i);
       return gIdx !== -1 && selectedRateIndices.has(gIdx);
@@ -679,12 +769,25 @@ export function ClosingRatePageManager({
     const invalidItems = parsedItems.filter((i) => i.status !== 'Valid');
     const unmappedCount = invalidItems.length;
 
+    const newItems = matchedParsedItems.filter((i) => {
+      const info = dbStatusMap[getRateDbKey(i)];
+      return !info || info.status === 'NEW';
+    });
+    const exactItems = matchedParsedItems.filter((i) => dbStatusMap[getRateDbKey(i)]?.status === 'EXACT');
+    const mismatchItems = matchedParsedItems.filter((i) => dbStatusMap[getRateDbKey(i)]?.status === 'MISMATCH');
+
     const basePreviewItems =
-      previewStatusFilter === 'INVALID'
-        ? invalidItems
-        : previewStatusFilter === 'ALL'
-          ? parsedItems
-          : matchedParsedItems;
+      previewStatusFilter === 'NEW'
+        ? newItems
+        : previewStatusFilter === 'EXACT'
+          ? exactItems
+          : previewStatusFilter === 'MISMATCH'
+            ? mismatchItems
+            : previewStatusFilter === 'INVALID'
+              ? invalidItems
+              : previewStatusFilter === 'ALL'
+                ? parsedItems
+                : matchedParsedItems;
 
     // Filter parsed items based on preview search
     const filteredParsedItems = basePreviewItems.filter((item) => {
@@ -985,7 +1088,7 @@ export function ClosingRatePageManager({
 
                   <div className="flex items-center gap-2 shrink-0">
                     {/* Status View Filter Pills */}
-                    <div className="inline-flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-full border border-slate-200/80">
+                    <div className="inline-flex items-center flex-wrap gap-0.5 bg-slate-100 p-0.5 rounded-full border border-slate-200/80">
                       <button
                         type="button"
                         onClick={() => { setPreviewStatusFilter('MATCHED'); setTablePage(1); }}
@@ -996,6 +1099,38 @@ export function ClosingRatePageManager({
                       >
                         Valid ({matchedParsedItems.length})
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPreviewStatusFilter('NEW'); setTablePage(1); }}
+                        className={cn(
+                          'px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer',
+                          previewStatusFilter === 'NEW' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                        )}
+                      >
+                        New ({newItems.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPreviewStatusFilter('EXACT'); setTablePage(1); }}
+                        className={cn(
+                          'px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer',
+                          previewStatusFilter === 'EXACT' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                        )}
+                      >
+                        In DB ({exactItems.length})
+                      </button>
+                      {mismatchItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => { setPreviewStatusFilter('MISMATCH'); setTablePage(1); }}
+                          className={cn(
+                            'px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer',
+                            previewStatusFilter === 'MISMATCH' ? 'bg-rose-600 text-white shadow-2xs' : 'text-rose-700 hover:bg-rose-50'
+                          )}
+                        >
+                          Override ({mismatchItems.length})
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => { setPreviewStatusFilter('INVALID'); setTablePage(1); }}
@@ -1043,6 +1178,19 @@ export function ClosingRatePageManager({
                     </button>
                   </div>
                 </div>
+
+                {/* Override Alert Banner when existing DB rates differ from file */}
+                {mismatchItems.length > 0 && (
+                  <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="leading-relaxed">
+                      <span className="font-bold">
+                        {mismatchItems.length} closing rate{mismatchItems.length === 1 ? '' : 's'} for {formatDateToDDMMYY(importDate)} already exist in DB with a different price.
+                      </span>{' '}
+                      They are highlighted in red and kept selected to <span className="font-semibold underline">override the existing DB data</span>. Existing DB values are shown in the Reason / Details column.
+                    </div>
+                  </div>
+                )}
 
                 {/* Closing Rates Table (Directly Visible, not collapsed in an accordion) */}
                 <div className="card shadow-2xs border border-slate-200/90 overflow-hidden bg-white p-4 space-y-3 rounded-xl">
@@ -1161,15 +1309,13 @@ export function ClosingRatePageManager({
                           <th className="py-3 px-4">Expiry / DelMonth</th>
                           <th className="py-3 px-4 text-right font-bold">Closing Rate</th>
                           <th className="py-3 px-4 text-center">Status</th>
-                          {previewStatusFilter !== 'MATCHED' && (
-                            <th className="py-3 px-4">Reason / Details</th>
-                          )}
+                          <th className="py-3 px-4">Reason / Details</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {paginatedItems.length === 0 ? (
                           <tr>
-                            <td colSpan={previewStatusFilter !== 'MATCHED' ? 10 : 9} className="py-10 text-center text-xs text-slate-500">
+                            <td colSpan={10} className="py-10 text-center text-xs text-slate-500">
                               {previewStatusFilter === 'INVALID'
                                 ? 'No invalid or unmapped rows found in this file.'
                                 : 'No closing rate rows match your current filter.'}
@@ -1178,13 +1324,33 @@ export function ClosingRatePageManager({
                         ) : paginatedItems.map((item, idx) => {
                           const globalIdx = parsedItems.indexOf(item);
                           const isSelected = selectedRateIndices.has(globalIdx);
+                          const dbInfo = item.status === 'Valid' ? dbStatusMap[getRateDbKey(item)] : undefined;
+                          const isMismatch = dbInfo?.status === 'MISMATCH';
+                          const isExactInDb = dbInfo?.status === 'EXACT';
+                          const currSym = formatCurrencySymbol(item.currencySymbol, item.currencyCode);
                           const rowReason =
                             item.status !== 'Valid'
                               ? (item.errors && item.errors.length > 0 ? item.errors.join(' • ') : 'Unmapped exchange or script')
-                              : 'Ready to import';
+                              : isMismatch
+                                ? `DB: ${currSym}${Number(dbInfo?.existingRate ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })} → File: ${currSym}${item.closingPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })} (Will override existing DB data)`
+                                : isExactInDb
+                                  ? `Already in DB (${currSym}${Number(dbInfo?.existingRate ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}) — skipped`
+                                  : 'New rate — ready to import';
 
                           return (
-                            <tr key={globalIdx} className={`hover:bg-slate-50 transition-colors ${item.status !== 'Valid' ? 'bg-amber-50/30' : ''}`}>
+                            <tr
+                              key={globalIdx}
+                              className={cn(
+                                'transition-colors',
+                                item.status !== 'Valid'
+                                  ? 'bg-amber-50/30 hover:bg-amber-50/50'
+                                  : isMismatch
+                                    ? 'bg-rose-50/85 hover:bg-rose-100/75'
+                                    : isExactInDb
+                                      ? 'bg-slate-50/60 hover:bg-slate-100/60'
+                                      : 'hover:bg-slate-50'
+                              )}
+                            >
                               <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                                 <CustomCheckbox
                                   checked={isSelected}
@@ -1202,35 +1368,45 @@ export function ClosingRatePageManager({
                               <td className="py-3 px-4 font-semibold text-slate-900">{item.scriptFullName || '—'}</td>
                               <td className="py-3 px-4 font-mono text-slate-800 font-bold">{item.securityName}</td>
                               <td className="py-3 px-4 font-mono text-slate-600">{formatDateToDDMMYY(item.expiryDate) || item.delMonth || '—'}</td>
-                              <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                                {formatCurrencySymbol(item.currencySymbol, item.currencyCode)}{item.closingPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              <td className={cn(
+                                'py-3 px-4 text-right font-mono font-bold',
+                                isMismatch ? 'text-rose-700' : 'text-slate-900'
+                              )}>
+                                {currSym}{item.closingPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                               </td>
                               <td className="py-3 px-4 text-center">
-                                {item.status === 'Valid' ? (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                    <span>Valid</span>
-                                  </span>
-                                ) : (
+                                {item.status !== 'Valid' ? (
                                   <button
                                     type="button"
                                     onClick={() => handleOpenScriptModal(item.commodityCode, item.securityName, item.exchangeCode)}
-                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 cursor-pointer transition-colors shadow-2xs"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 cursor-pointer transition-colors shadow-2xs"
                                     title={rowReason}
                                   >
                                     <Plus className="w-3 h-3 text-amber-700 stroke-[2.5]" />
                                     <span>Add Script First</span>
                                   </button>
+                                ) : isMismatch ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 border border-rose-300">
+                                    <AlertTriangle className="w-3 h-3 text-rose-600" />
+                                    <span>Will Override</span>
+                                  </span>
+                                ) : isExactInDb ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                    <span>Already in DB</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>New</span>
+                                  </span>
                                 )}
                               </td>
-                              {previewStatusFilter !== 'MATCHED' && (
-                                <td className={cn(
-                                  'py-3 px-4 text-xs whitespace-normal min-w-[240px]',
-                                  item.status !== 'Valid' ? 'text-rose-700 font-medium' : 'text-slate-500'
-                                )}>
-                                  {rowReason}
-                                </td>
-                              )}
+                              <td className={cn(
+                                'py-3 px-4 text-xs whitespace-normal min-w-[240px]',
+                                item.status !== 'Valid' || isMismatch ? 'text-rose-700 font-medium' : 'text-slate-500'
+                              )}>
+                                {rowReason}
+                              </td>
                             </tr>
                           );
                         })}
