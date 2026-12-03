@@ -427,24 +427,30 @@ export function TradesPageManager({
   ], [brokers]);
 
   const expiryFilterOptions = useMemo(() => {
-    const sorted = [...expiryList].sort((a: any, b: any) => {
-      const da = formatDateForInput(a.normalizedDate || a.expiryDate || a.date) || '';
-      const db = formatDateForInput(b.normalizedDate || b.expiryDate || b.date) || '';
-      return db.localeCompare(da);
-    });
+    const byIso = new Map<string, string>();
+    for (const exp of expiryList || []) {
+      const iso = formatDateForInput(exp.normalizedDate || exp.expiryDate || exp.date);
+      if (iso && !byIso.has(iso)) byIso.set(iso, iso);
+    }
+    for (const t of trades || []) {
+      if (t.expiry) {
+        const iso = formatDateForInput(t.expiry);
+        if (iso && !byIso.has(iso)) byIso.set(iso, iso);
+      }
+    }
+    const sortedIsos = Array.from(byIso.keys()).sort((a, b) => b.localeCompare(a));
     return [
       { value: '', label: 'All Expiries' },
-      ...sorted.map((exp: any) => {
-        const expDate = exp.expiryDate || exp.date;
-        const formatted = formatDateToDDMMYY(expDate);
-        const code = formatExpiryToDDMMMYY(expDate);
+      ...sortedIsos.map((iso) => {
+        const formatted = formatDateToDDMMYY(iso);
+        const code = formatExpiryToDDMMMYY(iso);
         return {
           value: formatted,
           label: `${formatted} (${code})`,
         };
       }),
     ];
-  }, [expiryList]);
+  }, [expiryList, trades]);
 
   const typeOptions = useMemo(() => [
     { value: '', label: 'All' },
