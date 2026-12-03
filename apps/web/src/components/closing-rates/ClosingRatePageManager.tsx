@@ -160,28 +160,11 @@ export function ClosingRatePageManager({
   // System settlement trades for date verification
   const [settlementItems, setSettlementItems] = useState<any[]>([]);
 
-  // Filter Parsed Closing Rates to only those relevant to active unsettled trades
-  // Matched means: script exists in our system and has active unsettled trades
-  const activeUnsettledScriptIds = useMemo(
-    () =>
-      new Set(
-        settlementItems
-          .filter((i) => i.scriptId && i.netQty !== 0)
-          .map((i) => i.scriptId)
-      ),
-    [settlementItems]
-  );
-
+  // All parsed rows with status === 'Valid' are eligible for import regardless of importDate;
+  // importDate only specifies which Rate Date the imported closing rates are stored under.
   const matchedParsedItems = useMemo(
-    () =>
-      parsedItems.filter((item) => {
-        // If no active settlement trades on this date, show all valid parsed items so user can import closing rates
-        if (activeUnsettledScriptIds.size === 0) return item.status === 'Valid';
-
-        // Must have a resolved script ID in our DB that belongs to active unsettled trades
-        return item.status === 'Valid' && item.resolvedScriptId && activeUnsettledScriptIds.has(item.resolvedScriptId);
-      }),
-    [parsedItems, activeUnsettledScriptIds]
+    () => parsedItems.filter((item) => item.status === 'Valid'),
+    [parsedItems]
   );
 
   // Sync selectedRateIndices whenever parsedItems or matchedParsedItems changes
@@ -1195,16 +1178,10 @@ export function ClosingRatePageManager({
                         ) : paginatedItems.map((item, idx) => {
                           const globalIdx = parsedItems.indexOf(item);
                           const isSelected = selectedRateIndices.has(globalIdx);
-                          const isMatchedOpenTrade =
-                            item.status === 'Valid' &&
-                            (activeUnsettledScriptIds.size === 0 ||
-                              Boolean(item.resolvedScriptId && activeUnsettledScriptIds.has(item.resolvedScriptId)));
                           const rowReason =
                             item.status !== 'Valid'
                               ? (item.errors && item.errors.length > 0 ? item.errors.join(' • ') : 'Unmapped exchange or script')
-                              : !isMatchedOpenTrade
-                                ? 'Valid rate (no active open position on this date)'
-                                : 'Ready to import';
+                              : 'Ready to import';
 
                           return (
                             <tr key={globalIdx} className={`hover:bg-slate-50 transition-colors ${item.status !== 'Valid' ? 'bg-amber-50/30' : ''}`}>
