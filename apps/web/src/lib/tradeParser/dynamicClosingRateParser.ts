@@ -212,17 +212,29 @@ export function processClosingRates(
     if (row.futureOption === 'OPTIONS' || row.callPut === 'P' || row.callPut === 'C') continue;
 
     const exCode = (row.exchange || '').toUpperCase();
-    const commCode = (row.commodityCode || '').toUpperCase();
+    const rawCommCode = (row.commodityCode || '').trim().toUpperCase();
+    const strippedCommCode = /^0+\d+$/.test(rawCommCode) ? rawCommCode.replace(/^0+/, '') : rawCommCode;
 
     // Resolve Exchange
     const exObj = exchanges.find((e) => e.code.toUpperCase() === exCode);
 
-    // Resolve Script by matching shortName or fullName
-    const scriptObj = scripts.find(
-      (s) =>
-        (s.shortName && s.shortName.toUpperCase() === commCode) ||
-        (s.fullName && s.fullName.toUpperCase() === commCode)
-    );
+    // Resolve Script by matching shortName or fullName (with leading-zero fallback for numeric codes like 07 -> 7)
+    const scriptObj =
+      scripts.find(
+        (s) =>
+          (s.shortName && s.shortName.toUpperCase() === rawCommCode) ||
+          (s.fullName && s.fullName.toUpperCase() === rawCommCode)
+      ) ||
+      (strippedCommCode !== rawCommCode
+        ? scripts.find(
+            (s) =>
+              (s.shortName && s.shortName.toUpperCase() === strippedCommCode) ||
+              (s.fullName && s.fullName.toUpperCase() === strippedCommCode)
+          )
+        : undefined);
+
+    const displayCommCode = scriptObj?.shortName || (strippedCommCode !== rawCommCode && !scriptObj ? rawCommCode : row.commodityCode);
+    const commCode = (displayCommCode || '').toUpperCase();
 
     // Security Name generation:
     const baseName = scriptObj?.fullName || scriptObj?.shortName || commCode;
@@ -243,14 +255,14 @@ export function processClosingRates(
 
     const errors: string[] = [];
     if (!exObj) errors.push(`Exchange '${row.exchange}' not found in database`);
-    if (!scriptObj) errors.push(`Script with code '${row.commodityCode}' not found in database`);
+    if (!scriptObj) errors.push(`Script with code '${displayCommCode}' not found in database`);
 
     const currCode = scriptObj?.currency?.code || row.rawRow['CURRENCY'] || 'USD';
     const currSym = formatCurrencySymbol(scriptObj?.currency?.symbol, currCode);
 
     const item: ParsedClosingRateItem = {
       exchangeCode: row.exchange,
-      commodityCode: row.commodityCode,
+      commodityCode: displayCommCode,
       expiryDate: row.expiryDate,
       delMonth: row.delMonth,
       callPut: row.callPut,
