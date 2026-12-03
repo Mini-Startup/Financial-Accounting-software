@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { calculateTradeRates, type TradeRateResult } from '@/utils/brokerage';
 import { validateExpiryAgainstTradeDate, formatDateForInput, formatDateToDDMMYY } from '@/utils/dateUtils';
 import { generateSecurityName, formatExpiryToDDMMMYY } from '@/utils/securityName';
@@ -126,22 +126,28 @@ export function TradeFormModal({
   }, [originalValues]);
 
   // Fetch active expiry dates
-  useEffect(() => {
-    const fetchExpiries = async () => {
-      try {
-        const res = await apiFetch('/expiry-dates?activeOnly=true');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data)) {
-            setExpiryList(data);
-          }
+  const fetchExpiries = useCallback(async () => {
+    try {
+      const res = await apiFetch('/expiry-dates?activeOnly=true');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setExpiryList(data);
         }
-      } catch (err) {
-        console.error('Failed to load active expiry dates:', err);
       }
-    };
-    fetchExpiries();
+    } catch (err) {
+      console.error('Failed to load active expiry dates:', err);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchExpiries();
+    const handleExpiriesUpdated = () => {
+      fetchExpiries();
+    };
+    window.addEventListener('expiry-dates-updated', handleExpiriesUpdated);
+    return () => window.removeEventListener('expiry-dates-updated', handleExpiriesUpdated);
+  }, [fetchExpiries]);
 
   const [clientRule, setClientRule] = useState<any | null>(null);
   const [brokerRule, setBrokerRule] = useState<any | null>(null);
@@ -448,6 +454,12 @@ export function TradeFormModal({
       }
 
       const savedData = await res.json();
+      if (expiryDate) {
+        await fetchExpiries();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('expiry-dates-updated'));
+        }
+      }
       onSave(savedData, keepOpen);
 
       if (!isEdit) {
