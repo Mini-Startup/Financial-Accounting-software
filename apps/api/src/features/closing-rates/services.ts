@@ -81,6 +81,21 @@ export class ClosingRatesService {
 
     const currencyCode = data.currencyCode || script?.currency?.code || null;
 
+    const existingBySecurityAndDate = await prisma.closingRate.findFirst({
+      where: {
+        securityName: { equals: resolvedSecurityName, mode: 'insensitive' },
+        rateDate,
+        isDeleted: false,
+      },
+      select: { id: true },
+    });
+
+    if (existingBySecurityAndDate) {
+      throw new BadRequestException(
+        'A closing rate for this security name and rate date already exists. Either the security name or rate date must be different.'
+      );
+    }
+
     const existing = await prisma.closingRate.findUnique({
       where: {
         exchangeId_securityName_rateDate: {
@@ -248,14 +263,33 @@ export class ClosingRatesService {
       currencyCode?: string | null;
     }>
   ) {
-    await this.findOne(id);
+    const current = await this.findOne(id);
+    const nextSecurityName = (data.securityName !== undefined ? data.securityName : current.securityName).trim();
+    const nextRateDate = data.rateDate ? parseFlexibleDate(data.rateDate) : new Date(current.rateDate);
+    nextRateDate.setUTCHours(0, 0, 0, 0);
+
+    const conflict = await prisma.closingRate.findFirst({
+      where: {
+        id: { not: id },
+        securityName: { equals: nextSecurityName, mode: 'insensitive' },
+        rateDate: nextRateDate,
+        isDeleted: false,
+      },
+      select: { id: true },
+    });
+    if (conflict) {
+      throw new BadRequestException(
+        'A closing rate for this security name and rate date already exists. Either the security name or rate date must be different.'
+      );
+    }
+
     return prisma.closingRate.update({
       where: { id },
       data: {
         ...(data.exchangeId && { exchangeId: data.exchangeId }),
         ...(data.scriptId !== undefined && { scriptId: data.scriptId || null }),
-        ...(data.securityName && { securityName: data.securityName.trim() }),
-        ...(data.rateDate && { rateDate: new Date(data.rateDate) }),
+        ...(data.securityName && { securityName: nextSecurityName }),
+        ...(data.rateDate && { rateDate: nextRateDate }),
         ...(data.rate !== undefined && { rate: Number(data.rate) }),
         ...(data.expiry !== undefined && { expiry: data.expiry || null }),
         ...(data.delMonth !== undefined && { delMonth: data.delMonth || null }),
@@ -460,7 +494,7 @@ export class ClosingRatesService {
       const resolvedCurrencyCode =
         r.currencyCode || (r.scriptId ? scriptCurrencyMap.get(r.scriptId) : null) || null;
 
-      const existing = await prisma.closingRate.findUnique({
+      let existing = await prisma.closingRate.findUnique({
         where: {
           exchangeId_securityName_rateDate: {
             exchangeId: r.exchangeId,
@@ -473,6 +507,20 @@ export class ClosingRatesService {
           script: true,
         },
       });
+
+      if (!existing || existing.isDeleted) {
+        existing = await prisma.closingRate.findFirst({
+          where: {
+            securityName: { equals: secName, mode: 'insensitive' },
+            rateDate,
+            isDeleted: false,
+          },
+          include: {
+            exchange: true,
+            script: true,
+          },
+        });
+      }
 
       const rateObj = {
         ...r,

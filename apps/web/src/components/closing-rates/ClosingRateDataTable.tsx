@@ -15,8 +15,9 @@ import {
   type SortDirection,
   type AdvancedCondition,
 } from '@/utils/tableFilter';
-import { ChevronUp, ChevronDown, ChevronsUpDown, Pencil, Trash2 } from 'lucide-react';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { ChevronUp, ChevronDown, ChevronRight, ChevronsUpDown, Pencil, Trash2, Calendar, Layers } from 'lucide-react';
+import { formatDateForInput, formatDateToDDMMYY } from '@/utils/dateUtils';
+import { UniversalDropdown } from '../ui/UniversalDropdown';
 import { formatCurrencySymbol } from '@/utils/currency';
 import { cn } from '@/utils/cn';
 
@@ -51,6 +52,9 @@ export function ClosingRateDataTable({
   const [isDeleting, setIsDeleting] = useState(false);
   const [sortKey, setSortKey] = useState<string | null>('rateDate');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
+  const [rateDateFilter, setRateDateFilter] = useState<string>('');
+  const [groupByDate, setGroupByDate] = useState<boolean>(true);
+  const [collapsedDates, setCollapsedDates] = useState<Set<string>>(new Set());
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -102,10 +106,29 @@ export function ClosingRateDataTable({
     );
   };
 
-  // Search filter with column targeting + advanced conditions
+  const rateDateOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of ratesList || []) {
+      const iso = formatDateForInput(r.rateDate);
+      if (iso) counts.set(iso, (counts.get(iso) || 0) + 1);
+    }
+    const sorted = Array.from(counts.keys()).sort((a, b) => b.localeCompare(a));
+    return [
+      { value: '', label: 'All Rate Dates' },
+      ...sorted.map((iso) => ({
+        value: iso,
+        label: `${formatDateToDDMMYY(iso)} (${counts.get(iso)})`,
+      })),
+    ];
+  }, [ratesList]);
+
+  // Search filter with column targeting + rate date filter + advanced conditions
   const filteredRates = useMemo(() => {
-    return filterRecordsWithAdvanced(ratesList, searchQuery, searchColumn, advancedConditions, selectedColumns);
-  }, [ratesList, searchQuery, searchColumn, advancedConditions, selectedColumns]);
+    const base = rateDateFilter
+      ? ratesList.filter((r) => formatDateForInput(r.rateDate) === rateDateFilter)
+      : ratesList;
+    return filterRecordsWithAdvanced(base, searchQuery, searchColumn, advancedConditions, selectedColumns);
+  }, [ratesList, rateDateFilter, searchQuery, searchColumn, advancedConditions, selectedColumns]);
 
   // Sorted and Paginated items
   const sortedRates = useMemo(() => {
@@ -117,6 +140,35 @@ export function ClosingRateDataTable({
     const start = (currentPage - 1) * pageSize;
     return sortedRates.slice(start, start + pageSize);
   }, [sortedRates, currentPage, pageSize]);
+
+  const groupedPaginatedRates = useMemo(() => {
+    const groups: Array<{ dateIso: string; dateLabel: string; items: any[] }> = [];
+    const map = new Map<string, { dateIso: string; dateLabel: string; items: any[] }>();
+    for (const item of paginatedRates) {
+      const iso = formatDateForInput(item.rateDate) || 'unknown';
+      let g = map.get(iso);
+      if (!g) {
+        g = {
+          dateIso: iso,
+          dateLabel: iso === 'unknown' ? 'Unknown Date' : formatDateToDDMMYY(iso),
+          items: [],
+        };
+        map.set(iso, g);
+        groups.push(g);
+      }
+      g.items.push(item);
+    }
+    return groups;
+  }, [paginatedRates]);
+
+  const toggleDateGroup = (dateIso: string) => {
+    setCollapsedDates((prev) => {
+      const next = new Set(prev);
+      if (next.has(dateIso)) next.delete(dateIso);
+      else next.add(dateIso);
+      return next;
+    });
+  };
 
   const totalRateSum = useMemo(() => {
     return paginatedRates.reduce((sum, r) => sum + (Number(r.rate) || 0), 0);
@@ -261,6 +313,37 @@ export function ClosingRateDataTable({
         totalItems={totalItems}
         onPageChange={setCurrentPage}
         onPageSizeChange={setPageSize}
+        filterSlot={
+          <div className="flex items-center gap-2">
+            <div className="w-44">
+              <UniversalDropdown
+                options={rateDateOptions}
+                value={rateDateFilter}
+                preserveOrder={true}
+                onChange={(val) => {
+                  setRateDateFilter(val);
+                  setCurrentPage(1);
+                }}
+                placeholder="All Rate Dates"
+                searchable={true}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setGroupByDate((prev) => !prev)}
+              className={cn(
+                'h-9 px-3 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap',
+                groupByDate
+                  ? 'bg-blue-50 text-[#2652C8] border-blue-200'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              )}
+              title="Toggle grouping rows by Rate Date"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Group by Date</span>
+            </button>
+          </div>
+        }
       />
 
       {/* Find & Replace Drawer - disabled outside import flows
@@ -292,7 +375,7 @@ export function ClosingRateDataTable({
                   className="cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
-                    <span>Date</span>
+                    <span>Rate Date</span>
                     {sortKey === 'rateDate' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
@@ -365,6 +448,110 @@ export function ClosingRateDataTable({
                     No closing rates found matching your search.
                   </td>
                 </tr>
+              ) : groupByDate ? (
+                groupedPaginatedRates.map((group) => {
+                  const isCollapsed = collapsedDates.has(group.dateIso);
+                  const allGroupSelected =
+                    group.items.length > 0 && group.items.every((item) => selectedIds.has(item.id));
+                  const toggleGroupSelection = () => {
+                    setSelectedIds((prev) => {
+                      const next = new Set(prev);
+                      if (allGroupSelected) {
+                        group.items.forEach((item) => next.delete(item.id));
+                      } else {
+                        group.items.forEach((item) => next.add(item.id));
+                      }
+                      return next;
+                    });
+                  };
+                  return (
+                    <>
+                      <tr
+                        key={`group-${group.dateIso}`}
+                        onClick={() => toggleDateGroup(group.dateIso)}
+                        className="bg-slate-50/95 hover:bg-slate-100/80 border-y border-slate-200/80 cursor-pointer select-none"
+                      >
+                        <td className="text-center" onClick={(e) => e.stopPropagation()}>
+                          <CustomCheckbox checked={allGroupSelected} onChange={toggleGroupSelection} />
+                        </td>
+                        <td colSpan={6} className="py-2 px-3">
+                          <div className="flex items-center gap-2.5">
+                            {isCollapsed ? (
+                              <ChevronRight className="w-4 h-4 text-slate-500" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4 text-slate-500" />
+                            )}
+                            <Calendar className="w-3.5 h-3.5 text-[#2652C8]" />
+                            <span className="text-xs font-bold font-mono text-slate-900">
+                              {group.dateLabel}
+                            </span>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#2652C8] border border-blue-200/80">
+                              {group.items.length} {group.items.length === 1 ? 'rate' : 'rates'}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                      {!isCollapsed &&
+                        group.items.map((item) => {
+                          const isSelected = selectedIds.has(item.id);
+                          return (
+                            <tr
+                              key={item.id}
+                              onClick={() => setEditingItem(item)}
+                              className={cn(
+                                'cursor-pointer transition-colors',
+                                isSelected ? 'bg-emerald-50/40 hover:bg-emerald-50/60' : 'hover:bg-slate-50/70'
+                              )}
+                            >
+                              <td className="text-center" onClick={(e) => e.stopPropagation()}>
+                                <CustomCheckbox
+                                  checked={isSelected}
+                                  onChange={() => handleToggleRow(item.id)}
+                                />
+                              </td>
+                              <td className="font-mono font-medium text-slate-800">
+                                {formatDate(item.rateDate)}
+                              </td>
+                              <td className="font-medium text-slate-800">
+                                {item.exchange?.code || '—'}
+                              </td>
+                              <td className="font-semibold text-slate-900">
+                                {item.securityName || item.script?.fullName || item.script?.shortName || '—'}
+                              </td>
+                              <td className="font-mono font-medium text-slate-500">
+                                {item.script?.shortName || '—'}
+                              </td>
+                              <td className="font-semibold text-slate-900 font-mono text-right">
+                                {getCurrencySymbol(item)}
+                                {item.rate.toLocaleString('en-IN', {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                })}
+                              </td>
+                              <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    onClick={() => setEditingItem(item)}
+                                    className="p-1.5 text-slate-400 hover:text-emerald-600 transition-colors rounded-md hover:bg-slate-100"
+                                    title="Edit"
+                                  >
+                                    <Pencil className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDelete(item.id)}
+                                    className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors rounded-md hover:bg-red-50"
+                                    title="Delete"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </>
+                  );
+                })
               ) : (
                 paginatedRates.map((item) => {
                   const isSelected = selectedIds.has(item.id);
