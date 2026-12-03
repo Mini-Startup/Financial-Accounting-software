@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { RecycleBinManager } from '@/components/recycle-bin/RecycleBinManager';
+import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Recycle Bin & Data Recovery | BizzMate Accounting',
@@ -8,18 +9,7 @@ export const metadata: Metadata = {
 
 export const dynamic = 'force-dynamic';
 
-async function getInitialDeletedData() {
-  try {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-    const res = await fetch(`${apiUrl}/recycle-bin`, { cache: 'no-store' });
-    if (!res.ok) return undefined;
-    return await res.json();
-  } catch (err) {
-    return undefined;
-  }
-}
-
 export default async function RecycleBinPage() {
-  const initialData = await getInitialDeletedData();
+  const initialData = await safeServerFetch('/recycle-bin', undefined);
   return <RecycleBinManager initialData={initialData} />;
 }

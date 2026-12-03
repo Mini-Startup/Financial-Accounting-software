@@ -13,6 +13,7 @@ import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
 import { useTopBar } from '@/context/TopBarContext';
 import { notify as toast } from '@/utils/toastNotify';
+import { apiFetch } from '@/utils/apiClient';
 import { cn } from '@/utils/cn';
 
 export interface RecycleBinItem {
@@ -88,9 +89,10 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
       if (fromDate) params.set('fromDate', fromDate);
       if (toDate) params.set('toDate', toDate);
 
-      const res = await fetch(`${apiUrl}/recycle-bin?${params.toString()}`);
+      const res = await apiFetch(`/recycle-bin?${params.toString()}`);
       if (!res.ok) {
-        throw new Error(`Failed to fetch deleted items: ${res.statusText}`);
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.message || `Failed to fetch deleted items (${res.status})`);
       }
       const data = await res.json();
       setItems(data.items || []);
@@ -148,7 +150,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
     if (!singleRestoreTarget) return;
     setIsRestoring(true);
     try {
-      const res = await fetch(`${apiUrl}/recycle-bin/restore`, {
+      const res = await apiFetch('/recycle-bin/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -181,7 +183,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
         .filter((item) => selectedIds.has(item.id))
         .map((item) => ({ entityType: item.entityType, id: item.id }));
 
-      const res = await fetch(`${apiUrl}/recycle-bin/restore-bulk`, {
+      const res = await apiFetch('/recycle-bin/restore-bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: payload }),
