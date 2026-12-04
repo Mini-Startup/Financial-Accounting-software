@@ -8,6 +8,7 @@ import {
   Calendar, Layers, Download
 } from 'lucide-react';
 import { ReportHeader } from './ReportHeader';
+import { MarketLotFallbackAlert } from './MarketLotFallbackAlert';
 import { UniversalDropdown, type DropdownOption } from '@/components/ui/UniversalDropdown';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { apiFetch } from '@/utils/apiClient';
@@ -298,6 +299,8 @@ export function InvoiceReportManager() {
         onExportCsv={handleExportCsv}
         onPrint={() => window.print()}
       />
+
+      <MarketLotFallbackAlert scripts={invoiceData?.lotFallbackScripts} />
 
       {/* ── Control & Filter Toolbar ────────────────────────────────────────── */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">

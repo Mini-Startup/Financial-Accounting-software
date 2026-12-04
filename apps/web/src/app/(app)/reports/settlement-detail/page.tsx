@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '@/utils/apiClient';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
 import { ReportHeader } from '@/components/reports/ReportHeader';
+import { MarketLotFallbackAlert } from '@/components/reports/MarketLotFallbackAlert';
 import { ReportControlsBar } from '@/components/reports/ReportControlsBar';
 import { SettlementAuditTable } from '@/components/reports/SettlementAuditTable';
 import {
@@ -316,6 +317,8 @@ export default function SettlementDetailPage() {
         onExportCsv={handleExportCsv}
         onPrint={triggerPrint}
       />
+
+      <MarketLotFallbackAlert scripts={auditData?.lotFallbackScripts} />
 
       {/* ─── CONTROLS BAR ──────────────────────────────────────────────────── */}
       <ReportControlsBar

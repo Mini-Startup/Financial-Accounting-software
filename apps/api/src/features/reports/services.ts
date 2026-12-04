@@ -25,6 +25,7 @@ import {
   formatDateToDDMMYY,
   parseDateBoundary,
   getEffectiveMarketLot,
+  resolveMarketLotWithFallback,
   roundTo,
   determineBalanceType,
 } from './utils';
@@ -165,6 +166,7 @@ export class ReportsService {
 
     let missingClosingRatesCount = 0;
     const resultGroups: NetPositionGroup[] = [];
+    const lotFallbackScripts = new Set<string>();
 
     // 3. For each group, aggregate positions
     for (const grp of Array.from(groupMap.values())) {
@@ -205,7 +207,10 @@ export class ReportsService {
         let sellValue = 0;
 
         for (const t of pTrades) {
-          const lot = getEffectiveMarketLot(t.marketLot, script?.lotSize);
+          const { lot, usedDefaultOne } = resolveMarketLotWithFallback(t.marketLot, script?.lotSize);
+          if (usedDefaultOne) {
+            lotFallbackScripts.add(script?.shortName || script?.fullName || t.securityName || 'Unknown Script');
+          }
           const effectiveRate = t.clientRate ?? t.rate;
           const units = Math.abs(t.quantity) * lot;
           const val = units * effectiveRate;
@@ -380,6 +385,7 @@ export class ReportsService {
         missingClosingRatesCount,
       },
       groups: resultGroups,
+      lotFallbackScripts: Array.from(lotFallbackScripts),
     };
   }
 
@@ -459,6 +465,8 @@ export class ReportsService {
       }
     >();
 
+    const lotFallbackScripts = new Set<string>();
+
     for (const t of trades) {
       const classification: TradeClassification = (t.tradeType as TradeClassification) || 'REGULAR';
       if (classification === 'REGULAR') regularCount++;
@@ -466,7 +474,10 @@ export class ReportsService {
       else if (classification === 'BACK_FORWARD') bfCount++;
       else if (classification === 'SETTLEMENT') settlementCount++;
 
-      const marketLot = getEffectiveMarketLot(t.marketLot, t.script?.lotSize);
+      const { lot: marketLot, usedDefaultOne } = resolveMarketLotWithFallback(t.marketLot, t.script?.lotSize);
+      if (usedDefaultOne) {
+        lotFallbackScripts.add(t.script?.shortName || t.script?.fullName || t.securityName || 'Unknown Script');
+      }
       const units = Math.abs(t.quantity) * marketLot;
       const effectiveRate = t.clientRate ?? t.rate;
       const tradeVal = roundTo(units * effectiveRate, 2);
@@ -575,6 +586,7 @@ export class ReportsService {
         totalCyclePnL: roundTo(grossSellValue - grossBuyValue, 2),
       },
       clientAuditGroups,
+      lotFallbackScripts: Array.from(lotFallbackScripts),
     };
   }
 
@@ -663,9 +675,13 @@ export class ReportsService {
     }
 
     const brokerAcc = new Map<string, BrokerAccumulator>();
+    const lotFallbackScripts = new Set<string>();
 
     for (const t of trades) {
-      const lot = getEffectiveMarketLot(t.marketLot, t.script?.lotSize);
+      const { lot, usedDefaultOne } = resolveMarketLotWithFallback(t.marketLot, t.script?.lotSize);
+      if (usedDefaultOne) {
+        lotFallbackScripts.add(t.script?.shortName || t.script?.fullName || t.securityName || 'Unknown Script');
+      }
       const units = Math.abs(t.quantity) * lot;
 
       const clientRate = t.clientRate ?? t.rate;
@@ -932,6 +948,7 @@ export class ReportsService {
         imbalanceDelta,
         isBalanced,
       },
+      lotFallbackScripts: Array.from(lotFallbackScripts),
     };
   }
 
@@ -1032,6 +1049,7 @@ export class ReportsService {
 
     // 3. For each entity, group trades by Security Name
     const invoiceEntities: InvoiceEntityGroup[] = [];
+    const lotFallbackScripts = new Set<string>();
 
     const settlementName = settlement?.name || (whereClause.settlementId ? 'Settlement' : 'Live Cycle');
     const settlementFromDate = settlement?.fromDate
@@ -1077,14 +1095,10 @@ export class ReportsService {
         for (const t of secTrades) {
           const isBuy = t.transactionType === 'BUY';
           const qty = t.quantity;
-          const marketLot =
-            t.marketLot && t.marketLot > 0
-              ? t.marketLot
-              : (t.tradeType === 'CARRY_FORWARD' || t.tradeType === 'BACK_FORWARD' || t.tradeType === 'SETTLEMENT') &&
-                t.script?.lotSize &&
-                t.script.lotSize > 0
-              ? t.script.lotSize
-              : getEffectiveMarketLot(t.marketLot, t.script?.lotSize);
+          const { lot: marketLot, usedDefaultOne } = resolveMarketLotWithFallback(t.marketLot, t.script?.lotSize);
+          if (usedDefaultOne) {
+            lotFallbackScripts.add(t.script?.shortName || t.script?.fullName || secName || 'Unknown Script');
+          }
           const rate = entityType === 'CLIENT' ? (t.clientRate ?? t.rate) : (t.brokerRate ?? t.rate);
           const tradeAmt = isBuy ? (qty * rate * marketLot) : -(qty * rate * marketLot);
 
@@ -1168,6 +1182,7 @@ export class ReportsService {
       entityType,
       selectedEntityId: query.entityId,
       invoices: invoiceEntities,
+      lotFallbackScripts: Array.from(lotFallbackScripts),
     };
   }
 }

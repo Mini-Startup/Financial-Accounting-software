@@ -99,6 +99,7 @@ export interface NetPositionReportResponse {
   groupBy: GroupByDimension;
   summary: NetPositionSummary;
   groups: NetPositionGroup[];
+  lotFallbackScripts?: string[];
 }
 
 // ─── REPORT 2: DETAILED SETTLEMENT AUDIT REPORT ─────────────────────────────
@@ -167,6 +168,7 @@ export interface SettlementDetailAuditResponse {
   };
   metrics: SettlementDetailMetrics;
   clientAuditGroups: SettlementClientAuditGroup[];
+  lotFallbackScripts?: string[];
 }
 
 // ─── REPORT 3: FINAL SETTLEMENT SUMMARY REPORT (SETTLEMENT SHEET) ───────────
@@ -278,6 +280,7 @@ export interface InvoiceReportResponse {
   entityType: 'CLIENT' | 'BROKER';
   selectedEntityId?: string;
   invoices: InvoiceEntityGroup[];
+  lotFallbackScripts?: string[];
 }
 
 export interface SettlementSummaryReportResponse {
@@ -313,4 +316,5 @@ export interface SettlementSummaryReportResponse {
     rows: SettlementSummaryBrokerRow[];
   };
   reconciliation: SettlementSummaryReconciliation;
+  lotFallbackScripts?: string[];
 }
