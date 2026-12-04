@@ -19,6 +19,7 @@ export interface SettlementTradePreview {
   securityName: string;
   transactionType: 'BUY' | 'SELL';
   quantity: number;
+  marketLot: number;
   rate: number;
   expiry: string | null;
   currencyCode?: string;
@@ -243,6 +244,12 @@ export class SettlementEngine {
       const cfType = netQty > 0 ? 'SELL' : 'BUY';
       const bfType = netQty > 0 ? 'BUY' : 'SELL';
       const absQty = Math.abs(netQty);
+      const effectiveMarketLot =
+        first.marketLot && first.marketLot > 0
+          ? first.marketLot
+          : first.script?.lotSize && first.script.lotSize > 0
+          ? first.script.lotSize
+          : 1;
       const currencyCode = (first.currencyCode || first.script.currency?.code || 'USD').toUpperCase();
 
       if (isExpired) {
@@ -264,6 +271,7 @@ export class SettlementEngine {
           securityName: secName,
           transactionType: cfType,
           quantity: absQty,
+          marketLot: effectiveMarketLot,
           rate: closingRate,
           expiry: first.expiry,
           currencyCode,
@@ -287,6 +295,7 @@ export class SettlementEngine {
           securityName: secName,
           transactionType: cfType,
           quantity: absQty,
+          marketLot: effectiveMarketLot,
           rate: closingRate,
           expiry: first.expiry,
           currencyCode,
@@ -310,6 +319,7 @@ export class SettlementEngine {
           securityName: secName,
           transactionType: bfType,
           quantity: absQty,
+          marketLot: effectiveMarketLot,
           rate: closingRate,
           expiry: first.expiry,
           currencyCode,
@@ -389,6 +399,7 @@ export class SettlementEngine {
               exchangeId: item.exchangeId,
               transactionType: item.transactionType,
               quantity: item.quantity,
+              marketLot: item.marketLot,
               rate: item.rate,
               clientRate: item.rate,
               brokerRate: item.rate,
@@ -425,6 +436,7 @@ export class SettlementEngine {
               exchangeId: item.exchangeId,
               transactionType: item.transactionType,
               quantity: item.quantity,
+              marketLot: item.marketLot,
               rate: item.rate,
               clientRate: item.rate,
               brokerRate: item.rate,
