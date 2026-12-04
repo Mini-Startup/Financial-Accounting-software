@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { VoucherForm } from '@/components/vouchers/VoucherForm';
+import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Vouchers & Journals | BizzMate Accounting',
@@ -8,21 +9,10 @@ export const metadata: Metadata = {
 
 export const dynamic = 'force-dynamic';
 
-async function safeFetch(url: string) {
-  try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return [];
-    return await res.json();
-  } catch (err) {
-    console.error(`Fetch failed for ${url}:`, err);
-    return [];
-  }
-}
-
 export default async function VouchersPage() {
   const [accounts, vouchers] = await Promise.all([
-    safeFetch(`${process.env.NEXT_PUBLIC_API_URL}/account-masters`),
-    safeFetch(`${process.env.NEXT_PUBLIC_API_URL}/vouchers`),
+    safeServerFetch('/account-masters', []),
+    safeServerFetch('/vouchers', []),
   ]);
 
   return <VoucherForm accounts={accounts} initialVouchers={vouchers} />;

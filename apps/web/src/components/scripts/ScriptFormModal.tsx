@@ -13,6 +13,7 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { cn } from '@/utils/cn';
 import { formatCurrencySymbol } from '@/utils/currency';
 import { validateScriptForm } from '@/utils/validators';
+import { apiFetch } from '@/utils/apiClient';
 
 export function ScriptFormModal({
   initialData,
@@ -113,7 +114,7 @@ export function ScriptFormModal({
 
   const fetchScripts = async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/scripts`);
+      const res = await apiFetch('/scripts');
       const data = await res.json();
       if (Array.isArray(data)) {
         setScriptList(data);
@@ -151,7 +152,7 @@ export function ScriptFormModal({
 
   const fetchExchanges = async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/exchanges`);
+      const res = await apiFetch('/exchanges');
       const data = await res.json();
       if (Array.isArray(data)) {
         setExchanges(data);
@@ -165,7 +166,7 @@ export function ScriptFormModal({
 
   const fetchCurrencies = async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/currencies`);
+      const res = await apiFetch('/currencies');
       const data = await res.json();
       if (Array.isArray(data)) {
         setCurrencies(data);
@@ -272,15 +273,15 @@ export function ScriptFormModal({
     setIsSubmitting(true);
     try {
       const url = initialData?.id
-        ? `${process.env.NEXT_PUBLIC_API_URL}/scripts/${initialData.id}`
-        : `${process.env.NEXT_PUBLIC_API_URL}/scripts`;
+        ? `/scripts/${initialData.id}`
+        : `/scripts`;
 
       const payload = {
         ...formData,
         lotSize: Number(formData.lotSize) || 1,
       };
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: initialData?.id ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

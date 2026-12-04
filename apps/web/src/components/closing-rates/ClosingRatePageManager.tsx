@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { apiFetch } from '@/utils/apiClient';
 import { notify as toast } from '@/utils/toastNotify';
 import { notify } from '@/utils/toastNotify';
 import { OpenPositionVerificationPanel, type PositionVerificationItem } from '../trades/OpenPositionVerificationPanel';
@@ -202,7 +203,7 @@ export function ClosingRatePageManager({
           rateDate: importDate,
           rate: item.closingPrice,
         }));
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/closing-rates/check-duplicates`, {
+        const res = await apiFetch('/closing-rates/check-duplicates', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ rates: payloadRates }),
@@ -276,7 +277,7 @@ export function ClosingRatePageManager({
   // Fetch accounts if not loaded
   useEffect(() => {
     if (localAccounts.length === 0) {
-      fetch(`${process.env.NEXT_PUBLIC_API_URL}/account-masters`)
+      apiFetch('/account-masters')
         .then((res) => (res.ok ? res.json() : []))
         .then((data) => {
           if (data.length > 0) setLocalAccounts(data);
@@ -290,7 +291,7 @@ export function ClosingRatePageManager({
     if (!dateStr) return;
     setIsLoadingSettlement(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/settlement?date=${dateStr}`);
+      const res = await apiFetch(`/settlement?date=${dateStr}`);
       if (res.ok) {
         const data = await res.json();
         setSettlementItems(data);
@@ -334,7 +335,7 @@ export function ClosingRatePageManager({
   // Fetch currencies if not loaded
   useEffect(() => {
     if (localCurrencies.length === 0) {
-      fetch(`${process.env.NEXT_PUBLIC_API_URL}/currencies`)
+      apiFetch('/currencies')
         .then((res) => (res.ok ? res.json() : []))
         .then((data) => {
           if (data.length > 0) setLocalCurrencies(data);
@@ -362,7 +363,7 @@ export function ClosingRatePageManager({
   const handleScriptCreated = async () => {
     setShowScriptModal(false);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/scripts`);
+      const res = await apiFetch('/scripts');
       if (res.ok) {
         const updatedScripts = await res.json();
         setLocalScripts(updatedScripts);
@@ -388,7 +389,7 @@ export function ClosingRatePageManager({
   const handleClientCreated = async () => {
     setShowClientModal(false);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/account-masters`);
+      const res = await apiFetch('/account-masters');
       if (res.ok) {
         const updatedAccounts = await res.json();
         setLocalAccounts(updatedAccounts);
@@ -648,7 +649,7 @@ export function ClosingRatePageManager({
 
     setIsProcessing(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/closing-rates/bulk-import`, {
+      const res = await apiFetch('/closing-rates/bulk-import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rates: ratesToImport }),
@@ -726,7 +727,7 @@ export function ClosingRatePageManager({
       });
 
       // 1. Run duplicate & conflict check first
-      const checkRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/closing-rates/check-duplicates`, {
+      const checkRes = await apiFetch('/closing-rates/check-duplicates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rates: payloadRates }),

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { TrialBalanceManager } from '@/components/trial-balance/TrialBalanceManager';
+import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Trial Balance | BizzMate Accounting',
@@ -7,17 +8,6 @@ export const metadata: Metadata = {
 };
 
 export const dynamic = 'force-dynamic';
-
-async function safeFetch(url: string, fallback: any = null) {
-  try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return fallback;
-    return await res.json();
-  } catch (err) {
-    console.error(`Fetch failed for ${url}:`, err);
-    return fallback;
-  }
-}
 
 export default async function TrialBalancePage() {
   const fallbackReport = {
@@ -42,8 +32,8 @@ export default async function TrialBalancePage() {
   };
 
   const [initialReport, groups] = await Promise.all([
-    safeFetch(`${process.env.NEXT_PUBLIC_API_URL}/trial-balance`, fallbackReport),
-    safeFetch(`${process.env.NEXT_PUBLIC_API_URL}/groups`, []),
+    safeServerFetch('/trial-balance', fallbackReport),
+    safeServerFetch('/groups', []),
   ]);
 
   return <TrialBalanceManager initialReport={initialReport || fallbackReport} groups={groups || []} />;

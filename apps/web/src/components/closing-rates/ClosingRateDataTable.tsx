@@ -19,6 +19,7 @@ import { ChevronUp, ChevronDown, ChevronRight, ChevronsUpDown, Pencil, Trash2, C
 import { formatDateForInput, formatDateToDDMMYY } from '@/utils/dateUtils';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
 import { formatCurrencySymbol } from '@/utils/currency';
+import { apiFetch } from '@/utils/apiClient';
 import { cn } from '@/utils/cn';
 
 const CLOSING_RATE_COLUMNS = [
@@ -226,7 +227,7 @@ export function ClosingRateDataTable({
       confirmLabel: 'Delete',
       onConfirm: async () => {
         try {
-          const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/closing-rates/${id}`, {
+          const res = await apiFetch(`/closing-rates/${id}`, {
             method: 'DELETE',
           });
           if (res.ok) {
@@ -256,7 +257,7 @@ export function ClosingRateDataTable({
           const ids = Array.from(selectedIds);
           await Promise.all(
             ids.map((id) =>
-              fetch(`${process.env.NEXT_PUBLIC_API_URL}/closing-rates/${id}`, {
+              apiFetch(`/closing-rates/${id}`, {
                 method: 'DELETE',
               })
             )

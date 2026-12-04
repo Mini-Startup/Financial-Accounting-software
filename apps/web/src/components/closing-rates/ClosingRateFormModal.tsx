@@ -11,6 +11,7 @@ import { ExpiryDropdown } from '../ui/ExpiryDropdown';
 import { generateSecurityName } from '@/utils/securityName';
 import { validateExpiryAgainstTradeDate } from '@/utils/dateUtils';
 import { cn } from '@/utils/cn';
+import { apiFetch } from '@/utils/apiClient';
 import { ScriptFormModal } from '../scripts/ScriptFormModal';
 
 export interface ClosingRateFormModalProps {
@@ -126,8 +127,8 @@ export function ClosingRateFormModal({
     setIsSubmitting(true);
     try {
       const url = initialData?.id
-        ? `${process.env.NEXT_PUBLIC_API_URL}/closing-rates/${initialData.id}`
-        : `${process.env.NEXT_PUBLIC_API_URL}/closing-rates`;
+        ? `/closing-rates/${initialData.id}`
+        : `/closing-rates`;
 
       const payload = {
         exchangeId,
@@ -141,7 +142,7 @@ export function ClosingRateFormModal({
         currencyCode: selectedScript?.currency?.code || null,
       };
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: initialData?.id ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
