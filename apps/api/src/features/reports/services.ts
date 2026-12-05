@@ -425,10 +425,23 @@ export class ReportsService {
     };
 
     if (query.settlementId && query.settlementId !== 'LIVE') {
-      settlement = await prisma.settlement.findUnique({
-        where: { id: query.settlementId },
+      settlement = await prisma.settlement.findFirst({
+        where: { id: query.settlementId, isDeleted: false },
       });
-      whereClause.settlementId = query.settlementId;
+      if (settlement) {
+        whereClause.settlementId = settlement.id;
+      } else {
+        whereClause.id = '__NO_SETTLEMENT__';
+      }
+    } else if (query.settlementId === 'LIVE') {
+      whereClause.settlementId = null;
+      if (query.fromDate || query.toDate) {
+        const fromBoundary = parseDateBoundary(query.fromDate, false);
+        const toBoundary = parseDateBoundary(query.toDate, true);
+        whereClause.tradeDate = {};
+        if (fromBoundary) whereClause.tradeDate.gte = fromBoundary;
+        if (toBoundary) whereClause.tradeDate.lte = toBoundary;
+      }
     } else if (query.fromDate || query.toDate) {
       const fromBoundary = parseDateBoundary(query.fromDate, false);
       const toBoundary = parseDateBoundary(query.toDate, true);
@@ -436,8 +449,9 @@ export class ReportsService {
       if (fromBoundary) whereClause.tradeDate.gte = fromBoundary;
       if (toBoundary) whereClause.tradeDate.lte = toBoundary;
     } else {
-      // Only show already-settled trades (most recent settlement); never open trades
+      // Only show already-settled trades (most recent non-deleted settlement); never open or deleted settlements
       settlement = await prisma.settlement.findFirst({
+        where: { isDeleted: false },
         orderBy: { toDate: 'desc' },
       });
       if (settlement) {
@@ -793,14 +807,15 @@ export class ReportsService {
     // 1. Resolve Target Settlement
     let settlement: any = null;
     if (query.settlementId && query.settlementId !== 'LATEST' && query.settlementId !== 'LIVE') {
-      settlement = await prisma.settlement.findUnique({
-        where: { id: query.settlementId },
+      settlement = await prisma.settlement.findFirst({
+        where: { id: query.settlementId, isDeleted: false },
       });
     } else if (query.settlementId === 'LIVE') {
       settlement = null;
     } else {
-      // Latest completed settlement by default
+      // Latest completed non-deleted settlement by default
       settlement = await prisma.settlement.findFirst({
+        where: { isDeleted: false },
         orderBy: { toDate: 'desc' },
       });
     }
