@@ -68,7 +68,7 @@ export class RecycleBinService {
       toDate,
       tradeFromDate,
       tradeToDate,
-      limit = 200,
+      limit,
       offset = 0,
     } = params;
     const cleanSearch = search?.trim().toLowerCase();
@@ -122,7 +122,7 @@ export class RecycleBinService {
         where: tradeWhere,
         include: { account: true, broker: true, script: true },
         orderBy: { deletedAt: 'desc' },
-        take: limit,
+        ...(limit ? { take: limit } : {}),
       });
 
       for (const t of trades) {
@@ -170,7 +170,7 @@ export class RecycleBinService {
         where: accountWhere,
         include: { group: true },
         orderBy: { deletedAt: 'desc' },
-        take: limit,
+        ...(limit ? { take: limit } : {}),
       });
 
       for (const a of accounts) {
@@ -211,7 +211,7 @@ export class RecycleBinService {
         where: crWhere,
         include: { script: true, exchange: true },
         orderBy: { deletedAt: 'desc' },
-        take: limit,
+        ...(limit ? { take: limit } : {}),
       });
 
       for (const cr of rates) {
@@ -250,7 +250,7 @@ export class RecycleBinService {
         where: scWhere,
         include: { exchange: true },
         orderBy: { deletedAt: 'desc' },
-        take: limit,
+        ...(limit ? { take: limit } : {}),
       });
 
       for (const s of scripts) {
@@ -288,7 +288,7 @@ export class RecycleBinService {
         where: vWhere,
         include: { lines: { include: { account: true } } },
         orderBy: { deletedAt: 'desc' },
-        take: limit,
+        ...(limit ? { take: limit } : {}),
       });
 
       for (const v of vouchers) {
@@ -332,7 +332,7 @@ export class RecycleBinService {
         where: brWhere,
         include: { account: true, script: true },
         orderBy: { deletedAt: 'desc' },
-        take: limit,
+        ...(limit ? { take: limit } : {}),
       });
 
       for (const b of brokerages) {
@@ -368,7 +368,7 @@ export class RecycleBinService {
       const expiryDates = await prisma.expiryDate.findMany({
         where: edWhere,
         orderBy: { deletedAt: 'desc' },
-        take: limit,
+        ...(limit ? { take: limit } : {}),
       });
 
       for (const ed of expiryDates) {
@@ -399,7 +399,7 @@ export class RecycleBinService {
       const groups = await prisma.group.findMany({
         where: grWhere,
         orderBy: { deletedAt: 'desc' },
-        take: limit,
+        ...(limit ? { take: limit } : {}),
       });
 
       for (const g of groups) {
@@ -421,8 +421,8 @@ export class RecycleBinService {
     // Sort combined items by deletedAt descending
     items.sort((a, b) => new Date(b.deletedAt).getTime() - new Date(a.deletedAt).getTime());
 
-    // Apply pagination
-    const paginatedItems = items.slice(offset, offset + limit);
+    // Apply pagination only if limit is explicitly requested
+    const paginatedItems = limit ? items.slice(offset, offset + limit) : items;
     const counts = await this.getCounts();
 
     return {
