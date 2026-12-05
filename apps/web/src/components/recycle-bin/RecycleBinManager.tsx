@@ -23,6 +23,7 @@ import {
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
+import { UniversalDateRangePicker } from '@/components/ui/UniversalDateRangePicker';
 import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
 import { useTopBar } from '@/context/TopBarContext';
 import { notify as toast } from '@/utils/toastNotify';
@@ -167,7 +168,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
       if (activeTab !== 'all') params.set('type', activeTab);
       if (searchQuery.trim()) params.set('search', searchQuery.trim());
       if (fromDate) params.set('fromDate', fromDate);
-      if (toDate) params.set('toDate', toDate);
+      if (toDate || fromDate) params.set('toDate', toDate || fromDate);
       params.set('limit', '500');
 
       const res = await apiFetch(`/recycle-bin?${params.toString()}`);
@@ -257,8 +258,12 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
     const result = items.filter((item) => {
       if (activeTab === 'trades' && item.entityType === 'trade') {
         const tDateIso = formatDateForInput(item.details.tradeDate);
-        if (tradeFromDate && (!tDateIso || tDateIso < tradeFromDate)) return false;
-        if (tradeToDate && (!tDateIso || tDateIso > tradeToDate)) return false;
+        if (tradeFromDate && !tradeToDate) {
+          if (tDateIso !== tradeFromDate) return false;
+        } else {
+          if (tradeFromDate && (!tDateIso || tDateIso < tradeFromDate)) return false;
+          if (tradeToDate && (!tDateIso || tDateIso > tradeToDate)) return false;
+        }
         if (tradeClientFilter) {
           const clientLabel = item.details.accountCode
             ? `${item.details.accountCode} - ${item.details.accountName || ''}`.trim()
@@ -682,19 +687,16 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
               <Clock className="w-3.5 h-3.5 text-slate-400" />
               Deleted:
             </span>
-            <div className="w-34">
-              <UniversalDatePicker
-                value={fromDate}
-                onChange={(val) => setFromDate(val || '')}
-                placeholder="From"
-              />
-            </div>
-            <span className="text-slate-400 text-xs">–</span>
-            <div className="w-34">
-              <UniversalDatePicker
-                value={toDate}
-                onChange={(val) => setToDate(val || '')}
-                placeholder="To"
+            <div className="w-56">
+              <UniversalDateRangePicker
+                startDate={fromDate}
+                endDate={toDate}
+                onChange={({ startDate, endDate }) => {
+                  setFromDate(startDate);
+                  setToDate(endDate);
+                  setCurrentPage(1);
+                }}
+                placeholder="Deleted Date / Range"
               />
             </div>
 
@@ -722,20 +724,16 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
             {activeTab === 'trades' && (
               <>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-slate-500">Trade Date:</span>
-                  <div className="w-32">
-                    <UniversalDatePicker
-                      value={tradeFromDate}
-                      onChange={(val) => setTradeFromDate(val || '')}
-                      placeholder="From"
-                    />
-                  </div>
-                  <span className="text-slate-400 text-xs">–</span>
-                  <div className="w-32">
-                    <UniversalDatePicker
-                      value={tradeToDate}
-                      onChange={(val) => setTradeToDate(val || '')}
-                      placeholder="To"
+                  <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">Trade Date:</span>
+                  <div className="w-56">
+                    <UniversalDateRangePicker
+                      startDate={tradeFromDate}
+                      endDate={tradeToDate}
+                      onChange={({ startDate, endDate }) => {
+                        setTradeFromDate(startDate);
+                        setTradeToDate(endDate);
+                      }}
+                      placeholder="Trade Date / Range"
                     />
                   </div>
                 </div>
