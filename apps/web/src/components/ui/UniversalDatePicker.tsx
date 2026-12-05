@@ -674,13 +674,16 @@ export function UniversalDatePicker({
                             setDraftStart(item.dateStr);
                             setDraftEnd('');
                             setHoverDate(null);
-                          } else if (item.dateStr < draftStart) {
-                            setDraftEnd(draftStart);
-                            setDraftStart(item.dateStr);
-                            setHoverDate(null);
                           } else {
-                            setDraftEnd(item.dateStr);
+                            const finalStart = item.dateStr < draftStart ? item.dateStr : draftStart;
+                            const finalEnd = item.dateStr < draftStart ? draftStart : item.dateStr;
+                            setDraftStart(finalStart);
+                            setDraftEnd(finalEnd);
                             setHoverDate(null);
+                            emitChange(finalStart, finalEnd);
+                            setTextValue(formatDateToDDMMYY(finalStart));
+                            setLocalError(null);
+                            setIsOpen(false);
                           }
                         }}
                         className={cn(
