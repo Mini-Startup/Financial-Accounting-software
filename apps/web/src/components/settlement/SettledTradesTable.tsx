@@ -48,6 +48,13 @@ export function SettledTradesTable({ trades }: SettledTradesTableProps) {
       const matchesAction = actionFilter === 'ALL' || t.transactionType === actionFilter;
 
       return matchesSearch && matchesType && matchesAction;
+    }).sort((a: any, b: any) => {
+      const dateDiff = new Date(b.tradeDate).getTime() - new Date(a.tradeDate).getTime();
+      if (dateDiff !== 0) return dateDiff;
+      return (a.account?.name || '').localeCompare(b.account?.name || '', undefined, {
+        sensitivity: 'base',
+        numeric: true,
+      });
     });
   }, [trades, searchTerm, typeFilter, actionFilter]);
 

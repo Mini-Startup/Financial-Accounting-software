@@ -22,7 +22,7 @@ export function PositionSummaryTable({
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'CLIENT' | 'BROKER'>('ALL');
   const [positionFilter, setPositionFilter] = useState<'ALL' | 'OPEN' | 'CLOSED'>('OPEN');
-  const [sortField, setSortField] = useState<keyof SettlementItem | 'finalPnL'>('accountCode');
+  const [sortField, setSortField] = useState<keyof SettlementItem | 'finalPnL'>('accountName');
   const [sortAsc, setSortAsc] = useState(true);
 
   // Compute finalPnL for each row

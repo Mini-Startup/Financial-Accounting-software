@@ -72,7 +72,7 @@ export function AccountMasterPageManager({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [sortKey, setSortKey] = useState<string | null>('code');
+  const [sortKey, setSortKey] = useState<string | null>('name');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const { setTopBar, resetTopBar } = useTopBar();
 

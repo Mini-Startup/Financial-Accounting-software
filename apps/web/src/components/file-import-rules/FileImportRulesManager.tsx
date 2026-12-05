@@ -72,7 +72,7 @@ const TRADE_APP_FIELDS = [
   { field: 'clientCode', label: 'Client Code', required: true, description: 'Client party/account identifier' },
   { field: 'tradeDate', label: 'Trade Date', required: true, description: 'Date the trade occurred' },
   { field: 'marketCode', label: 'Market / Exchange Code', required: true, description: 'Exchange code (CME, SGX, LME)' },
-  { field: 'tickCode', label: 'Commodity / Script Code', required: true, description: 'Script symbol or tick code' },
+  { field: 'tickCode', label: 'Commodity / Short Code', required: true, description: 'Script short code' },
   { field: 'buySell', label: 'Buy / Sell Direction', required: true, description: 'B/S flag or Buy/Sell indicator' },
   { field: 'quantity', label: 'Quantity / Lots', required: true, description: 'Traded volume or lot size' },
   { field: 'price', label: 'Price / Rate', required: true, description: 'Trade execution price' },

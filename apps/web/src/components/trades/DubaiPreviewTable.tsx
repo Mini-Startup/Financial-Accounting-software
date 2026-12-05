@@ -320,7 +320,7 @@ export function DubaiPreviewTable({
                 <th className="py-3 px-3 text-right">Market Lot</th>
                 <th className="py-3 px-3">Call/Put</th>
                 <th className="py-3 px-3 text-right">Strike Price</th>
-                <th className="py-3 px-3">Tick Code</th>
+                <th className="py-3 px-3">Short Code</th>
                 <th className="py-3 px-3">Bloomberg</th>
                 <th className="py-3 px-3 text-center">Side</th>
                 <th className="py-3 px-3 text-right font-bold">Qty</th>

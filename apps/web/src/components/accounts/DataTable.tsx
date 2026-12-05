@@ -62,7 +62,7 @@ export function DataTable({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [sortKey, setSortKey] = useState<string | null>('code');
+  const [sortKey, setSortKey] = useState<string | null>('name');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [visibleColumns, setVisibleColumns] = useState<string[]>([
     'code',
@@ -294,7 +294,7 @@ export function DataTable({
   return (
     <div className="space-y-4">
       {/* Seamless Table Container with Zero Gap between Toolbar and Grid */}
-      <div className="border border-border-light rounded-xl shadow-xs bg-white relative">
+      <div className="border border-border-light rounded-xl shadow-xs bg-white overflow-hidden relative">
         <TableToolbar
           tableName={entityLabel === 'Broker' ? 'Brokers' : 'Clients'}
           records={accountsList}
@@ -338,7 +338,7 @@ export function DataTable({
             onChange: setVisibleColumns,
             storageKey: `bizzmate_cols_accounts_${groupName}`,
           }}
-          className="border-0 rounded-none border-b border-border-light"
+          className="border-0 rounded-t-xl border-b border-border-light"
         />
 
         <div className="overflow-x-auto">

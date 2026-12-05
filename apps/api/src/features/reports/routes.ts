@@ -40,33 +40,6 @@ router.get(
 );
 
 /**
- * GET /reports/settlement-detail
- * Exhaustive audit trail of all trades contributing to a settlement cycle.
- */
-router.get(
-  '/settlement-detail',
-  requirePermission('REPORTS', 'VIEW'),
-  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const { settlementId, fromDate, toDate, tradeType, clientId, brokerId } = req.query;
-
-      const result = await ReportsService.getSettlementAudit({
-        settlementId: typeof settlementId === 'string' ? settlementId : undefined,
-        fromDate: typeof fromDate === 'string' ? fromDate : undefined,
-        toDate: typeof toDate === 'string' ? toDate : undefined,
-        tradeType: typeof tradeType === 'string' ? (tradeType as 'ALL' | TradeClassification) : undefined,
-        clientId: typeof clientId === 'string' ? clientId : undefined,
-        brokerId: typeof brokerId === 'string' ? brokerId : undefined,
-      });
-
-      res.json(result);
-    } catch (err) {
-      next(err);
-    }
-  }
-);
-
-/**
  * GET /reports/settlement-summary
  * Executive double-entry clearing sheet with client, broker, and firm reconciliation.
  */

@@ -93,27 +93,26 @@ export function ExpiryDropdown({
   // Formatted master options
   const masterOptions: DropdownOption[] = useMemo(() => {
     const tradeDateNorm = tradeDate ? formatDateForInput(tradeDate) : null;
+    const seen = new Set<string>();
 
     return (internalList || [])
-      .filter((exp: any) => {
-        if (!tradeDateNorm) return true;
-        const expDateVal = exp.normalizedDate || exp.date || exp.expiryDate;
-        const expNorm = formatDateForInput(expDateVal);
-        return Boolean(expNorm && expNorm >= tradeDateNorm);
+      .map((exp: any) => formatDateForInput(exp.normalizedDate || exp.date || exp.expiryDate))
+      .filter((expNorm: string) => {
+        if (!expNorm || seen.has(expNorm)) return false;
+        if (tradeDateNorm && expNorm < tradeDateNorm) return false;
+        seen.add(expNorm);
+        return true;
       })
-      .map((exp: any) => {
-        const dateVal = exp.date || exp.expiryDate;
-        const formatted = formatDateToDDMMYY(dateVal);
-        const code = formatExpiryToDDMMMYY(dateVal);
+      .sort((a: string, b: string) => b.localeCompare(a))
+      .map((expNorm: string) => {
+        const formatted = formatDateToDDMMYY(expNorm);
+        const code = formatExpiryToDDMMMYY(expNorm);
         return {
-          value: dateVal,
+          value: expNorm,
           label: formatted,
           sublabel: code ? `Exchange Code: ${code}` : undefined,
-          _sortNorm: formatDateForInput(exp.normalizedDate || dateVal) || '',
         };
-      })
-      .sort((a: any, b: any) => b._sortNorm.localeCompare(a._sortNorm))
-      .map(({ _sortNorm, ...rest }: any) => rest);
+      });
   }, [internalList, tradeDate]);
 
   if (isCustomDate) {

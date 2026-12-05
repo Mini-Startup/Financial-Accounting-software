@@ -44,7 +44,69 @@ interface Coords {
   bottom?: number;
   left: number;
   width: number;
+  maxWidth: number;
   openUpward: boolean;
+}
+
+function DropdownOptionText({
+  text,
+  active,
+  className,
+}: {
+  text: string;
+  active: boolean;
+  className?: string;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  const animRef = useRef<Animation | null>(null);
+
+  useEffect(() => {
+    if (animRef.current) {
+      animRef.current.cancel();
+      animRef.current = null;
+    }
+    if (!active) return;
+
+    const timer = window.setTimeout(() => {
+      const container = containerRef.current;
+      const span = textRef.current;
+      if (!container || !span) return;
+      const overflow = span.scrollWidth - container.clientWidth;
+      if (overflow <= 4 || typeof span.animate !== 'function') return;
+
+      const duration = Math.min(2800, Math.max(1400, overflow * 18));
+      animRef.current = span.animate(
+        [
+          { transform: 'translateX(0px)' },
+          { transform: `translateX(-${overflow}px)`, offset: 0.45 },
+          { transform: `translateX(-${overflow}px)`, offset: 0.78 },
+          { transform: 'translateX(0px)' },
+        ],
+        {
+          duration,
+          easing: 'ease-in-out',
+          iterations: 1,
+        }
+      );
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      if (animRef.current) {
+        animRef.current.cancel();
+        animRef.current = null;
+      }
+    };
+  }, [active, text]);
+
+  return (
+    <div ref={containerRef} className="overflow-hidden whitespace-nowrap w-full">
+      <span ref={textRef} className={cn('inline-block', className)}>
+        {text}
+      </span>
+    </div>
+  );
 }
 
 export function UniversalDropdown({
@@ -170,6 +232,7 @@ export function UniversalDropdown({
     const openUpward = spaceBelow < menuEstimatedHeight && spaceAbove > spaceBelow;
 
     const minWidth = Math.max(rect.width, 180);
+    const maxWidth = Math.max(minWidth, Math.min(440, window.innerWidth - 24));
     let left = rect.left;
     if (left + minWidth > window.innerWidth - 12) {
       left = Math.max(12, window.innerWidth - minWidth - 12);
@@ -183,6 +246,7 @@ export function UniversalDropdown({
         bottom: window.innerHeight - rect.top + 4,
         left,
         width: minWidth,
+        maxWidth,
         openUpward: true,
       };
     }
@@ -191,6 +255,7 @@ export function UniversalDropdown({
       top: rect.bottom + 4,
       left,
       width: minWidth,
+      maxWidth,
       openUpward: false,
     };
   }, []);
@@ -453,7 +518,9 @@ export function UniversalDropdown({
                 ? { bottom: `${coords.bottom}px` }
                 : { top: `${coords.top}px` }),
               left: `${coords.left}px`,
-              width: `${coords.width}px`,
+              minWidth: `${coords.width}px`,
+              maxWidth: `${coords.maxWidth}px`,
+              width: 'max-content',
               zIndex: 999999,
             }}
             className="bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden flex flex-col max-h-60 duration-100"
@@ -511,12 +578,14 @@ export function UniversalDropdown({
                         !isSelected && !isHighlighted && 'text-slate-700 hover:bg-slate-50'
                       )}
                     >
-                      <div className="flex flex-col truncate mr-2">
-                        <span className="truncate">{opt.label}</span>
+                      <div className="flex flex-col min-w-0 flex-1 mr-2">
+                        <DropdownOptionText text={opt.label} active={isHighlighted} />
                         {opt.sublabel && (
-                          <span className="text-[10px] text-slate-400 truncate">
-                            {opt.sublabel}
-                          </span>
+                          <DropdownOptionText
+                            text={opt.sublabel}
+                            active={isHighlighted}
+                            className="text-[10px] text-slate-400"
+                          />
                         )}
                       </div>
                       {isSelected && (

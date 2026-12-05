@@ -82,6 +82,7 @@ export interface NetPositionReportResponse {
   groupBy: GroupByDimension;
   summary: NetPositionSummary;
   groups: NetPositionGroup[];
+  lotFallbackScripts?: string[];
 }
 
 export interface SettlementAuditTrade {
@@ -137,6 +138,7 @@ export interface SettlementDetailAuditResponse {
     totalCyclePnL: number;
   };
   clientAuditGroups: SettlementClientAuditGroup[];
+  lotFallbackScripts?: string[];
 }
 
 export interface SettlementSummaryClientRow {
@@ -214,6 +216,7 @@ export interface SettlementSummaryReportResponse {
     rows: SettlementSummaryBrokerRow[];
   };
   reconciliation: SettlementSummaryReconciliation;
+  lotFallbackScripts?: string[];
 }
 
 // ─── REPORT 4: INVOICE REPORT (FUTURES BILL) ──────────────────────────────
@@ -275,4 +278,5 @@ export interface InvoiceReportResponse {
   entityType: 'CLIENT' | 'BROKER';
   selectedEntityId?: string;
   invoices: InvoiceEntityGroup[];
+  lotFallbackScripts?: string[];
 }

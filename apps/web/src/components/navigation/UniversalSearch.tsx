@@ -141,15 +141,6 @@ const STATIC_REGISTRY: SearchItem[] = [
     href: '/reports/invoice',
   },
   {
-    id: 'report-settlement-detail',
-    title: 'Settlement Audit Report',
-    description: 'Trade provenance categorized into Regular, Carry Forward, Back Forward, and Settlement',
-    category: 'Reports',
-    keywords: ['settlement audit', 'trade provenance', 'carry forward', 'back forward', 'audit report', 'client'],
-    icon: ScrollText,
-    href: '/reports/settlement-detail',
-  },
-  {
     id: 'report-settlement-summary',
     title: 'Settlement Summary (Reconciliation)',
     description: 'Firm-wide counterparty reconciliation, clearing balance sheet, and imbalance audits',
@@ -367,18 +358,6 @@ const STATIC_REGISTRY: SearchItem[] = [
     isExternalTab: true,
     action: () => {
       window.open('/report-viewer?type=invoice', '_blank');
-    },
-  },
-  {
-    id: 'action-view-settle-audit',
-    title: 'Preview & Export Settlement Audit',
-    description: 'Open standalone document reader for settlement trade breakdown',
-    category: 'Actions',
-    keywords: ['export settlement audit', 'download settlement', 'settlement pdf'],
-    icon: ExternalLink,
-    isExternalTab: true,
-    action: () => {
-      window.open('/report-viewer?type=settlement-detail', '_blank');
     },
   },
   {
@@ -632,7 +611,6 @@ function computeItemScore(item: SearchItem, q: string, baseQ: string): number {
     if (item.id === 'report-net-position') return 11200;
     if (item.id === 'report-invoices') return 11100; // Extra Invoice Report for Clients
     if (item.id === 'page-ledger') return 11000;
-    if (item.id === 'report-settlement-detail') return 10900;
     if (item.id === 'report-settlement-summary') return 10800;
     if (item.id === 'action-add-client') return 10000;
   }
@@ -653,7 +631,6 @@ function computeItemScore(item: SearchItem, q: string, baseQ: string): number {
   if (baseQ === 'settle' || baseQ === 'settlement') {
     if (item.id === 'page-settlement') return 12000;
     if (item.id === 'report-settlement-summary') return 11000;
-    if (item.id === 'report-settlement-detail') return 10500;
   }
   if (baseQ === 'net position' || baseQ === 'open position') {
     if (item.id === 'report-net-position') return 12000;
@@ -830,20 +807,6 @@ export function UniversalSearch() {
                 entityRank: 4,
               });
 
-              if (!isBroker) {
-                rawItems.push({
-                  id: `action-settle-audit-${a.id}`,
-                  title: `Settlement Audit Report — "${a.code}"`,
-                  description: `Trade provenance categorized for ${a.name}`,
-                  category: 'Reports',
-                  keywords: [a.code || '', a.name || '', 'settlement audit', 'audit'],
-                  icon: ScrollText,
-                  href: `/report-viewer?type=settlement-detail&clientId=${a.id}`,
-                  entityKind,
-                  entityRank: 5,
-                });
-              }
-
               rawItems.push({
                 id: `action-settle-summary-${a.id}`,
                 title: `Settlement Clearing Sheet — "${a.code}"`,
@@ -1000,7 +963,7 @@ export function UniversalSearch() {
   useEffect(() => {
     setKeyboardIndex(-1);
     setHoveredId(null);
-  }, [deferredAppQuery, deferredTableQuery, activeTab, mode]);
+  }, [deferredAppQuery, deferredTableQuery, activeTab, mode, isOpen]);
 
   // ── APP MODE (`Ctrl+K`) COMPUTATIONS ─────────────────────────────────
   const allAppItems = useMemo(() => {
@@ -1171,12 +1134,17 @@ export function UniversalSearch() {
     }
 
     const terms = q ? q.split(/[,\s]+/).filter(Boolean) : [];
-    const results: { record: any; matchedColumn: { key: string; label: string; value: string } | null }[] = [];
+    const results: {
+      record: any;
+      matchedColumn: { key: string; label: string; value: string } | null;
+      score: number;
+    }[] = [];
 
     for (let i = 0; i < records.length; i++) {
       const record = records[i];
       let matchedColInfo: { key: string; label: string; value: string } | null = null;
       let textMatchPassed = terms.length === 0;
+      let matchScore = 0;
 
       if (terms.length > 0) {
         const candidateEntries: { key: string; label: string; value: string }[] = [];
@@ -1192,24 +1160,51 @@ export function UniversalSearch() {
           }
         }
 
+        const scoreEntry = (val: string) => {
+          const lower = val.toLowerCase();
+          if (lower === q) return 10000;
+          if (lower.startsWith(q)) return 6000 - Math.min(500, Math.abs(lower.length - q.length));
+          if (lower.includes(q)) return 4000 - Math.min(500, Math.abs(lower.length - q.length));
+          if (terms.every((t) => lower.includes(t))) return 2000 - Math.min(500, Math.abs(lower.length - q.length));
+          if (terms.some((t) => lower.includes(t))) return 500 - Math.min(400, Math.abs(lower.length - q.length));
+          return 0;
+        };
+
         if (searchMatchMode === 'AND') {
-          const termMatches = terms.map((term) =>
-            candidateEntries.find((entry) => entry.value.toLowerCase().includes(term))
-          );
+          const termMatches = terms.map((term) => {
+            const matching = candidateEntries.filter((entry) => entry.value.toLowerCase().includes(term));
+            if (matching.length === 0) return null;
+            matching.sort((a, b) => scoreEntry(b.value) - scoreEntry(a.value));
+            return matching[0];
+          });
           if (termMatches.every(Boolean)) {
             textMatchPassed = true;
-            if (termMatches[0]) {
-              matchedColInfo = termMatches[0];
+            let bestEntry = termMatches[0]!;
+            let bestScore = scoreEntry(bestEntry.value);
+            for (const entry of candidateEntries) {
+              const s = scoreEntry(entry.value);
+              if (s > bestScore) {
+                bestScore = s;
+                bestEntry = entry;
+              }
             }
+            matchedColInfo = bestEntry;
+            matchScore = bestScore;
           }
         } else {
+          let bestEntry: { key: string; label: string; value: string } | null = null;
+          let bestScore = 0;
           for (const entry of candidateEntries) {
-            const lower = entry.value.toLowerCase();
-            if (terms.some((t) => lower.includes(t))) {
-              textMatchPassed = true;
-              matchedColInfo = entry;
-              break;
+            const s = scoreEntry(entry.value);
+            if (s > bestScore) {
+              bestScore = s;
+              bestEntry = entry;
             }
+          }
+          if (bestEntry && bestScore > 0) {
+            textMatchPassed = true;
+            matchedColInfo = bestEntry;
+            matchScore = bestScore;
           }
         }
       }
@@ -1241,12 +1236,15 @@ export function UniversalSearch() {
       }
 
       if (textMatchPassed && conditionMatchPassed) {
-        results.push({ record, matchedColumn: matchedColInfo });
-        if (results.length >= 30) break;
+        results.push({ record, matchedColumn: matchedColInfo, score: matchScore });
       }
     }
 
-    return results;
+    if (terms.length > 0) {
+      results.sort((a, b) => b.score - a.score);
+    }
+
+    return results.slice(0, 30).map(({ record, matchedColumn }) => ({ record, matchedColumn }));
   }, [
     activeTable?.records,
     activeTable?.columns,
@@ -1276,21 +1274,34 @@ export function UniversalSearch() {
   );
 
   const handleApplyTableAndClose = useCallback(
-    (selectedRecord?: any, matchedValue?: string) => {
+    (selectedRecord?: any, matchedCol?: { key: string; value: string } | null) => {
       if (activeTable) {
         if (selectedRecord) {
-          const fallbackColKey = displayCols[0]?.key || activeTable.columns[0]?.key || '';
-          const fallbackVal = fallbackColKey ? String(getRecordValue(selectedRecord, fallbackColKey) ?? '') : '';
-          const nextQuery = (matchedValue || fallbackVal || tableInput).trim();
-          activeTable.onSearchChange(nextQuery);
           if (activeTable.onSelectRow) {
             activeTable.onSelectRow(selectedRecord);
+          } else {
+            const fallbackColKey = displayCols[0]?.key || activeTable.columns[0]?.key || '';
+            const colKey = matchedCol?.key || fallbackColKey;
+            const fallbackVal = colKey ? String(getRecordValue(selectedRecord, colKey) ?? '') : '';
+            const cleanQuery = (matchedCol?.value || fallbackVal || tableInput).trim().replace(/^"+|"+$/g, '');
+            activeTable.onSearchChange(cleanQuery);
+            if (activeTable.onAdvancedConditionsChange && colKey && cleanQuery) {
+              activeTable.onAdvancedConditionsChange([
+                {
+                  id: 'exact-selection',
+                  column: colKey,
+                  operator: 'equals',
+                  value: cleanQuery,
+                  conjunction: 'AND',
+                },
+              ]);
+            }
           }
         } else {
           activeTable.onSearchChange(tableInput);
-        }
-        if (activeTable.onAdvancedConditionsChange) {
-          activeTable.onAdvancedConditionsChange(conditions.filter((c) => c.value?.trim()));
+          if (activeTable.onAdvancedConditionsChange) {
+            activeTable.onAdvancedConditionsChange(conditions.filter((c) => c.value?.trim()));
+          }
         }
       }
       closeModal();
@@ -1319,7 +1330,7 @@ export function UniversalSearch() {
       if (mode === 'table') {
         if (keyboardIndex >= 0 && filteredTableRows[keyboardIndex]) {
           const chosen = filteredTableRows[keyboardIndex];
-          handleApplyTableAndClose(chosen.record, chosen.matchedColumn?.value);
+          handleApplyTableAndClose(chosen.record, chosen.matchedColumn);
         } else {
           // Pressed Enter while typing directly -> apply query string to table filter
           handleApplyTableAndClose();
@@ -1797,7 +1808,7 @@ export function UniversalSearch() {
                       return (
                         <tr
                           key={rowId}
-                          onClick={() => handleApplyTableAndClose(row.record, row.matchedColumn?.value)}
+                          onClick={() => handleApplyTableAndClose(row.record, row.matchedColumn)}
                           onMouseEnter={() => setHoveredId(rowId)}
                           onMouseLeave={() => setHoveredId(null)}
                           className={cn(
@@ -1961,8 +1972,6 @@ export function UniversalSearch() {
                         const itemIndex = currentAppCounter++;
                         const isSelected =
                           hoveredId === item.id || (hoveredId === null && keyboardIndex === itemIndex);
-                        const isImplicitDefault =
-                          hoveredId === null && keyboardIndex === -1 && itemIndex === 0 && Boolean(deferredAppQuery.trim());
                         const IconComp = item.icon;
 
                         return (
@@ -1972,7 +1981,7 @@ export function UniversalSearch() {
                             onMouseEnter={() => setHoveredId(item.id)}
                             className={cn(
                               'flex items-center justify-between px-3.5 py-2.5 rounded-xl cursor-pointer text-xs transition-all duration-75 group',
-                              isSelected || isImplicitDefault
+                              isSelected
                                 ? 'bg-blue-50/75 text-slate-900 ring-1 ring-blue-200/90 shadow-2xs'
                                 : 'hover:bg-slate-50 text-slate-700'
                             )}
@@ -2010,7 +2019,7 @@ export function UniversalSearch() {
                                 <kbd className="px-2 py-1 rounded-md bg-white border border-slate-200 text-slate-700 font-mono font-bold text-[11px] shadow-2xs">
                                   {item.shortcut}
                                 </kbd>
-                              ) : isSelected || isImplicitDefault ? (
+                              ) : isSelected ? (
                                 <span className="px-2 py-0.5 rounded-md bg-[#2652C8] text-white font-bold text-[10px] shadow-2xs flex items-center gap-1">
                                   <span>Open</span>
                                   <span className="font-mono">↵</span>

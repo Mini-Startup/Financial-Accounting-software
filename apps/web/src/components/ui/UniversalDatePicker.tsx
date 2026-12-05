@@ -9,6 +9,9 @@ import { formatDateForInput, formatDateToDDMMYY, formatTypingDate, normalizeYear
 export interface UniversalDatePickerProps {
   value: string; // YYYY-MM-DD or flexible format
   onChange: (newValue: string) => void;
+  allowRange?: boolean;
+  endDate?: string;
+  onRangeChange?: (range: { startDate: string; endDate: string }) => void;
   minDate?: string;
   maxDate?: string;
   placeholder?: string;
@@ -30,6 +33,9 @@ interface Coords {
 export function UniversalDatePicker({
   value,
   onChange,
+  allowRange = false,
+  endDate = '',
+  onRangeChange,
   minDate,
   maxDate,
   placeholder = 'DD-MM-YY',
@@ -44,15 +50,29 @@ export function UniversalDatePicker({
   const [textValue, setTextValue] = useState(() => formatDateToDDMMYY(value));
   const [localError, setLocalError] = useState<string | null>(null);
   const [coords, setCoords] = useState<Coords | null>(null);
+  const [rangeMode, setRangeMode] = useState<boolean>(() => {
+    const s = formatDateForInput(value);
+    const e = formatDateForInput(endDate);
+    return Boolean(allowRange && s && e && s !== e);
+  });
+  const [draftStart, setDraftStart] = useState<string>(() => formatDateForInput(value));
+  const [draftEnd, setDraftEnd] = useState<string>(() => formatDateForInput(endDate || value));
+  const [hoverDate, setHoverDate] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastEmittedRef = useRef<string>(value);
 
-  const emitChange = (nextVal: string) => {
+  const emitChange = (nextVal: string, nextEnd?: string) => {
     lastEmittedRef.current = nextVal;
     onChange(nextVal);
+    if (allowRange && onRangeChange) {
+      onRangeChange({
+        startDate: nextVal,
+        endDate: nextEnd !== undefined ? nextEnd : nextVal,
+      });
+    }
   };
 
   const [prevValue, setPrevValue] = useState(value);
@@ -127,6 +147,12 @@ export function UniversalDatePicker({
       setCoords(initialCoords);
     }
     const d = parseToDate(value || textValue);
+    const s = formatDateForInput(value);
+    const e = formatDateForInput(endDate);
+    setDraftStart(s);
+    setDraftEnd(e || s);
+    setHoverDate(null);
+    setRangeMode(Boolean(allowRange && s && e && s !== e));
     setViewYear(d.getFullYear());
     setViewMonth(d.getMonth());
     setYearRangeStart(Math.floor(d.getFullYear() / 12) * 12);
@@ -312,6 +338,11 @@ export function UniversalDatePicker({
   }
 
   const selectedIso = formatDateForInput(value);
+  const endIso = formatDateForInput(endDate);
+  const isMultiDayRange = Boolean(allowRange && selectedIso && endIso && selectedIso !== endIso);
+  const displayInputValue = isMultiDayRange
+    ? `${formatDateToDDMMYY(selectedIso)} → ${formatDateToDDMMYY(endIso)}`
+    : textValue;
   const activeError = error || localError;
 
   return (
@@ -338,16 +369,22 @@ export function UniversalDatePicker({
           ref={inputRef}
           id={id}
           type="text"
-          value={textValue}
+          value={displayInputValue}
+          readOnly={isMultiDayRange}
           disabled={disabled}
+          onClick={() => {
+            if (isMultiDayRange && !isOpen) openPicker();
+          }}
           onChange={handleInputChange}
-          onBlur={handleBlur}
+          onBlur={() => {
+            if (!isMultiDayRange) handleBlur();
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
-              handleBlur();
+              if (!isMultiDayRange) handleBlur();
               if (isOpen) setIsOpen(false);
             } else if (e.key === 'Tab') {
-              handleBlur();
+              if (!isMultiDayRange) handleBlur();
               if (isOpen) setIsOpen(false);
             } else if (e.key === 'Escape') {
               if (isOpen) {
@@ -360,20 +397,23 @@ export function UniversalDatePicker({
             }
           }}
           placeholder={placeholder}
-          maxLength={10}
+          maxLength={isMultiDayRange ? 25 : 10}
           className={cn(
             'w-full font-mono tabular-nums text-charcoal placeholder:text-fog outline-none bg-transparent',
+            isMultiDayRange && 'cursor-pointer',
             compact ? 'h-8 px-2 text-xs' : 'h-9 px-3 text-xs'
           )}
         />
 
-        {(value || textValue) && !disabled && (
+        {(value || endDate || textValue) && !disabled && (
           <button
             type="button"
             tabIndex={-1}
             onClick={() => {
-              onChange('');
+              emitChange('', '');
               setTextValue('');
+              setDraftStart('');
+              setDraftEnd('');
               setLocalError(null);
             }}
             className={cn(
@@ -433,8 +473,38 @@ export function UniversalDatePicker({
               width: 280,
               zIndex: 999999,
             }}
-            className="bg-white border border-slate-200 rounded-lg shadow-xl p-3 duration-100"
+            className="bg-white border border-slate-200 rounded-xl shadow-xl p-3 duration-100"
           >
+            {/* Date Range ON/OFF Switch (when range is supported) */}
+            {allowRange && (
+              <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
+                <span className="text-[11px] font-semibold text-slate-600">Date Range</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={rangeMode}
+                  onClick={() => {
+                    const next = !rangeMode;
+                    setRangeMode(next);
+                    if (!next && draftStart) {
+                      setDraftEnd(draftStart);
+                    }
+                  }}
+                  className={cn(
+                    'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer',
+                    rangeMode ? 'bg-[#2652C8]' : 'bg-slate-200'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform',
+                      rangeMode ? 'translate-x-4.5' : 'translate-x-1'
+                    )}
+                  />
+                </button>
+              </div>
+            )}
+
             {/* Calendar Header */}
             <div className="flex items-center justify-between mb-2">
               <button
@@ -568,7 +638,17 @@ export function UniversalDatePicker({
                 {/* Days */}
                 <div className="grid grid-cols-7 gap-1 text-xs">
                   {daysGrid.map((item, idx) => {
-                    const isSelected = item.dateStr === selectedIso;
+                    const effStart = rangeMode ? draftStart : selectedIso;
+                    const effEnd = rangeMode ? (draftEnd || (draftStart && hoverDate ? hoverDate : draftStart)) : selectedIso;
+                    const rangeMin = effStart && effEnd ? (effStart <= effEnd ? effStart : effEnd) : effStart;
+                    const rangeMax = effStart && effEnd ? (effStart <= effEnd ? effEnd : effStart) : effStart;
+
+                    const isStart = Boolean(rangeMode && effStart && item.dateStr === rangeMin);
+                    const isEnd = Boolean(rangeMode && rangeMax && item.dateStr === rangeMax);
+                    const isInRange = Boolean(
+                      rangeMode && rangeMin && rangeMax && item.dateStr > rangeMin && item.dateStr < rangeMax
+                    );
+                    const isSelected = rangeMode ? (isStart || isEnd) : item.dateStr === selectedIso;
                     const now = new Date();
                     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
                     const isToday = item.dateStr === todayStr;
@@ -577,17 +657,41 @@ export function UniversalDatePicker({
                       <button
                         key={idx}
                         type="button"
+                        onMouseEnter={() => {
+                          if (rangeMode && draftStart && !draftEnd) {
+                            setHoverDate(item.dateStr);
+                          }
+                        }}
                         onClick={() => {
-                          onChange(item.dateStr);
-                          setTextValue(formatDateToDDMMYY(item.dateStr));
-                          setLocalError(null);
-                          setIsOpen(false);
+                          if (!rangeMode) {
+                            emitChange(item.dateStr, item.dateStr);
+                            setTextValue(formatDateToDDMMYY(item.dateStr));
+                            setLocalError(null);
+                            setIsOpen(false);
+                            return;
+                          }
+                          if (!draftStart || (draftStart && draftEnd)) {
+                            setDraftStart(item.dateStr);
+                            setDraftEnd('');
+                            setHoverDate(null);
+                          } else {
+                            const finalStart = item.dateStr < draftStart ? item.dateStr : draftStart;
+                            const finalEnd = item.dateStr < draftStart ? draftStart : item.dateStr;
+                            setDraftStart(finalStart);
+                            setDraftEnd(finalEnd);
+                            setHoverDate(null);
+                            emitChange(finalStart, finalEnd);
+                            setTextValue(formatDateToDDMMYY(finalStart));
+                            setLocalError(null);
+                            setIsOpen(false);
+                          }
                         }}
                         className={cn(
                           'py-1.5 rounded-lg text-center font-mono text-[11px] transition-colors cursor-pointer',
                           !item.isCurrentMonth && 'text-slate-400',
-                          item.isCurrentMonth && !isSelected && !isToday && 'text-slate-800 hover:bg-blue-50',
-                          item.isCurrentMonth && !isSelected && isToday && 'text-[#2652C8] font-bold ring-1 ring-blue-300 bg-blue-50/50 hover:bg-blue-100/50',
+                          item.isCurrentMonth && !isSelected && !isInRange && !isToday && 'text-slate-800 hover:bg-blue-50',
+                          isInRange && 'bg-blue-50 text-[#2652C8] font-semibold',
+                          item.isCurrentMonth && !isSelected && !isInRange && isToday && 'text-[#2652C8] font-bold ring-1 ring-blue-300 bg-blue-50/50 hover:bg-blue-100/50',
                           isSelected && 'bg-[#2652C8] text-white font-bold shadow-xs'
                         )}
                       >
@@ -599,13 +703,15 @@ export function UniversalDatePicker({
               </>
             )}
 
-            {/* Calendar Footer: Clear & Today */}
+            {/* Calendar Footer: Clear (and Apply in Range mode) — No presets */}
             <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => {
-                  onChange('');
+                  emitChange('', '');
                   setTextValue('');
+                  setDraftStart('');
+                  setDraftEnd('');
                   setLocalError(null);
                   setIsOpen(false);
                 }}
@@ -613,20 +719,23 @@ export function UniversalDatePicker({
               >
                 Clear
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const now = new Date();
-                  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-                  onChange(todayIso);
-                  setTextValue(formatDateToDDMMYY(todayIso));
-                  setLocalError(null);
-                  setIsOpen(false);
-                }}
-                className="text-xs font-bold text-[#2652C8] hover:text-blue-800 transition-colors cursor-pointer px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-100"
-              >
-                Today
-              </button>
+              {rangeMode && (
+                <button
+                  type="button"
+                  disabled={!draftStart}
+                  onClick={() => {
+                    const finalStart = draftStart;
+                    const finalEnd = draftEnd || draftStart;
+                    emitChange(finalStart, finalEnd);
+                    setTextValue(formatDateToDDMMYY(finalStart));
+                    setLocalError(null);
+                    setIsOpen(false);
+                  }}
+                  className="text-xs font-bold text-white bg-[#2652C8] hover:bg-[#1E42A8] disabled:opacity-45 transition-colors cursor-pointer px-3 py-1 rounded-full shadow-2xs"
+                >
+                  Apply
+                </button>
+              )}
             </div>
           </div>,
           document.body

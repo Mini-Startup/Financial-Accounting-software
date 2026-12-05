@@ -426,7 +426,7 @@ export function ScriptFormModal({
                 {/* Symbol / Short Name */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    Symbol / Tick Code <span className="text-rose-500">*</span>
+                    Short Code <span className="text-rose-500">*</span>
                   </label>
                   <input
                     ref={shortNameInputRef}
@@ -485,7 +485,7 @@ export function ScriptFormModal({
                 {/* Full Security Name */}
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    Full Security Name <span className="text-rose-500">*</span>
+                    Full Name <span className="text-rose-500">*</span>
                   </label>
                   <input
                     required

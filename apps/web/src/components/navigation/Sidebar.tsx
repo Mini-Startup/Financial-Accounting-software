@@ -111,13 +111,6 @@ const sections: NavSection[] = [
         permission: { feature: "REPORTS", action: "VIEW" },
       },
       {
-        name: "Settlement Report",
-        path: "/reports/settlement",
-        icon: ScrollText,
-        feature: "REPORTS",
-        permission: { feature: "REPORTS", action: "VIEW" },
-      },
-      {
         name: "Settlement Summary",
         path: "/reports/settlement-summary",
         icon: BookText,

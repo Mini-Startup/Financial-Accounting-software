@@ -8,6 +8,7 @@ import {
   Calendar, Layers, Download
 } from 'lucide-react';
 import { ReportHeader } from './ReportHeader';
+import { MarketLotFallbackAlert } from './MarketLotFallbackAlert';
 import { UniversalDropdown, type DropdownOption } from '@/components/ui/UniversalDropdown';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { apiFetch } from '@/utils/apiClient';
@@ -299,6 +300,8 @@ export function InvoiceReportManager() {
         onPrint={() => window.print()}
       />
 
+      <MarketLotFallbackAlert scripts={invoiceData?.lotFallbackScripts} />
+
       {/* ── Control & Filter Toolbar ────────────────────────────────────────── */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -400,21 +403,15 @@ export function InvoiceReportManager() {
               className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden transition-all"
             >
               {/* Invoice Header (Client info & settlement period) */}
-              <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#2652C8] font-bold text-xs font-mono shadow-2xs">
+              <div className="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#2652C8] font-bold text-xs font-mono whitespace-nowrap shrink-0 shadow-2xs">
                     {invoice.entityCode}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-slate-500 uppercase">Code : {invoice.entityCode}</span>
-                      <span className="text-slate-300">|</span>
-                      <h3 className="text-sm font-bold text-slate-900">{invoice.entityName}</h3>
-                    </div>
-                  </div>
+                  </span>
+                  <h3 className="text-sm font-bold text-slate-900 truncate">{invoice.entityName}</h3>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-700 bg-white px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-2xs">
+                <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-700 bg-white px-3 py-1.5 rounded-full border border-slate-200/80 shadow-2xs shrink-0">
                   <Calendar className="w-3.5 h-3.5 text-[#2652C8]" />
                   <span>Futures Bill From : {invoice.settlementFromDate} to {invoice.settlementToDate}</span>
                 </div>
@@ -453,12 +450,12 @@ export function InvoiceReportManager() {
                             </td>
                             <td className="py-2 px-4 text-center">
                               {trade.tradeTypeFlag === 'B' ? (
-                                <span className="inline-block px-1.5 py-0.2 bg-blue-100 text-blue-700 font-mono font-bold text-[10px] rounded border border-blue-200" title="Back Forwarded Trade">
-                                  B
+                                <span className="inline-block px-2 py-0.5 bg-blue-100 text-blue-700 font-mono font-bold text-[10px] rounded-full border border-blue-200" title="Back Forwarded Trade">
+                                  BF
                                 </span>
                               ) : trade.tradeTypeFlag === 'C' ? (
-                                <span className="inline-block px-1.5 py-0.2 bg-amber-100 text-amber-700 font-mono font-bold text-[10px] rounded border border-amber-200" title="Carry Forwarded Trade">
-                                  C
+                                <span className="inline-block px-2 py-0.5 bg-amber-100 text-amber-700 font-mono font-bold text-[10px] rounded-full border border-amber-200" title="Carry Forwarded Trade">
+                                  CF
                                 </span>
                               ) : (
                                 <span className="text-slate-300 font-mono">-</span>
@@ -498,7 +495,11 @@ export function InvoiceReportManager() {
                               </span>
                             </div>
                           </td>
-                          <td className="py-2.5 px-4 text-center font-mono text-slate-400">***</td>
+                          <td className="py-2.5 px-4 text-center align-middle">
+                            <span className="inline-flex items-center justify-center font-mono font-bold text-slate-400 leading-none">
+                              ***
+                            </span>
+                          </td>
                           <td className="py-2.5 px-4"></td>
                           <td className="py-2.5 px-4 text-right font-mono font-bold text-emerald-800">
                             {formatNum(scriptGroup.totalBuyQty, 0)}

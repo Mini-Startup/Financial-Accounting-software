@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '@/utils/apiClient';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
 import { ReportHeader } from '@/components/reports/ReportHeader';
+import { MarketLotFallbackAlert } from '@/components/reports/MarketLotFallbackAlert';
 import { ReportControlsBar } from '@/components/reports/ReportControlsBar';
 import { NetPositionCards } from '@/components/reports/NetPositionCards';
 import { NetPositionTable } from '@/components/reports/NetPositionTable';
@@ -335,6 +336,8 @@ export default function NetPositionReportPage() {
         onExportCsv={handleExportCsv}
         onPrint={triggerPrint}
       />
+
+      <MarketLotFallbackAlert scripts={reportData?.lotFallbackScripts} />
 
       {/* ─── CONTROLS BAR ──────────────────────────────────────────────────── */}
       <ReportControlsBar

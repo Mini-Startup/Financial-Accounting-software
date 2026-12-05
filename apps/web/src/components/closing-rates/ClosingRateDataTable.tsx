@@ -25,8 +25,8 @@ import { cn } from '@/utils/cn';
 const CLOSING_RATE_COLUMNS = [
   { key: 'rateDate', label: 'Date' },
   { key: 'exchange.code', label: 'Exchange' },
-  { key: 'securityName', label: 'Security Name' },
-  { key: 'script.shortName', label: 'Script' },
+  { key: 'securityName', label: 'Full Name' },
+  { key: 'script.shortName', label: 'Short Code' },
   { key: 'rate', label: 'Closing Rate' },
 ];
 
@@ -54,8 +54,8 @@ export function ClosingRateDataTable({
   const [sortKey, setSortKey] = useState<string | null>('rateDate');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [rateDateFilter, setRateDateFilter] = useState<string>('');
-  const [groupByDate, setGroupByDate] = useState<boolean>(true);
-  const [collapsedDates, setCollapsedDates] = useState<Set<string>>(new Set());
+  const [groupBy, setGroupBy] = useState<'DATE' | 'SCRIPT' | 'NONE'>('DATE');
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -143,30 +143,63 @@ export function ClosingRateDataTable({
   }, [sortedRates, currentPage, pageSize]);
 
   const groupedPaginatedRates = useMemo(() => {
-    const groups: Array<{ dateIso: string; dateLabel: string; items: any[] }> = [];
-    const map = new Map<string, { dateIso: string; dateLabel: string; items: any[] }>();
+    if (groupBy === 'NONE') return [];
+    const groups: Array<{ key: string; title: string; subtitle?: string; items: any[] }> = [];
+    const map = new Map<string, { key: string; title: string; subtitle?: string; items: any[] }>();
+
+    if (groupBy === 'DATE') {
+      for (const item of paginatedRates) {
+        const iso = formatDateForInput(item.rateDate) || 'unknown';
+        let g = map.get(iso);
+        if (!g) {
+          g = {
+            key: iso,
+            title: iso === 'unknown' ? 'Unknown Date' : formatDateToDDMMYY(iso),
+            items: [],
+          };
+          map.set(iso, g);
+          groups.push(g);
+        }
+        g.items.push(item);
+      }
+      return groups;
+    }
+
+    // Group by Script (across sortedRates when viewing script groups)
     for (const item of paginatedRates) {
-      const iso = formatDateForInput(item.rateDate) || 'unknown';
-      let g = map.get(iso);
+      const shortCode = item.script?.shortName || item.securityName || '—';
+      const fullName = item.script?.fullName || item.securityName || '';
+      const key = item.scriptId || shortCode;
+      let g = map.get(key);
       if (!g) {
         g = {
-          dateIso: iso,
-          dateLabel: iso === 'unknown' ? 'Unknown Date' : formatDateToDDMMYY(iso),
+          key,
+          title: shortCode,
+          subtitle: fullName && fullName !== shortCode ? fullName : undefined,
           items: [],
         };
-        map.set(iso, g);
+        map.set(key, g);
         groups.push(g);
       }
       g.items.push(item);
     }
-    return groups;
-  }, [paginatedRates]);
 
-  const toggleDateGroup = (dateIso: string) => {
-    setCollapsedDates((prev) => {
+    groups.sort(
+      (a, b) =>
+        a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) ||
+        (a.subtitle || '').localeCompare(b.subtitle || '', undefined, { sensitivity: 'base', numeric: true })
+    );
+    for (const g of groups) {
+      g.items.sort((a, b) => new Date(b.rateDate).getTime() - new Date(a.rateDate).getTime());
+    }
+    return groups;
+  }, [paginatedRates, groupBy]);
+
+  const toggleGroup = (key: string) => {
+    setCollapsedGroups((prev) => {
       const next = new Set(prev);
-      if (next.has(dateIso)) next.delete(dateIso);
-      else next.add(dateIso);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   };
@@ -275,7 +308,7 @@ export function ClosingRateDataTable({
   };
 
   return (
-    <div className="space-y-2">
+    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
       {/* Top Controls Toolbar */}
       <TableToolbar
         tableName="Closing Rates"
@@ -329,20 +362,23 @@ export function ClosingRateDataTable({
                 searchable={true}
               />
             </div>
-            <button
-              type="button"
-              onClick={() => setGroupByDate((prev) => !prev)}
-              className={cn(
-                'h-9 px-3 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap',
-                groupByDate
-                  ? 'bg-blue-50 text-[#2652C8] border-blue-200'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              )}
-              title="Toggle grouping rows by Rate Date"
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Group by Date</span>
-            </button>
+            <div className="w-40">
+              <UniversalDropdown
+                options={[
+                  { value: 'DATE', label: 'Group by Date' },
+                  { value: 'SCRIPT', label: 'Group by Script' },
+                  { value: 'NONE', label: 'Flat List' },
+                ]}
+                value={groupBy}
+                preserveOrder={true}
+                searchable={false}
+                onChange={(val) => {
+                  setGroupBy((val as 'DATE' | 'SCRIPT' | 'NONE') || 'DATE');
+                  setCollapsedGroups(new Set());
+                }}
+                placeholder="Grouping..."
+              />
+            </div>
           </div>
         }
       />
@@ -359,7 +395,7 @@ export function ClosingRateDataTable({
       )} */}
 
       {/* Main Table Card */}
-      <div className="card shadow-xs border border-t-0 border-slate-200 rounded-t-none bg-white p-0 overflow-hidden">
+      <div className="bg-white p-0 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
@@ -449,9 +485,9 @@ export function ClosingRateDataTable({
                     No closing rates found matching your search.
                   </td>
                 </tr>
-              ) : groupByDate ? (
+              ) : groupBy !== 'NONE' ? (
                 groupedPaginatedRates.map((group) => {
-                  const isCollapsed = collapsedDates.has(group.dateIso);
+                  const isCollapsed = collapsedGroups.has(group.key);
                   const allGroupSelected =
                     group.items.length > 0 && group.items.every((item) => selectedIds.has(item.id));
                   const toggleGroupSelection = () => {
@@ -468,8 +504,8 @@ export function ClosingRateDataTable({
                   return (
                     <>
                       <tr
-                        key={`group-${group.dateIso}`}
-                        onClick={() => toggleDateGroup(group.dateIso)}
+                        key={`group-${group.key}`}
+                        onClick={() => toggleGroup(group.key)}
                         className="bg-slate-50/95 hover:bg-slate-100/80 border-y border-slate-200/80 cursor-pointer select-none"
                       >
                         <td className="text-center" onClick={(e) => e.stopPropagation()}>
@@ -482,10 +518,19 @@ export function ClosingRateDataTable({
                             ) : (
                               <ChevronDown className="w-4 h-4 text-slate-500" />
                             )}
-                            <Calendar className="w-3.5 h-3.5 text-[#2652C8]" />
+                            {groupBy === 'DATE' ? (
+                              <Calendar className="w-3.5 h-3.5 text-[#2652C8]" />
+                            ) : (
+                              <Layers className="w-3.5 h-3.5 text-[#2652C8]" />
+                            )}
                             <span className="text-xs font-bold font-mono text-slate-900">
-                              {group.dateLabel}
+                              {group.title}
                             </span>
+                            {group.subtitle && (
+                              <span className="text-xs font-semibold text-slate-600">
+                                — {group.subtitle}
+                              </span>
+                            )}
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#2652C8] border border-blue-200/80">
                               {group.items.length} {group.items.length === 1 ? 'rate' : 'rates'}
                             </span>
