@@ -1134,12 +1134,17 @@ export function UniversalSearch() {
     }
 
     const terms = q ? q.split(/[,\s]+/).filter(Boolean) : [];
-    const results: { record: any; matchedColumn: { key: string; label: string; value: string } | null }[] = [];
+    const results: {
+      record: any;
+      matchedColumn: { key: string; label: string; value: string } | null;
+      score: number;
+    }[] = [];
 
     for (let i = 0; i < records.length; i++) {
       const record = records[i];
       let matchedColInfo: { key: string; label: string; value: string } | null = null;
       let textMatchPassed = terms.length === 0;
+      let matchScore = 0;
 
       if (terms.length > 0) {
         const candidateEntries: { key: string; label: string; value: string }[] = [];
@@ -1155,24 +1160,51 @@ export function UniversalSearch() {
           }
         }
 
+        const scoreEntry = (val: string) => {
+          const lower = val.toLowerCase();
+          if (lower === q) return 10000;
+          if (lower.startsWith(q)) return 6000 - Math.min(500, Math.abs(lower.length - q.length));
+          if (lower.includes(q)) return 4000 - Math.min(500, Math.abs(lower.length - q.length));
+          if (terms.every((t) => lower.includes(t))) return 2000 - Math.min(500, Math.abs(lower.length - q.length));
+          if (terms.some((t) => lower.includes(t))) return 500 - Math.min(400, Math.abs(lower.length - q.length));
+          return 0;
+        };
+
         if (searchMatchMode === 'AND') {
-          const termMatches = terms.map((term) =>
-            candidateEntries.find((entry) => entry.value.toLowerCase().includes(term))
-          );
+          const termMatches = terms.map((term) => {
+            const matching = candidateEntries.filter((entry) => entry.value.toLowerCase().includes(term));
+            if (matching.length === 0) return null;
+            matching.sort((a, b) => scoreEntry(b.value) - scoreEntry(a.value));
+            return matching[0];
+          });
           if (termMatches.every(Boolean)) {
             textMatchPassed = true;
-            if (termMatches[0]) {
-              matchedColInfo = termMatches[0];
+            let bestEntry = termMatches[0]!;
+            let bestScore = scoreEntry(bestEntry.value);
+            for (const entry of candidateEntries) {
+              const s = scoreEntry(entry.value);
+              if (s > bestScore) {
+                bestScore = s;
+                bestEntry = entry;
+              }
             }
+            matchedColInfo = bestEntry;
+            matchScore = bestScore;
           }
         } else {
+          let bestEntry: { key: string; label: string; value: string } | null = null;
+          let bestScore = 0;
           for (const entry of candidateEntries) {
-            const lower = entry.value.toLowerCase();
-            if (terms.some((t) => lower.includes(t))) {
-              textMatchPassed = true;
-              matchedColInfo = entry;
-              break;
+            const s = scoreEntry(entry.value);
+            if (s > bestScore) {
+              bestScore = s;
+              bestEntry = entry;
             }
+          }
+          if (bestEntry && bestScore > 0) {
+            textMatchPassed = true;
+            matchedColInfo = bestEntry;
+            matchScore = bestScore;
           }
         }
       }
@@ -1204,12 +1236,15 @@ export function UniversalSearch() {
       }
 
       if (textMatchPassed && conditionMatchPassed) {
-        results.push({ record, matchedColumn: matchedColInfo });
-        if (results.length >= 30) break;
+        results.push({ record, matchedColumn: matchedColInfo, score: matchScore });
       }
     }
 
-    return results;
+    if (terms.length > 0) {
+      results.sort((a, b) => b.score - a.score);
+    }
+
+    return results.slice(0, 30).map(({ record, matchedColumn }) => ({ record, matchedColumn }));
   }, [
     activeTable?.records,
     activeTable?.columns,
@@ -1239,22 +1274,34 @@ export function UniversalSearch() {
   );
 
   const handleApplyTableAndClose = useCallback(
-    (selectedRecord?: any, matchedValue?: string) => {
+    (selectedRecord?: any, matchedCol?: { key: string; value: string } | null) => {
       if (activeTable) {
         if (selectedRecord) {
-          const fallbackColKey = displayCols[0]?.key || activeTable.columns[0]?.key || '';
-          const fallbackVal = fallbackColKey ? String(getRecordValue(selectedRecord, fallbackColKey) ?? '') : '';
-          const rawNext = (matchedValue || fallbackVal || tableInput).trim();
-          const exactQuery = rawNext ? `"${rawNext.replace(/^"+|"+$/g, '')}"` : tableInput;
-          activeTable.onSearchChange(exactQuery);
           if (activeTable.onSelectRow) {
             activeTable.onSelectRow(selectedRecord);
+          } else {
+            const fallbackColKey = displayCols[0]?.key || activeTable.columns[0]?.key || '';
+            const colKey = matchedCol?.key || fallbackColKey;
+            const fallbackVal = colKey ? String(getRecordValue(selectedRecord, colKey) ?? '') : '';
+            const cleanQuery = (matchedCol?.value || fallbackVal || tableInput).trim().replace(/^"+|"+$/g, '');
+            activeTable.onSearchChange(cleanQuery);
+            if (activeTable.onAdvancedConditionsChange && colKey && cleanQuery) {
+              activeTable.onAdvancedConditionsChange([
+                {
+                  id: 'exact-selection',
+                  column: colKey,
+                  operator: 'equals',
+                  value: cleanQuery,
+                  conjunction: 'AND',
+                },
+              ]);
+            }
           }
         } else {
           activeTable.onSearchChange(tableInput);
-        }
-        if (activeTable.onAdvancedConditionsChange) {
-          activeTable.onAdvancedConditionsChange(conditions.filter((c) => c.value?.trim()));
+          if (activeTable.onAdvancedConditionsChange) {
+            activeTable.onAdvancedConditionsChange(conditions.filter((c) => c.value?.trim()));
+          }
         }
       }
       closeModal();
@@ -1283,7 +1330,7 @@ export function UniversalSearch() {
       if (mode === 'table') {
         if (keyboardIndex >= 0 && filteredTableRows[keyboardIndex]) {
           const chosen = filteredTableRows[keyboardIndex];
-          handleApplyTableAndClose(chosen.record, chosen.matchedColumn?.value);
+          handleApplyTableAndClose(chosen.record, chosen.matchedColumn);
         } else {
           // Pressed Enter while typing directly -> apply query string to table filter
           handleApplyTableAndClose();
@@ -1761,7 +1808,7 @@ export function UniversalSearch() {
                       return (
                         <tr
                           key={rowId}
-                          onClick={() => handleApplyTableAndClose(row.record, row.matchedColumn?.value)}
+                          onClick={() => handleApplyTableAndClose(row.record, row.matchedColumn)}
                           onMouseEnter={() => setHoveredId(rowId)}
                           onMouseLeave={() => setHoveredId(null)}
                           className={cn(

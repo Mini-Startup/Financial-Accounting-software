@@ -495,7 +495,11 @@ export function InvoiceReportManager() {
                               </span>
                             </div>
                           </td>
-                          <td className="py-2.5 px-4 text-center font-mono text-slate-400">***</td>
+                          <td className="py-2.5 px-4 text-center align-middle">
+                            <span className="inline-flex items-center justify-center font-mono font-bold text-slate-400 leading-none">
+                              ***
+                            </span>
+                          </td>
                           <td className="py-2.5 px-4"></td>
                           <td className="py-2.5 px-4 text-right font-mono font-bold text-emerald-800">
                             {formatNum(scriptGroup.totalBuyQty, 0)}

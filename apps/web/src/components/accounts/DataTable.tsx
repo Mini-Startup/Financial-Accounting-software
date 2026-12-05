@@ -294,7 +294,7 @@ export function DataTable({
   return (
     <div className="space-y-4">
       {/* Seamless Table Container with Zero Gap between Toolbar and Grid */}
-      <div className="border border-border-light rounded-xl shadow-xs bg-white relative">
+      <div className="border border-border-light rounded-xl shadow-xs bg-white overflow-hidden relative">
         <TableToolbar
           tableName={entityLabel === 'Broker' ? 'Brokers' : 'Clients'}
           records={accountsList}
@@ -338,7 +338,7 @@ export function DataTable({
             onChange: setVisibleColumns,
             storageKey: `bizzmate_cols_accounts_${groupName}`,
           }}
-          className="border-0 rounded-none border-b border-border-light"
+          className="border-0 rounded-t-xl border-b border-border-light"
         />
 
         <div className="overflow-x-auto">

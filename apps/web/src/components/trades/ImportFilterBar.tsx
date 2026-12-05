@@ -50,7 +50,7 @@ export function ImportFilterBar({
               options={[
                 { value: 'clientCode', label: 'Client' },
                 { value: 'dealerCode', label: 'Dealer Code' },
-                { value: 'tickCode', label: 'Script / Tick Code' },
+                { value: 'tickCode', label: 'Short Code' },
                 { value: 'securityName', label: 'Security Name' },
                 { value: 'marketCode', label: 'Market / Exchange' },
                 { value: 'tradeDate', label: 'Trade Date' },
@@ -76,7 +76,7 @@ export function ImportFilterBar({
                         : searchColumn === 'dealerCode'
                         ? 'Dealer Code'
                         : searchColumn === 'tickCode'
-                        ? 'Script / Tick Code'
+                        ? 'Short Code'
                         : searchColumn === 'securityName'
                         ? 'Security Name'
                         : searchColumn === 'marketCode'

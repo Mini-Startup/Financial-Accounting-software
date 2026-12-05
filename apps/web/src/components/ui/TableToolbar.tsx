@@ -219,7 +219,7 @@ export function TableToolbar({
     <>
       <div
         className={cn(
-          'flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 bg-white border-b border-slate-200/80',
+          'flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 bg-white border-b border-slate-200/80 rounded-t-xl',
           className
         )}
       >

@@ -21,6 +21,7 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { CustomCheckbox } from '@/components/ui/CustomCheckbox';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { UniversalDateRangePicker } from '@/components/ui/UniversalDateRangePicker';
@@ -124,7 +125,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(20);
+  const [pageSize, setPageSize] = useState<number | 'ALL'>(20);
 
   // Restore & Permanent Delete modals state
   const [singleRestoreTarget, setSingleRestoreTarget] = useState<RecycleBinItem | null>(null);
@@ -412,18 +413,27 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
     sortMode,
   ]);
 
-  // Selection Handlers
+  // Selection Handlers (scoped to current visible page)
   const visibleItems = useMemo(
-    () => filteredItems.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+    () =>
+      pageSize === 'ALL'
+        ? filteredItems
+        : filteredItems.slice((currentPage - 1) * pageSize, currentPage * pageSize),
     [filteredItems, currentPage, pageSize]
   );
 
   const handleSelectAll = () => {
-    if (selectedIds.size === filteredItems.length && filteredItems.length > 0) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(filteredItems.map((i) => i.id)));
-    }
+    const allVisibleSelected =
+      visibleItems.length > 0 && visibleItems.every((i) => selectedIds.has(i.id));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        visibleItems.forEach((i) => next.delete(i.id));
+      } else {
+        visibleItems.forEach((i) => next.add(i.id));
+      }
+      return next;
+    });
   };
 
   const handleToggleSelect = (id: string) => {
@@ -643,9 +653,9 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
   ];
 
   const hasContextualFilters = activeTab !== 'all' && activeTab !== 'groups';
-  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
-  const isAllSelected = filteredItems.length > 0 && selectedIds.size === filteredItems.length;
-  const isIndeterminate = selectedIds.size > 0 && selectedIds.size < filteredItems.length;
+  const totalPages = pageSize === 'ALL' ? 1 : Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const isAllSelected = visibleItems.length > 0 && visibleItems.every((i) => selectedIds.has(i.id));
+  const isIndeterminate = !isAllSelected && visibleItems.some((i) => selectedIds.has(i.id));
 
   return (
     <div className="p-3 sm:p-5 w-full space-y-4">
@@ -1098,12 +1108,12 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
           <div className="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2">
               <span className="text-slate-500 font-medium">Rows per page:</span>
-              {[20, 50, 100].map((size) => (
+              {[20, 50, 100, 'ALL'].map((size) => (
                 <button
                   key={size}
                   type="button"
                   onClick={() => {
-                    setPageSize(size);
+                    setPageSize(size as number | 'ALL');
                     setCurrentPage(1);
                   }}
                   className={cn(
@@ -1113,7 +1123,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                   )}
                 >
-                  {size}
+                  {size === 'ALL' ? 'All' : size}
                 </button>
               ))}
             </div>
@@ -1148,15 +1158,10 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/95 border-b border-slate-200 text-slate-500 font-semibold tracking-wider uppercase text-[11px]">
-                <th className="py-3 px-4 w-10">
-                  <input
-                    type="checkbox"
+                <th className="py-3 px-4 w-10 text-center">
+                  <CustomCheckbox
                     checked={isAllSelected}
-                    ref={(el) => {
-                      if (el) el.indeterminate = isIndeterminate;
-                    }}
                     onChange={handleSelectAll}
-                    className="w-4 h-4 rounded border-slate-300 text-[#2652C8] focus:ring-[#2652C8] cursor-pointer"
                   />
                 </th>
                 <th className="py-3 px-4 w-36">Entity Type</th>
@@ -1199,12 +1204,10 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                         isSelected && 'bg-blue-50/40'
                       )}
                     >
-                      <td className="py-3 px-4">
-                        <input
-                          type="checkbox"
+                      <td className="py-3 px-4 text-center">
+                        <CustomCheckbox
                           checked={isSelected}
                           onChange={() => handleToggleSelect(item.id)}
-                          className="w-4 h-4 rounded border-slate-300 text-[#2652C8] focus:ring-[#2652C8] cursor-pointer"
                         />
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">

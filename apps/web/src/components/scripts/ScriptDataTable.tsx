@@ -21,8 +21,8 @@ import {
 
 
 const SCRIPT_COLUMNS = [
-  { key: 'shortName', label: 'Symbol / Code' },
-  { key: 'fullName', label: 'Full Description' },
+  { key: 'shortName', label: 'Short Code' },
+  { key: 'fullName', label: 'Full Name' },
   { key: 'lotSize', label: 'Lot Size' },
   { key: 'exchange.code', label: 'Exchange' },
   { key: 'currency.code', label: 'Currency' },
@@ -286,7 +286,7 @@ export function ScriptDataTable({
                 className="cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
               >
                 <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-600 text-[11px]">
-                  <span>Symbol / Code</span>
+                  <span>Short Code</span>
                   {sortKey === 'shortName' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
@@ -299,7 +299,7 @@ export function ScriptDataTable({
                 className="cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
               >
                 <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-600 text-[11px]">
-                  <span>Full Description</span>
+                  <span>Full Name</span>
                   {sortKey === 'fullName' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
