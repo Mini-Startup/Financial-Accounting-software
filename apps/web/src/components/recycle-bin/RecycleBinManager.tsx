@@ -177,7 +177,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
         if (tradeFromDate) params.set('tradeFromDate', tradeFromDate);
         if (tradeToDate || tradeFromDate) params.set('tradeToDate', tradeToDate || tradeFromDate);
       }
-      params.set('limit', '500');
+      params.set('limit', '10000');
 
       const res = await apiFetch(`/recycle-bin?${params.toString()}`);
       if (!res.ok) {
