@@ -25,11 +25,13 @@ const canRestoreItems = requirePermission([
 // GET /recycle-bin - List deleted items with filtering & search
 router.get('/', canAccessRecycleBin, async (req, res, next) => {
   try {
-    const { type, search, fromDate, toDate, limit, offset } = req.query as {
+    const { type, search, fromDate, toDate, tradeFromDate, tradeToDate, limit, offset } = req.query as {
       type?: string;
       search?: string;
       fromDate?: string;
       toDate?: string;
+      tradeFromDate?: string;
+      tradeToDate?: string;
       limit?: string;
       offset?: string;
     };
@@ -39,6 +41,8 @@ router.get('/', canAccessRecycleBin, async (req, res, next) => {
       search,
       fromDate,
       toDate,
+      tradeFromDate,
+      tradeToDate,
       limit: limit ? parseInt(limit, 10) : undefined,
       offset: offset ? parseInt(offset, 10) : undefined,
     });

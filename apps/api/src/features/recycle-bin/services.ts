@@ -17,6 +17,8 @@ export interface RecycleBinFindParams {
   search?: string;
   fromDate?: string;
   toDate?: string;
+  tradeFromDate?: string;
+  tradeToDate?: string;
   limit?: number;
   offset?: number;
 }
@@ -59,7 +61,16 @@ export class RecycleBinService {
   }
 
   async findAll(params: RecycleBinFindParams = {}) {
-    const { type = 'all', search, fromDate, toDate, limit = 200, offset = 0 } = params;
+    const {
+      type = 'all',
+      search,
+      fromDate,
+      toDate,
+      tradeFromDate,
+      tradeToDate,
+      limit = 200,
+      offset = 0,
+    } = params;
     const cleanSearch = search?.trim().toLowerCase();
 
     const dateFilter: { gte?: Date; lte?: Date } = {};
@@ -81,6 +92,21 @@ export class RecycleBinService {
     if (type === 'all' || type === 'trades' || type === 'trade') {
       const tradeWhere: Prisma.TradeWhereInput = { isDeleted: true };
       if (hasDateFilter) tradeWhere.deletedAt = dateFilter;
+      if (tradeFromDate || tradeToDate) {
+        const tDateFilter: { gte?: Date; lte?: Date } = {};
+        if (tradeFromDate) {
+          const tdStart = new Date(tradeFromDate);
+          tdStart.setUTCHours(0, 0, 0, 0);
+          tDateFilter.gte = tdStart;
+        }
+        const endRef = tradeToDate || tradeFromDate;
+        if (endRef) {
+          const tdEnd = new Date(endRef);
+          tdEnd.setUTCHours(23, 59, 59, 999);
+          tDateFilter.lte = tdEnd;
+        }
+        tradeWhere.tradeDate = tDateFilter;
+      }
       if (cleanSearch) {
         tradeWhere.OR = [
           { tradeNumber: { contains: cleanSearch, mode: 'insensitive' } },

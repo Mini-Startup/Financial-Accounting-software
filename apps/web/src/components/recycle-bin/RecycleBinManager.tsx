@@ -169,6 +169,10 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
       if (searchQuery.trim()) params.set('search', searchQuery.trim());
       if (fromDate) params.set('fromDate', fromDate);
       if (toDate || fromDate) params.set('toDate', toDate || fromDate);
+      if (activeTab === 'trades') {
+        if (tradeFromDate) params.set('tradeFromDate', tradeFromDate);
+        if (tradeToDate || tradeFromDate) params.set('tradeToDate', tradeToDate || tradeFromDate);
+      }
       params.set('limit', '500');
 
       const res = await apiFetch(`/recycle-bin?${params.toString()}`);
@@ -187,7 +191,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [activeTab, searchQuery, fromDate, toDate]);
+  }, [activeTab, searchQuery, fromDate, toDate, tradeFromDate, tradeToDate]);
 
   useEffect(() => {
     fetchItems();
