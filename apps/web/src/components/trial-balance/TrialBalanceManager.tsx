@@ -184,7 +184,11 @@ export function TrialBalanceManager({
       }
 
       return true;
-    });
+    }).sort(
+      (a, b) =>
+        (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base', numeric: true }) ||
+        (a.code || '').localeCompare(b.code || '', undefined, { sensitivity: 'base', numeric: true })
+    );
   }, [report, selectedCategory, selectedGroupId, hideZeroBalance, searchQuery, searchColumn]);
 
   // Dynamic Subtotals for currently filtered view

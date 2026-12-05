@@ -1176,6 +1176,15 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                                   Date: {formatDateToDDMMYY(item.details.tradeDate)}
                                 </span>
                               )}
+                              {item.details.tradeType && item.details.tradeType !== 'REGULAR' && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[10px] uppercase">
+                                  {item.details.tradeType === 'CARRY_FORWARD'
+                                    ? 'CF'
+                                    : item.details.tradeType === 'BACK_FORWARD'
+                                    ? 'BF'
+                                    : item.details.tradeType}
+                                </span>
+                              )}
                               <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 font-medium text-[11px]">
                                 Client: {item.details.accountName} ({item.details.accountCode})
                               </span>

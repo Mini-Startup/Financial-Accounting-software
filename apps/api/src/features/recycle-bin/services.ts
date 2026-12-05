@@ -139,6 +139,7 @@ export class RecycleBinService {
             accountCode: t.account?.code,
             brokerName: t.broker?.name,
             script: scriptDisplay,
+            tradeType: t.tradeType,
             transactionType: t.transactionType,
             quantity: t.quantity,
             rate: t.rate,
