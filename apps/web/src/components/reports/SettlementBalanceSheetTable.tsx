@@ -21,25 +21,30 @@ export function SettlementBalanceSheetTable({
   toDate,
   clientRows = [],
   brokerRows = [],
-  viewMode = 'CLIENT',
 }: SettlementBalanceSheetProps) {
-  // Build unified counterparty rows
-  const isClientMode = viewMode === 'CLIENT';
-  const rawRows = isClientMode
-    ? clientRows.map((c) => ({
-        id: c.accountId,
-        code: c.accountCode,
-        name: c.accountName,
-        netAmount: Math.abs(c.netAmount),
-        type: c.type, // 'Dr' or 'Cr'
-      }))
-    : brokerRows.map((b) => ({
-        id: b.brokerId,
-        code: b.brokerCode,
-        name: b.brokerName,
-        netAmount: Math.abs(b.netAmount),
-        type: b.type, // 'Dr' or 'Cr'
-      }));
+  // Combine Clients & Brokers into one unified summary table sorted alphabetically
+  const rawRows = [
+    ...clientRows.map((c) => ({
+      id: `CLIENT-${c.accountId}`,
+      role: 'CLIENT' as const,
+      code: c.accountCode,
+      name: c.accountName,
+      netAmount: Math.abs(c.netAmount),
+      type: c.type, // 'Dr' or 'Cr'
+    })),
+    ...brokerRows.map((b) => ({
+      id: `BROKER-${b.brokerId}`,
+      role: 'BROKER' as const,
+      code: b.brokerCode,
+      name: b.brokerName,
+      netAmount: Math.abs(b.netAmount),
+      type: b.type, // 'Dr' or 'Cr'
+    })),
+  ].sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) ||
+      a.code.localeCompare(b.code, undefined, { sensitivity: 'base', numeric: true })
+  );
 
   let sumDebit = 0;
   let sumCredit = 0;
@@ -96,7 +101,7 @@ export function SettlementBalanceSheetTable({
               {settlementName || 'Futures Settlement'} From {fromDate} to {toDate}
             </h3>
             <p className="text-[11px] text-slate-500 font-normal">
-              {isClientMode ? 'Client' : 'Broker'} Settlement Clearing &amp; Double-Entry Trial Balance
+              Combined Client &amp; Broker Settlement Summary (Settled via Brokerage Account)
             </p>
           </div>
         </div>
@@ -112,7 +117,7 @@ export function SettlementBalanceSheetTable({
         <table className="w-full text-xs border-collapse">
           <thead>
             <tr className="bg-slate-50/95 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px] tracking-wider select-none">
-              <th className="py-2.5 px-6 text-left">{isClientMode ? 'Client Name' : 'Broker Name'}</th>
+              <th className="py-2.5 px-6 text-left">Account Name</th>
               <th className="py-2.5 px-6 text-left font-mono">Code</th>
               <th className="py-2.5 px-6 text-right font-mono text-slate-900">Debit</th>
               <th className="py-2.5 px-6 text-right font-mono text-slate-900">Credit</th>
@@ -122,7 +127,19 @@ export function SettlementBalanceSheetTable({
             {rowsWithDebitsCredits.map((row) => (
               <tr key={row.id} className="hover:bg-slate-50/60 transition-colors">
                 <td className="py-2 px-6 font-sans font-semibold text-slate-900">
-                  {row.name}
+                  <div className="flex items-center gap-2">
+                    <span>{row.name}</span>
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide border',
+                        row.role === 'CLIENT'
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : 'bg-amber-50 text-amber-700 border-amber-200'
+                      )}
+                    >
+                      {row.role === 'CLIENT' ? 'Client' : 'Broker'}
+                    </span>
+                  </div>
                 </td>
                 <td className="py-2 px-6 font-bold text-slate-600">
                   {row.code}

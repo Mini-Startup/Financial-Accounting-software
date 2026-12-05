@@ -27,7 +27,6 @@ import { downloadReportExcel } from '@/lib/excel/reportExcelGenerator';
 import type {
   NetPositionReportResponse,
   InvoiceReportResponse,
-  SettlementDetailAuditResponse,
   SettlementSummaryReportResponse,
   GroupByDimension,
 } from '@/components/reports/types';
@@ -94,7 +93,6 @@ export function ReportViewerManager() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [netPositionData, setNetPositionData] = useState<NetPositionReportResponse | null>(null);
   const [invoiceData, setInvoiceData] = useState<InvoiceReportResponse | null>(null);
-  const [settlementDetailData, setSettlementDetailData] = useState<SettlementDetailAuditResponse | null>(null);
   const [settlementSummaryData, setSettlementSummaryData] = useState<SettlementSummaryReportResponse | null>(null);
 
   // Export Modal state
@@ -129,16 +127,6 @@ export function ReportViewerManager() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         setInvoiceData(data);
-      } else if (reportType === 'settlement-detail') {
-        const params = new URLSearchParams();
-        if (settlementId) params.set('settlementId', settlementId);
-        if (entityId) params.set('clientId', entityId);
-        if (scriptId) params.set('scriptId', scriptId);
-
-        const res = await apiFetch(`/reports/settlement-detail?${params.toString()}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        setSettlementDetailData(data);
       } else if (reportType === 'settlement-summary') {
         const params = new URLSearchParams();
         if (settlementId) params.set('settlementId', settlementId);
@@ -394,79 +382,6 @@ export function ReportViewerManager() {
         grandTotalRow,
         totalRows,
       };
-    } else if (reportType === 'settlement-detail') {
-      const title = 'Settlement Audit Report';
-      const subtitle = `Trade provenance breakdown for ${settlementDetailData?.settlementInfo?.name || 'Active Settlement'}`;
-      const headers = ['Date', 'Trade No', 'Type', 'Security', 'Qty', 'Price', 'Settlement Rate', 'PnL'];
-      const alignments: ('center' | 'center' | 'center' | 'left' | 'right' | 'right' | 'right' | 'right')[] = [
-        'center',
-        'center',
-        'center',
-        'left',
-        'right',
-        'right',
-        'right',
-        'right',
-      ];
-
-      const groups: ViewerGroup[] = [];
-      let totalRows = 0;
-
-      settlementDetailData?.clientAuditGroups?.forEach((g) => {
-        const rows: (string | number)[][] = (g.trades || []).map((t) => [
-          formatDateToDDMMYY(t.tradeDate),
-          t.tradeNumber || '-',
-          t.tradeType || '-',
-          t.securityName,
-          t.quantity,
-          t.rate.toFixed(2),
-          t.settlementRate ? t.settlementRate.toFixed(2) : '-',
-          t.pnl.toFixed(2),
-        ]);
-        totalRows += rows.length;
-
-        const subtotalRow: (string | number)[] = [
-          `Subtotal (${g.clientName})`,
-          '-',
-          '-',
-          '-',
-          g.subtotals.buyQty + g.subtotals.sellQty,
-          '-',
-          '-',
-          g.subtotals.cyclePnL.toFixed(2),
-        ];
-
-        groups.push({
-          groupTitle: `Client: ${g.clientCode} - ${g.clientName}`,
-          rows,
-          subtotalRow,
-        });
-      });
-
-      const grandTotalRow: (string | number)[] = [
-        'TOTALS',
-        '-',
-        '-',
-        '-',
-        settlementDetailData?.metrics?.totalTradedUnits || 0,
-        '-',
-        '-',
-        (settlementDetailData?.metrics?.totalCyclePnL || 0).toFixed(2),
-      ];
-
-      return {
-        title,
-        subtitle,
-        periodLabel: 'Settlement Period',
-        asOfDate: settlementDetailData?.settlementInfo
-          ? `${formatDateToDDMMYY(settlementDetailData.settlementInfo.fromDate)} - ${formatDateToDDMMYY(settlementDetailData.settlementInfo.toDate)}`
-          : asOfDate,
-        headers,
-        alignments,
-        groups,
-        grandTotalRow,
-        totalRows,
-      };
     } else {
       // Settlement Summary (Matching Image 2 - Futures Settlement Clearing Sheet)
       const title = 'Financial Settlement Summary Sheet';
@@ -570,7 +485,7 @@ export function ReportViewerManager() {
         totalRows: clientRows.length + brokerRows.length,
       };
     }
-  }, [reportType, groupBy, asOfDate, entityType, netPositionData, invoiceData, settlementDetailData, settlementSummaryData]);
+  }, [reportType, groupBy, asOfDate, entityType, netPositionData, invoiceData, settlementSummaryData]);
 
   // Document Pages Partitioning (Portrait Sheets)
   const documentPages = useMemo((): DocumentPageChunk[] => {

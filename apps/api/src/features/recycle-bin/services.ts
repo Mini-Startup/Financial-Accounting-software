@@ -554,7 +554,84 @@ export class RecycleBinService {
     const results: Array<{ id: string; entityType: string; success: boolean }> = [];
     const errors: Array<{ id: string; entityType: string; error: string }> = [];
 
+    const batchTypes = new Set(['trade', 'closingRate', 'brokerage']);
+    const tradeIds: string[] = [];
+    const closingRateIds: string[] = [];
+    const brokerageIds: string[] = [];
+    const sequentialItems: Array<{ entityType: string; id: string }> = [];
+
     for (const item of items) {
+      if (item.entityType === 'trade') tradeIds.push(item.id);
+      else if (item.entityType === 'closingRate') closingRateIds.push(item.id);
+      else if (item.entityType === 'brokerage') brokerageIds.push(item.id);
+      else sequentialItems.push(item);
+    }
+
+    if (tradeIds.length > 0) {
+      const existing = await prisma.trade.findMany({
+        where: { id: { in: tradeIds }, isDeleted: true },
+        select: { id: true },
+      });
+      const existingSet = new Set(existing.map((r) => r.id));
+      if (existing.length > 0) {
+        await prisma.trade.updateMany({
+          where: { id: { in: existing.map((r) => r.id) }, isDeleted: true },
+          data: { isDeleted: false, deletedAt: null },
+        });
+      }
+      for (const id of tradeIds) {
+        if (existingSet.has(id)) {
+          results.push({ id, entityType: 'trade', success: true });
+        } else {
+          errors.push({ id, entityType: 'trade', error: 'Trade not found or already restored' });
+        }
+      }
+    }
+
+    if (closingRateIds.length > 0) {
+      const existing = await prisma.closingRate.findMany({
+        where: { id: { in: closingRateIds }, isDeleted: true },
+        select: { id: true },
+      });
+      const existingSet = new Set(existing.map((r) => r.id));
+      if (existing.length > 0) {
+        await prisma.closingRate.updateMany({
+          where: { id: { in: existing.map((r) => r.id) }, isDeleted: true },
+          data: { isDeleted: false, deletedAt: null },
+        });
+      }
+      for (const id of closingRateIds) {
+        if (existingSet.has(id)) {
+          results.push({ id, entityType: 'closingRate', success: true });
+        } else {
+          errors.push({ id, entityType: 'closingRate', error: 'Closing Rate not found or already restored' });
+        }
+      }
+    }
+
+    if (brokerageIds.length > 0) {
+      const existing = await prisma.brokerage.findMany({
+        where: { id: { in: brokerageIds }, isDeleted: true },
+        select: { id: true },
+      });
+      const existingSet = new Set(existing.map((r) => r.id));
+      if (existing.length > 0) {
+        await prisma.brokerage.updateMany({
+          where: { id: { in: existing.map((r) => r.id) }, isDeleted: true },
+          data: { isDeleted: false, deletedAt: null },
+        });
+      }
+      for (const id of brokerageIds) {
+        if (existingSet.has(id)) {
+          results.push({ id, entityType: 'brokerage', success: true });
+        } else {
+          errors.push({ id, entityType: 'brokerage', error: 'Brokerage rule not found or already restored' });
+        }
+      }
+    }
+
+    for (const item of sequentialItems) {
+      if (batchTypes.has(item.entityType)) continue;
       try {
         await this.restoreItem(item.entityType, item.id);
         results.push({ id: item.id, entityType: item.entityType, success: true });
@@ -565,6 +642,206 @@ export class RecycleBinService {
 
     return {
       restoredCount: results.length,
+      failedCount: errors.length,
+      results,
+      errors,
+    };
+  }
+
+  async permanentDeleteItem(entityType: string, id: string) {
+    switch (entityType) {
+      case 'trade': {
+        const trade = await prisma.trade.findUnique({ where: { id } });
+        if (!trade || !trade.isDeleted) {
+          throw new NotFoundException('Deleted trade not found in Recycle Bin');
+        }
+        return prisma.trade.delete({ where: { id } });
+      }
+
+      case 'account': {
+        const account = await prisma.account.findUnique({ where: { id } });
+        if (!account || !account.isDeleted) {
+          throw new NotFoundException('Deleted account not found in Recycle Bin');
+        }
+        const [tradeRef, voucherRef, ledgerRef, brokerageRef] = await Promise.all([
+          prisma.trade.count({ where: { OR: [{ accountId: id }, { brokerId: id }] } }),
+          prisma.voucherLine.count({ where: { accountId: id } }),
+          prisma.ledger.count({ where: { accountId: id } }),
+          prisma.brokerage.count({ where: { accountId: id } }),
+        ]);
+        if (tradeRef + voucherRef + ledgerRef + brokerageRef > 0) {
+          throw new ConflictException(
+            `Cannot permanently delete "${account.code}": it is still referenced by trades, vouchers, ledger entries, or brokerage rules.`
+          );
+        }
+        return prisma.account.delete({ where: { id } });
+      }
+
+      case 'closingRate': {
+        const cr = await prisma.closingRate.findUnique({ where: { id } });
+        if (!cr || !cr.isDeleted) {
+          throw new NotFoundException('Deleted closing rate not found in Recycle Bin');
+        }
+        return prisma.closingRate.delete({ where: { id } });
+      }
+
+      case 'script': {
+        const sc = await prisma.script.findUnique({ where: { id } });
+        if (!sc || !sc.isDeleted) {
+          throw new NotFoundException('Deleted script not found in Recycle Bin');
+        }
+        const [tradeRef, rateRef, brokerageRef] = await Promise.all([
+          prisma.trade.count({ where: { scriptId: id } }),
+          prisma.closingRate.count({ where: { scriptId: id } }),
+          prisma.brokerage.count({ where: { scriptId: id } }),
+        ]);
+        if (tradeRef + rateRef + brokerageRef > 0) {
+          throw new ConflictException(
+            `Cannot permanently delete script "${sc.shortName}": it is still referenced by trades, closing rates, or brokerage rules.`
+          );
+        }
+        return prisma.script.delete({ where: { id } });
+      }
+
+      case 'voucher': {
+        const v = await prisma.voucher.findUnique({ where: { id } });
+        if (!v || !v.isDeleted) {
+          throw new NotFoundException('Deleted voucher not found in Recycle Bin');
+        }
+        return prisma.$transaction(async (tx) => {
+          await tx.voucherLine.deleteMany({ where: { voucherId: id } });
+          await tx.ledger.deleteMany({ where: { referenceId: id, entryType: 'VOUCHER' } });
+          return tx.voucher.delete({ where: { id } });
+        });
+      }
+
+      case 'brokerage': {
+        const b = await prisma.brokerage.findUnique({ where: { id } });
+        if (!b || !b.isDeleted) {
+          throw new NotFoundException('Deleted brokerage rule not found in Recycle Bin');
+        }
+        return prisma.brokerage.delete({ where: { id } });
+      }
+
+      case 'expiryDate': {
+        const ed = await prisma.expiryDate.findUnique({ where: { id } });
+        if (!ed || !ed.isDeleted) {
+          throw new NotFoundException('Deleted expiry date not found in Recycle Bin');
+        }
+        return prisma.expiryDate.delete({ where: { id } });
+      }
+
+      case 'group': {
+        const numericId = parseInt(id, 10);
+        if (isNaN(numericId)) throw new BadRequestException('Invalid group ID');
+        const g = await prisma.group.findUnique({ where: { id: numericId } });
+        if (!g || !g.isDeleted) {
+          throw new NotFoundException('Deleted group not found in Recycle Bin');
+        }
+        const accountRef = await prisma.account.count({ where: { groupId: numericId } });
+        if (accountRef > 0) {
+          throw new ConflictException(
+            `Cannot permanently delete group "${g.name}": it is still referenced by accounts.`
+          );
+        }
+        return prisma.group.delete({ where: { id: numericId } });
+      }
+
+      default:
+        throw new BadRequestException(`Unknown entity type: ${entityType}`);
+    }
+  }
+
+  async permanentDeleteBulk(items: Array<{ entityType: string; id: string }>) {
+    if (!items || items.length === 0) {
+      throw new BadRequestException('Items array is required for bulk permanent deletion.');
+    }
+    const results: Array<{ id: string; entityType: string; success: boolean }> = [];
+    const errors: Array<{ id: string; entityType: string; error: string }> = [];
+
+    const tradeIds: string[] = [];
+    const closingRateIds: string[] = [];
+    const brokerageIds: string[] = [];
+    const sequentialItems: Array<{ entityType: string; id: string }> = [];
+
+    for (const item of items) {
+      if (item.entityType === 'trade') tradeIds.push(item.id);
+      else if (item.entityType === 'closingRate') closingRateIds.push(item.id);
+      else if (item.entityType === 'brokerage') brokerageIds.push(item.id);
+      else sequentialItems.push(item);
+    }
+
+    if (tradeIds.length > 0) {
+      const existing = await prisma.trade.findMany({
+        where: { id: { in: tradeIds }, isDeleted: true },
+        select: { id: true },
+      });
+      const existingSet = new Set(existing.map((r) => r.id));
+      if (existing.length > 0) {
+        await prisma.trade.deleteMany({
+          where: { id: { in: existing.map((r) => r.id) }, isDeleted: true },
+        });
+      }
+      for (const id of tradeIds) {
+        if (existingSet.has(id)) {
+          results.push({ id, entityType: 'trade', success: true });
+        } else {
+          errors.push({ id, entityType: 'trade', error: 'Deleted trade not found in Recycle Bin' });
+        }
+      }
+    }
+
+    if (closingRateIds.length > 0) {
+      const existing = await prisma.closingRate.findMany({
+        where: { id: { in: closingRateIds }, isDeleted: true },
+        select: { id: true },
+      });
+      const existingSet = new Set(existing.map((r) => r.id));
+      if (existing.length > 0) {
+        await prisma.closingRate.deleteMany({
+          where: { id: { in: existing.map((r) => r.id) }, isDeleted: true },
+        });
+      }
+      for (const id of closingRateIds) {
+        if (existingSet.has(id)) {
+          results.push({ id, entityType: 'closingRate', success: true });
+        } else {
+          errors.push({ id, entityType: 'closingRate', error: 'Deleted closing rate not found in Recycle Bin' });
+        }
+      }
+    }
+
+    if (brokerageIds.length > 0) {
+      const existing = await prisma.brokerage.findMany({
+        where: { id: { in: brokerageIds }, isDeleted: true },
+        select: { id: true },
+      });
+      const existingSet = new Set(existing.map((r) => r.id));
+      if (existing.length > 0) {
+        await prisma.brokerage.deleteMany({
+          where: { id: { in: existing.map((r) => r.id) }, isDeleted: true },
+        });
+      }
+      for (const id of brokerageIds) {
+        if (existingSet.has(id)) {
+          results.push({ id, entityType: 'brokerage', success: true });
+        } else {
+          errors.push({ id, entityType: 'brokerage', error: 'Deleted brokerage rule not found in Recycle Bin' });
+        }
+      }
+    }
+
+    for (const item of sequentialItems) {
+      try {
+        await this.permanentDeleteItem(item.entityType, item.id);
+        results.push({ id: item.id, entityType: item.entityType, success: true });
+      } catch (err: any) {
+        errors.push({ id: item.id, entityType: item.entityType, error: err.message });
+      }
+    }
+
+    return {
+      deletedCount: results.length,
       failedCount: errors.length,
       results,
       errors,

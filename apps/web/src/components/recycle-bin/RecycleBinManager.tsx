@@ -126,10 +126,13 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(20);
 
-  // Restore modals state
+  // Restore & Permanent Delete modals state
   const [singleRestoreTarget, setSingleRestoreTarget] = useState<RecycleBinItem | null>(null);
   const [isBulkRestoreOpen, setIsBulkRestoreOpen] = useState<boolean>(false);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
+  const [singleDeleteTarget, setSingleDeleteTarget] = useState<RecycleBinItem | null>(null);
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState<boolean>(false);
+  const [isDeletingPermanent, setIsDeletingPermanent] = useState<boolean>(false);
 
   const resetEntityFilters = useCallback(() => {
     setTradeFromDate('');
@@ -493,6 +496,72 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
       toast.error(err.message || 'Bulk restoration failed');
     } finally {
       setIsRestoring(false);
+    }
+  };
+
+  // Single Item Permanent Delete Handler
+  const handleSinglePermanentDelete = async () => {
+    if (!singleDeleteTarget) return;
+    setIsDeletingPermanent(true);
+    try {
+      const res = await apiFetch('/recycle-bin/permanent-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entityType: singleDeleteTarget.entityType,
+          id: singleDeleteTarget.id,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || data.error || 'Failed to permanently delete item');
+      }
+
+      toast.success(`${singleDeleteTarget.entityLabel} "${singleDeleteTarget.primaryIdentifier}" permanently deleted`);
+      setSingleDeleteTarget(null);
+      await fetchItems();
+    } catch (err: any) {
+      toast.error(err.message || 'Permanent deletion failed');
+    } finally {
+      setIsDeletingPermanent(false);
+    }
+  };
+
+  // Bulk Items Permanent Delete Handler
+  const handleBulkPermanentDelete = async () => {
+    if (selectedIds.size === 0) return;
+    setIsDeletingPermanent(true);
+    try {
+      const payload = items
+        .filter((item) => selectedIds.has(item.id))
+        .map((item) => ({ entityType: item.entityType, id: item.id }));
+
+      const res = await apiFetch('/recycle-bin/permanent-delete-bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: payload }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || data.error || 'Failed to permanently delete selected items');
+      }
+
+      if (data.failedCount > 0) {
+        toast.warning(
+          `Permanently deleted ${data.deletedCount} items (${data.failedCount} could not be deleted due to active references)`
+        );
+      } else {
+        toast.success(`Permanently deleted ${data.deletedCount} records!`);
+      }
+
+      setIsBulkDeleteOpen(false);
+      await fetchItems();
+    } catch (err: any) {
+      toast.error(err.message || 'Bulk permanent deletion failed');
+    } finally {
+      setIsDeletingPermanent(false);
     }
   };
 
@@ -1012,6 +1081,14 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                 <RotateCcw className="w-3 h-3 stroke-[2.5]" />
                 <span>Restore Selected</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setIsBulkDeleteOpen(true)}
+                className="h-7 px-3.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-full shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+              >
+                <Trash2 className="w-3 h-3 stroke-[2.5]" />
+                <span>Delete Permanently</span>
+              </button>
             </div>
           </div>
         )}
@@ -1208,16 +1285,28 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                         {formatDeletedDate(item.deletedAt)}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <UniversalTooltip content={`Restore ${item.primaryIdentifier} back to active records`}>
-                          <button
-                            type="button"
-                            onClick={() => setSingleRestoreTarget(item)}
-                            className="h-8 px-3 rounded-full border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#2652C8] text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5 stroke-[2.2]" />
-                            <span>Restore</span>
-                          </button>
-                        </UniversalTooltip>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <UniversalTooltip content={`Restore ${item.primaryIdentifier} back to active records`}>
+                            <button
+                              type="button"
+                              onClick={() => setSingleRestoreTarget(item)}
+                              className="h-8 px-3 rounded-full border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#2652C8] text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5 stroke-[2.2]" />
+                              <span>Restore</span>
+                            </button>
+                          </UniversalTooltip>
+                          <UniversalTooltip content={`Permanently delete ${item.primaryIdentifier} from database`}>
+                            <button
+                              type="button"
+                              onClick={() => setSingleDeleteTarget(item)}
+                              className="h-8 px-3 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 stroke-[2.2]" />
+                              <span>Delete</span>
+                            </button>
+                          </UniversalTooltip>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1354,6 +1443,76 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
         isLoading={isRestoring}
         onConfirm={handleBulkRestore}
         onCancel={() => setIsBulkRestoreOpen(false)}
+      />
+
+      {/* ── Single Permanent Delete Confirmation Dialog ──────────── */}
+      <ConfirmDialog
+        isOpen={Boolean(singleDeleteTarget)}
+        title="Permanently Delete Record"
+        message={
+          singleDeleteTarget ? (
+            <div className="space-y-2 text-xs">
+              <p className="text-rose-700 font-semibold">
+                Warning: This action cannot be undone. The record will be permanently erased from the database.
+              </p>
+              <div className="p-3 bg-rose-50/60 rounded-lg border border-rose-200 space-y-1">
+                <div className="font-mono font-bold text-slate-900 text-sm">
+                  {singleDeleteTarget.primaryIdentifier}
+                </div>
+                {singleDeleteTarget.secondaryIdentifier && (
+                  <div className="text-slate-600">{singleDeleteTarget.secondaryIdentifier}</div>
+                )}
+                <div className="text-slate-400 text-[11px] pt-1">
+                  Deleted at: {formatDeletedDate(singleDeleteTarget.deletedAt)}
+                </div>
+              </div>
+            </div>
+          ) : (
+            ''
+          )
+        }
+        confirmLabel="Delete Permanently"
+        cancelLabel="Cancel"
+        variant="danger"
+        isLoading={isDeletingPermanent}
+        onConfirm={handleSinglePermanentDelete}
+        onCancel={() => setSingleDeleteTarget(null)}
+      />
+
+      {/* ── Bulk Permanent Delete Confirmation Dialog ────────────── */}
+      <ConfirmDialog
+        isOpen={isBulkDeleteOpen}
+        title="Permanently Delete Selected Records"
+        message={
+          <div className="space-y-2 text-xs">
+            <p className="text-rose-700 font-semibold">
+              Warning: You are about to permanently erase{' '}
+              <strong>{selectedIds.size} selected records</strong> from the database. This cannot be undone!
+            </p>
+            <div className="p-3 bg-rose-50/60 rounded-lg border border-rose-200 max-h-40 overflow-y-auto space-y-1">
+              {items
+                .filter((i) => selectedIds.has(i.id))
+                .slice(0, 10)
+                .map((i) => (
+                  <div key={i.id} className="flex items-center justify-between text-[11px]">
+                    <span className="font-mono font-semibold text-slate-800">{i.primaryIdentifier}</span>
+                    <span className="text-slate-500">{i.entityLabel}</span>
+                  </div>
+                ))}
+              {selectedIds.size > 10 && (
+                <div className="text-[11px] text-slate-400 italic pt-1 text-center">
+                  ...and {selectedIds.size - 10} more records
+                </div>
+              )}
+            </div>
+          </div>
+        }
+        confirmLabel={`Delete ${selectedIds.size} Permanently`}
+        cancelLabel="Cancel"
+        variant="danger"
+        isLoading={isDeletingPermanent}
+        onConfirm={handleBulkPermanentDelete}
+        onCancel={() => setIsBulkDeleteOpen(false)}
       />
     </div>
   );

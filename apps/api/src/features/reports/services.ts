@@ -315,6 +315,23 @@ export class ReportsService {
         grpUnrealizedPnL += unrealizedPnL;
       }
 
+      // Sort positions alphabetically: by client/broker when grouped by SCRIPT, otherwise by script
+      positions.sort((a, b) => {
+        if (grp.category === 'SCRIPT') {
+          return (
+            (a.clientName || a.clientCode || '').localeCompare(b.clientName || b.clientCode || '', undefined, {
+              sensitivity: 'base',
+              numeric: true,
+            }) || (a.securityName || '').localeCompare(b.securityName || '', undefined, { sensitivity: 'base', numeric: true })
+          );
+        }
+        return (a.scriptShortName || a.securityName || '').localeCompare(
+          b.scriptShortName || b.securityName || '',
+          undefined,
+          { sensitivity: 'base', numeric: true }
+        );
+      });
+
       // Compute client-level financial summary
       const sampleAcc = grp.trades[0]?.account;
       const accountBal = sampleAcc?.openingBalance || 0;
@@ -352,8 +369,14 @@ export class ReportsService {
       });
     }
 
-    // Sort groups alphabetically by code/name safely
-    resultGroups.sort((a, b) => (a.code || '').localeCompare(b.code || ''));
+    // Sort groups alphabetically by name then code
+    resultGroups.sort(
+      (a, b) =>
+        (a.name || a.code || '').localeCompare(b.name || b.code || '', undefined, {
+          sensitivity: 'base',
+          numeric: true,
+        }) || (a.code || '').localeCompare(b.code || '', undefined, { sensitivity: 'base', numeric: true })
+    );
 
     // Summary calculation across all groups
     let totalOpenContracts = 0;
@@ -385,207 +408,6 @@ export class ReportsService {
         missingClosingRatesCount,
       },
       groups: resultGroups,
-      lotFallbackScripts: Array.from(lotFallbackScripts),
-    };
-  }
-
-  /**
-   * REPORT 2: Detailed Settlement Audit Report
-   * Categorizes trades into Regular, Carry Forward, Back Forward, and Settlement with counterparty subtotals.
-   */
-  static async getSettlementAudit(
-    query: SettlementDetailAuditQuery
-  ): Promise<SettlementDetailAuditResponse> {
-    let settlement: any = null;
-    const whereClause: any = {
-      isDeleted: false,
-    };
-
-    if (query.settlementId && query.settlementId !== 'LIVE') {
-      settlement = await prisma.settlement.findUnique({
-        where: { id: query.settlementId },
-      });
-      whereClause.settlementId = query.settlementId;
-    } else if (query.fromDate || query.toDate) {
-      const fromBoundary = parseDateBoundary(query.fromDate, false);
-      const toBoundary = parseDateBoundary(query.toDate, true);
-      whereClause.settlementId = { not: null };
-      whereClause.tradeDate = {};
-      if (fromBoundary) whereClause.tradeDate.gte = fromBoundary;
-      if (toBoundary) whereClause.tradeDate.lte = toBoundary;
-    } else {
-      // Only show already-settled trades (most recent settlement); never open trades
-      settlement = await prisma.settlement.findFirst({
-        orderBy: { toDate: 'desc' },
-      });
-      if (settlement) {
-        whereClause.settlementId = settlement.id;
-      } else {
-        whereClause.id = '__NO_SETTLEMENT__';
-      }
-    }
-
-    if (query.tradeType && query.tradeType !== 'ALL') {
-      whereClause.tradeType = query.tradeType;
-    }
-    if (query.clientId) whereClause.accountId = query.clientId;
-    if (query.brokerId) whereClause.brokerId = query.brokerId;
-
-    const trades = await prisma.trade.findMany({
-      where: whereClause,
-      include: {
-        account: true,
-        broker: true,
-        script: true,
-        exchange: true,
-      },
-      orderBy: [{ tradeDate: 'asc' }, { tradeNumber: 'asc' }],
-    });
-
-    let regularCount = 0;
-    let cfCount = 0;
-    let bfCount = 0;
-    let settlementCount = 0;
-    let totalTradedUnits = 0;
-    let grossBuyValue = 0;
-    let grossSellValue = 0;
-
-    // Group trades by Client Account ID
-    const clientMap = new Map<
-      string,
-      {
-        clientId: string;
-        clientCode: string;
-        clientName: string;
-        trades: SettlementAuditTrade[];
-        buyQty: number;
-        sellQty: number;
-        buyValue: number;
-        sellValue: number;
-      }
-    >();
-
-    const lotFallbackScripts = new Set<string>();
-
-    for (const t of trades) {
-      const classification: TradeClassification = (t.tradeType as TradeClassification) || 'REGULAR';
-      if (classification === 'REGULAR') regularCount++;
-      else if (classification === 'CARRY_FORWARD') cfCount++;
-      else if (classification === 'BACK_FORWARD') bfCount++;
-      else if (classification === 'SETTLEMENT') settlementCount++;
-
-      const { lot: marketLot, usedDefaultOne } = resolveMarketLotWithFallback(t.marketLot, t.script?.lotSize);
-      if (usedDefaultOne) {
-        lotFallbackScripts.add(t.script?.shortName || t.script?.fullName || t.securityName || 'Unknown Script');
-      }
-      const units = Math.abs(t.quantity) * marketLot;
-      const effectiveRate = t.clientRate ?? t.rate;
-      const tradeVal = roundTo(units * effectiveRate, 2);
-
-      totalTradedUnits += units;
-      if (t.transactionType === 'BUY') {
-        grossBuyValue += tradeVal;
-      } else {
-        grossSellValue += tradeVal;
-      }
-
-      // Financial PnL contribution:
-      // SELL is credit (+), BUY is debit (-)
-      const pnl = t.transactionType === 'SELL' ? tradeVal : -tradeVal;
-
-      let clientEntry = clientMap.get(t.accountId);
-      if (!clientEntry) {
-        clientEntry = {
-          clientId: t.accountId,
-          clientCode: t.account?.code || 'N/A',
-          clientName: t.account?.name || 'Unnamed Client',
-          trades: [],
-          buyQty: 0,
-          sellQty: 0,
-          buyValue: 0,
-          sellValue: 0,
-        };
-        clientMap.set(t.accountId, clientEntry);
-      }
-
-      if (t.transactionType === 'BUY') {
-        clientEntry.buyQty += t.quantity;
-        clientEntry.buyValue += tradeVal;
-      } else {
-        clientEntry.sellQty += t.quantity;
-        clientEntry.sellValue += tradeVal;
-      }
-
-      clientEntry.trades.push({
-        id: t.id,
-        tradeNumber: t.tradeNumber,
-        tradeDate: formatDateToDDMMYY(t.tradeDate),
-        tradeType: classification,
-        brokerCode: t.broker?.code || null,
-        brokerName: t.broker?.name || null,
-        securityName: t.securityName || t.script?.shortName || 'Security',
-        transactionType: t.transactionType as 'BUY' | 'SELL',
-        quantity: t.quantity,
-        marketLot,
-        totalUnits: units,
-        rate: roundTo(effectiveRate, 4),
-        settlementRate: t.brokerRate ? roundTo(t.brokerRate, 4) : null,
-        tradeValue: tradeVal,
-        pnl,
-        remarks: t.originSettlementId ? `Origin: ${t.originSettlementId}` : null,
-      });
-    }
-
-    const clientAuditGroups: SettlementClientAuditGroup[] = Array.from(clientMap.values()).map(
-      (c) => ({
-        clientId: c.clientId,
-        clientCode: c.clientCode,
-        clientName: c.clientName,
-        subtotals: {
-          buyQty: roundTo(c.buyQty, 2),
-          sellQty: roundTo(c.sellQty, 2),
-          netQty: roundTo(c.buyQty - c.sellQty, 2),
-          buyValue: roundTo(c.buyValue, 2),
-          sellValue: roundTo(c.sellValue, 2),
-          cyclePnL: roundTo(c.sellValue - c.buyValue, 2),
-        },
-        trades: c.trades,
-      })
-    );
-
-    clientAuditGroups.sort((a, b) => a.clientCode.localeCompare(b.clientCode));
-
-    const fromDateStr = settlement?.fromDate
-      ? formatDateToDDMMYY(settlement.fromDate)
-      : query.fromDate
-      ? formatDateToDDMMYY(query.fromDate)
-      : formatDateToDDMMYY(new Date());
-
-    const toDateStr = settlement?.toDate
-      ? formatDateToDDMMYY(settlement.toDate)
-      : query.toDate
-      ? formatDateToDDMMYY(query.toDate)
-      : formatDateToDDMMYY(new Date());
-
-    return {
-      settlementInfo: {
-        id: settlement?.id || null,
-        name: settlement?.name || (query.settlementId === 'LIVE' ? 'Live Unsettled Trades' : 'Audit Period'),
-        fromDate: fromDateStr,
-        toDate: toDateStr,
-      },
-      metrics: {
-        totalTrades: trades.length,
-        regularCount,
-        cfCount,
-        bfCount,
-        settlementCount,
-        totalTradedUnits: roundTo(totalTradedUnits, 2),
-        grossBuyValue: roundTo(grossBuyValue, 2),
-        grossSellValue: roundTo(grossSellValue, 2),
-        totalCyclePnL: roundTo(grossSellValue - grossBuyValue, 2),
-      },
-      clientAuditGroups,
       lotFallbackScripts: Array.from(lotFallbackScripts),
     };
   }
@@ -805,7 +627,11 @@ export class ReportsService {
       });
     }
 
-    clientRows.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
+    clientRows.sort(
+      (a, b) =>
+        a.accountName.localeCompare(b.accountName, undefined, { sensitivity: 'base', numeric: true }) ||
+        a.accountCode.localeCompare(b.accountCode, undefined, { sensitivity: 'base', numeric: true })
+    );
 
     // Process Broker Summary Rows
     let brokerTotalBuyVal = 0;
@@ -866,7 +692,11 @@ export class ReportsService {
       });
     }
 
-    brokerRows.sort((a, b) => a.brokerCode.localeCompare(b.brokerCode));
+    brokerRows.sort(
+      (a, b) =>
+        a.brokerName.localeCompare(b.brokerName, undefined, { sensitivity: 'base', numeric: true }) ||
+        a.brokerCode.localeCompare(b.brokerCode, undefined, { sensitivity: 'base', numeric: true })
+    );
 
     // ─── 3. Double-Entry Reconciliation & Equilibrium ────────────────────────
     // Firm Brokerage Margin = Client Brokerage Collected - Broker Charges Paid
@@ -1153,6 +983,9 @@ export class ReportsService {
       }
 
       if (scriptGroups.length > 0) {
+        scriptGroups.sort((a, b) =>
+          a.securityName.localeCompare(b.securityName, undefined, { sensitivity: 'base', numeric: true })
+        );
         invoiceEntities.push({
           entityId: entity.entityId,
           entityCode: entity.entityCode,
@@ -1171,8 +1004,12 @@ export class ReportsService {
       }
     }
 
-    // Sort entities alphabetically by code
-    invoiceEntities.sort((a, b) => a.entityCode.localeCompare(b.entityCode));
+    // Sort entities alphabetically by name then code
+    invoiceEntities.sort(
+      (a, b) =>
+        a.entityName.localeCompare(b.entityName, undefined, { sensitivity: 'base', numeric: true }) ||
+        a.entityCode.localeCompare(b.entityCode, undefined, { sensitivity: 'base', numeric: true })
+    );
 
     return {
       settlementId: settlement?.id || 'LIVE',

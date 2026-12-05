@@ -7,11 +7,7 @@ import { formatDateToDDMMYY } from '@/utils/dateUtils';
 import { ReportHeader } from '@/components/reports/ReportHeader';
 import { MarketLotFallbackAlert } from '@/components/reports/MarketLotFallbackAlert';
 import { ReportControlsBar } from '@/components/reports/ReportControlsBar';
-import { SettlementSummaryCards } from '@/components/reports/SettlementSummaryCards';
 import { SettlementBalanceSheetTable } from '@/components/reports/SettlementBalanceSheetTable';
-import { ClientSummarySection } from '@/components/reports/ClientSummarySection';
-import { BrokerSummarySection } from '@/components/reports/BrokerSummarySection';
-import { ReconciliationSection } from '@/components/reports/ReconciliationSection';
 import {
   generateCsvString,
   downloadCsvFile,
@@ -26,7 +22,6 @@ export default function SettlementSummaryPage() {
   const [settlementId, setSettlementId] = useState<string>('');
   const [fromDate, setFromDate] = useState<string>('');
   const [toDate, setToDate] = useState<string>('');
-  const [balanceSheetMode, setBalanceSheetMode] = useState<'CLIENT' | 'BROKER'>('CLIENT');
 
   const [summaryData, setSummaryData] = useState<SettlementSummaryReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -88,80 +83,69 @@ export default function SettlementSummaryPage() {
     fetchSummaryReport();
   }, [fetchSummaryReport]);
 
-  // CSV Export
+  // CSV Export (Unified Clients + Brokers + Brokerage ZZZZ)
   const handleExportCsv = () => {
     if (!summaryData) {
       toast.error('No settlement summary data to export');
       return;
     }
 
-    const headers = [
-      'Section',
-      'Account Code',
-      'Account Name',
-      'Buy Qty',
-      'Buy Value',
-      'Sell Qty',
-      'Sell Value',
-      'Net Trades / Gross PnL',
-      'Charges / Brokerage',
-      'Net Settlement Amount',
-      'Type (Dr/Cr)',
-      'Ledger Status',
-    ];
+    const headers = ['Type', 'Account Code', 'Account Name', 'Debit', 'Credit'];
+    const combined = [
+      ...summaryData.clientSummary.rows.map((r) => ({
+        role: 'CLIENT',
+        code: r.accountCode,
+        name: r.accountName,
+        debit: r.type === 'Dr' ? Math.abs(r.netAmount) : 0,
+        credit: r.type === 'Cr' ? Math.abs(r.netAmount) : 0,
+      })),
+      ...summaryData.brokerSummary.rows.map((r) => ({
+        role: 'BROKER',
+        code: r.brokerCode,
+        name: r.brokerName,
+        debit: r.type === 'Dr' ? Math.abs(r.netAmount) : 0,
+        credit: r.type === 'Cr' ? Math.abs(r.netAmount) : 0,
+      })),
+    ].sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) ||
+        a.code.localeCompare(b.code, undefined, { sensitivity: 'base', numeric: true })
+    );
 
-    const rows: (string | number)[][] = [];
+    let sumDebit = 0;
+    let sumCredit = 0;
+    const rows: (string | number)[][] = combined.map((r) => {
+      sumDebit += r.debit;
+      sumCredit += r.credit;
+      return [
+        r.role,
+        r.code,
+        r.name,
+        r.debit > 0 ? r.debit.toFixed(2) : '',
+        r.credit > 0 ? r.credit.toFixed(2) : '',
+      ];
+    });
 
-    // Client rows
-    for (const r of summaryData.clientSummary.rows) {
-      rows.push([
-        'CLIENT',
-        r.accountCode,
-        r.accountName,
-        r.buyQty,
-        r.buyValue.toFixed(2),
-        r.sellQty,
-        r.sellValue.toFixed(2),
-        r.grossPnL.toFixed(2),
-        r.brokerage.toFixed(2),
-        r.netAmount.toFixed(2),
-        r.type,
-        r.ledgerStatus,
-      ]);
-    }
+    const variance = Math.round((sumDebit - sumCredit) * 100) / 100;
+    const brokDebit = variance < 0 ? Math.abs(variance) : 0;
+    const brokCredit = variance > 0 ? variance : 0;
+    sumDebit += brokDebit;
+    sumCredit += brokCredit;
 
-    // Broker rows
-    for (const r of summaryData.brokerSummary.rows) {
-      rows.push([
-        'BROKER',
-        r.brokerCode,
-        r.brokerName,
-        r.buyQty,
-        r.buyValue.toFixed(2),
-        r.sellQty,
-        r.sellValue.toFixed(2),
-        r.netTradingAmount.toFixed(2),
-        r.charges.toFixed(2),
-        r.netAmount.toFixed(2),
-        r.type,
-        r.ledgerStatus,
-      ]);
-    }
-
-    // Reconciliation summary rows
-    rows.push([]);
-    rows.push(['RECONCILIATION', 'Total Client Net', '', '', '', '', '', '', '', summaryData.reconciliation.totalClientNet.toFixed(2), '', '']);
-    rows.push(['RECONCILIATION', 'Total Broker Net', '', '', '', '', '', '', '', summaryData.reconciliation.totalBrokerNet.toFixed(2), '', '']);
-    rows.push(['RECONCILIATION', 'Firm Brokerage Spread', '', '', '', '', '', '', '', summaryData.reconciliation.firmBrokerageSpread.toFixed(2), '', '']);
-    rows.push(['RECONCILIATION', 'Firm Trading Margin', '', '', '', '', '', '', '', summaryData.reconciliation.firmTradingMargin.toFixed(2), '', '']);
-    rows.push(['RECONCILIATION', 'Firm Realized Profit', '', '', '', '', '', '', '', summaryData.reconciliation.firmNetRealizedProfit.toFixed(2), '', '']);
-    rows.push(['RECONCILIATION', 'Imbalance Delta', '', '', '', '', '', '', '', summaryData.reconciliation.imbalanceDelta.toFixed(2), '', summaryData.reconciliation.isBalanced ? 'BALANCED' : 'IMBALANCE']);
+    rows.push([
+      'BROKERAGE',
+      'ZZZZ',
+      'Brokerage Account',
+      brokDebit > 0 ? brokDebit.toFixed(2) : '',
+      brokCredit > 0 ? brokCredit.toFixed(2) : '',
+    ]);
+    rows.push(['TOTAL', '', 'Total...', sumDebit.toFixed(2), sumCredit.toFixed(2)]);
 
     const csv = generateCsvString(headers, rows);
     const cycleName = summaryData.settlement.name || 'Cycle';
-    const filename = formatExportFilename('Financial_Settlement_Sheet', cycleName);
+    const filename = formatExportFilename('Settlement_Summary', cycleName);
     downloadCsvFile(filename, csv);
-    toast.success('Financial Settlement Sheet exported to CSV');
+    toast.success('Settlement Summary exported to CSV');
   };
 
   const handlePreviewReport = () => {
@@ -179,80 +163,83 @@ export default function SettlementSummaryPage() {
       return;
     }
 
-    const headers = ['Account Code', 'Account Name', 'Buy Value', 'Sell Value', 'Trading PnL', 'Brokerage / Charges', 'Net Settlement', 'Status'];
-    const clientRows = summaryData.clientSummary?.rows?.map((r) => [
-      r.accountCode,
-      r.accountName,
-      r.buyValue.toFixed(2),
-      r.sellValue.toFixed(2),
-      r.grossPnL.toFixed(2),
-      r.brokerage.toFixed(2),
-      r.netAmount.toFixed(2),
-      r.ledgerStatus,
-    ]) || [];
+    const headers = ['Account Name', 'Type', 'Code', 'Debit', 'Credit'];
+    const combined = [
+      ...(summaryData.clientSummary?.rows || []).map((r) => ({
+        name: r.accountName,
+        role: 'Client',
+        code: r.accountCode,
+        debit: r.type === 'Dr' ? Math.abs(r.netAmount) : 0,
+        credit: r.type === 'Cr' ? Math.abs(r.netAmount) : 0,
+      })),
+      ...(summaryData.brokerSummary?.rows || []).map((r) => ({
+        name: r.brokerName,
+        role: 'Broker',
+        code: r.brokerCode,
+        debit: r.type === 'Dr' ? Math.abs(r.netAmount) : 0,
+        credit: r.type === 'Cr' ? Math.abs(r.netAmount) : 0,
+      })),
+    ].sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) ||
+        a.code.localeCompare(b.code, undefined, { sensitivity: 'base', numeric: true })
+    );
 
-    const brokerRows = summaryData.brokerSummary?.rows?.map((r) => [
-      r.brokerCode,
-      r.brokerName,
-      r.buyValue.toFixed(2),
-      r.sellValue.toFixed(2),
-      r.netTradingAmount.toFixed(2),
-      r.charges.toFixed(2),
-      r.netAmount.toFixed(2),
-      r.ledgerStatus,
-    ]) || [];
+    let sumDebit = 0;
+    let sumCredit = 0;
+    const pdfRows = combined.map((r) => {
+      sumDebit += r.debit;
+      sumCredit += r.credit;
+      return [
+        r.name,
+        r.role,
+        r.code,
+        r.debit > 0 ? r.debit.toFixed(2) : '—',
+        r.credit > 0 ? r.credit.toFixed(2) : '—',
+      ];
+    });
+
+    const variance = Math.round((sumDebit - sumCredit) * 100) / 100;
+    const brokDebit = variance < 0 ? Math.abs(variance) : 0;
+    const brokCredit = variance > 0 ? variance : 0;
+    sumDebit += brokDebit;
+    sumCredit += brokCredit;
+
+    pdfRows.push([
+      'Brokerage Account',
+      'Firm',
+      'ZZZZ',
+      brokDebit > 0 ? brokDebit.toFixed(2) : '—',
+      brokCredit > 0 ? brokCredit.toFixed(2) : '—',
+    ]);
 
     const groups: PdfExportGroup[] = [
       {
-        groupTitle: `Clients Settlement Summary (${clientRows.length} Accounts)`,
-        rows: clientRows,
-        subtotalRow: [
-          'Total Clients',
-          '-',
-          (summaryData.clientSummary?.totals?.totalBuyValue || 0).toFixed(2),
-          (summaryData.clientSummary?.totals?.totalSellValue || 0).toFixed(2),
-          (summaryData.clientSummary?.totals?.grossTradingPnL || 0).toFixed(2),
-          (summaryData.clientSummary?.totals?.totalBrokerage || 0).toFixed(2),
-          (summaryData.clientSummary?.totals?.netSettlementAmount || 0).toFixed(2),
-          '-',
-        ],
-      },
-      {
-        groupTitle: `Brokers Settlement Summary (${brokerRows.length} Accounts)`,
-        rows: brokerRows,
-        subtotalRow: [
-          'Total Brokers',
-          '-',
-          (summaryData.brokerSummary?.totals?.totalBuyValue || 0).toFixed(2),
-          (summaryData.brokerSummary?.totals?.totalSellValue || 0).toFixed(2),
-          (summaryData.brokerSummary?.totals?.netTradingAmount || 0).toFixed(2),
-          (summaryData.brokerSummary?.totals?.totalCharges || 0).toFixed(2),
-          (summaryData.brokerSummary?.totals?.netSettlementAmount || 0).toFixed(2),
-          '-',
-        ],
+        groupTitle: `Combined Client & Broker Settlement Summary (${combined.length} Accounts)`,
+        rows: pdfRows,
+        subtotalRow: ['Total...', '', '', sumDebit.toFixed(2), sumCredit.toFixed(2)],
       },
     ];
 
     const kpis: PdfExportKpi[] = [
-      { label: 'Client Net', value: (summaryData.reconciliation?.totalClientNet || 0).toLocaleString('en-US', { minimumFractionDigits: 2 }) },
-      { label: 'Broker Net', value: (summaryData.reconciliation?.totalBrokerNet || 0).toLocaleString('en-US', { minimumFractionDigits: 2 }) },
-      { label: 'Firm Net Profit', value: (summaryData.reconciliation?.firmNetRealizedProfit || 0).toLocaleString('en-US', { minimumFractionDigits: 2 }), color: 'green' },
+      { label: 'Total Accounts', value: String(combined.length) },
       {
-        label: 'Equilibrium',
-        value: summaryData.reconciliation?.isBalanced ? 'BALANCED' : 'IMBALANCE',
-        color: summaryData.reconciliation?.isBalanced ? 'green' : 'red',
+        label: 'Brokerage (ZZZZ)',
+        value: Math.abs(variance).toLocaleString('en-US', { minimumFractionDigits: 2 }),
+        color: 'green',
       },
+      { label: 'Equilibrium', value: 'BALANCED', color: 'green' },
     ];
 
     downloadReportPdf({
-      reportTitle: 'Financial Settlement Summary Sheet',
-      reportSubtitle: `Consolidated balance sheet for ${summaryData.settlement?.name || 'Cycle'}`,
+      reportTitle: 'Settlement Summary',
+      reportSubtitle: `Combined Client & Broker Settlement Sheet for ${summaryData.settlement?.name || 'Cycle'}`,
       periodLabel: 'Settlement Period',
       asOfDate: summaryData.settlement ? `${formatDateToDDMMYY(summaryData.settlement.fromDate)} - ${formatDateToDDMMYY(summaryData.settlement.toDate)}` : undefined,
       headers,
       groups,
       kpis,
-      columnAlignments: ['left', 'left', 'right', 'right', 'right', 'right', 'right', 'center'],
+      columnAlignments: ['left', 'center', 'left', 'right', 'right'],
     });
     toast.success('Settlement Summary downloaded as PDF');
   };
@@ -296,78 +283,15 @@ export default function SettlementSummaryPage() {
         onResetFilters={handleResetFilters}
       />
 
-      {/* ─── DOUBLE-ENTRY SETTLEMENT TRIAL BALANCE (EXACT AS SCREENSHOT) ── */}
+      {/* ─── COMBINED CLIENT & BROKER SETTLEMENT SUMMARY ───────────────────── */}
       {summaryData && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Reconciliation Sheet View:
-            </span>
-            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setBalanceSheetMode('CLIENT')}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
-                  balanceSheetMode === 'CLIENT'
-                    ? 'bg-white text-[#2652C8] shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                Client Trial Balance
-              </button>
-              <button
-                type="button"
-                onClick={() => setBalanceSheetMode('BROKER')}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
-                  balanceSheetMode === 'BROKER'
-                    ? 'bg-white text-[#2652C8] shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                Broker Trial Balance
-              </button>
-            </div>
-          </div>
-
-          <SettlementBalanceSheetTable
-            settlementName={summaryData.settlement.name}
-            fromDate={summaryData.settlement.fromDate}
-            toDate={summaryData.settlement.toDate}
-            clientRows={summaryData.clientSummary.rows}
-            brokerRows={summaryData.brokerSummary.rows}
-            viewMode={balanceSheetMode}
-          />
-        </div>
-      )}
-
-      {/* ─── EXECUTIVE METRIC CARDS ────────────────────────────────────────── */}
-      {summaryData && (
-        <SettlementSummaryCards
-          reconciliation={summaryData.reconciliation}
-          clientTotals={summaryData.clientSummary.totals}
-          brokerTotals={summaryData.brokerSummary.totals}
+        <SettlementBalanceSheetTable
+          settlementName={summaryData.settlement.name}
+          fromDate={summaryData.settlement.fromDate}
+          toDate={summaryData.settlement.toDate}
+          clientRows={summaryData.clientSummary.rows}
+          brokerRows={summaryData.brokerSummary.rows}
         />
-      )}
-
-      {/* ─── SECTION 1: CLIENT SETTLEMENT CLEARING ─────────────────────────── */}
-      {summaryData && (
-        <ClientSummarySection
-          totals={summaryData.clientSummary.totals}
-          rows={summaryData.clientSummary.rows}
-        />
-      )}
-
-      {/* ─── SECTION 2: BROKER SETTLEMENT CLEARING ─────────────────────────── */}
-      {summaryData && (
-        <BrokerSummarySection
-          totals={summaryData.brokerSummary.totals}
-          rows={summaryData.brokerSummary.rows}
-        />
-      )}
-
-      {/* ─── SECTION 3: RECONCILIATION & FIRM MARGIN ───────────────────────── */}
-      {summaryData && (
-        <ReconciliationSection reconciliation={summaryData.reconciliation} />
       )}
     </div>
   );

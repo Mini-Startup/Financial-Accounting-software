@@ -154,39 +154,69 @@ export function filterRecordsWithAdvanced<T extends Record<string, any>>(
 ): T[] {
   let result = records;
 
-  // 1. Simple search query with OR tokens (by specific column or all columns)
+  // 1. Simple search query with OR tokens (or exact-field "..." mode when selecting a specific row)
   if (searchQuery && searchQuery.trim()) {
-    const tokens = splitSearchTokens(searchQuery);
-    if (tokens.length > 0) {
+    const trimmedQ = searchQuery.trim();
+    const exactQuotedMatch = trimmedQ.match(/^"([^"]+)"$/);
+    if (exactQuotedMatch) {
+      const exactToken = exactQuotedMatch[1].trim().toLowerCase();
       result = result.filter((row) => {
-        // Multi-column targeting if selectedColumns provided
         if (selectedColumns && selectedColumns.length > 0 && !selectedColumns.includes('ALL')) {
           return selectedColumns.some((colKey) => {
             const val = getNestedValue(row, colKey);
-            if (val === null || val === undefined) return false;
-            const strVal = String(val).toLowerCase();
-            return tokens.some((token) => strVal.includes(token));
+            return val !== null && val !== undefined && String(val).trim().toLowerCase() === exactToken;
           });
         }
         if (searchColumn && searchColumn !== 'ALL') {
           const val = getNestedValue(row, searchColumn);
-          if (val === null || val === undefined) return false;
-          const strVal = String(val).toLowerCase();
-          return tokens.some((token) => strVal.includes(token));
+          return val !== null && val !== undefined && String(val).trim().toLowerCase() === exactToken;
         }
         return Object.values(row).some((val) => {
           if (val === null || val === undefined) return false;
           if (typeof val === 'object') {
-            return Object.values(val).some((nestedVal) => {
-              if (nestedVal === null || nestedVal === undefined) return false;
-              const strVal = String(nestedVal).toLowerCase();
+            return Object.values(val).some(
+              (nestedVal) =>
+                nestedVal !== null &&
+                nestedVal !== undefined &&
+                String(nestedVal).trim().toLowerCase() === exactToken
+            );
+          }
+          return String(val).trim().toLowerCase() === exactToken;
+        });
+      });
+    } else {
+      const tokens = splitSearchTokens(searchQuery);
+      if (tokens.length > 0) {
+        result = result.filter((row) => {
+          // Multi-column targeting if selectedColumns provided
+          if (selectedColumns && selectedColumns.length > 0 && !selectedColumns.includes('ALL')) {
+            return selectedColumns.some((colKey) => {
+              const val = getNestedValue(row, colKey);
+              if (val === null || val === undefined) return false;
+              const strVal = String(val).toLowerCase();
               return tokens.some((token) => strVal.includes(token));
             });
           }
-          const strVal = String(val).toLowerCase();
-          return tokens.some((token) => strVal.includes(token));
+          if (searchColumn && searchColumn !== 'ALL') {
+            const val = getNestedValue(row, searchColumn);
+            if (val === null || val === undefined) return false;
+            const strVal = String(val).toLowerCase();
+            return tokens.some((token) => strVal.includes(token));
+          }
+          return Object.values(row).some((val) => {
+            if (val === null || val === undefined) return false;
+            if (typeof val === 'object') {
+              return Object.values(val).some((nestedVal) => {
+                if (nestedVal === null || nestedVal === undefined) return false;
+                const strVal = String(nestedVal).toLowerCase();
+                return tokens.some((token) => strVal.includes(token));
+              });
+            }
+            const strVal = String(val).toLowerCase();
+            return tokens.some((token) => strVal.includes(token));
+          });
         });
-      });
+      }
     }
   }
 

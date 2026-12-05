@@ -40,7 +40,7 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
   const [searchColumn, setSearchColumn] = useState('ALL');
   const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
   const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false);
-  const [sortKey, setSortKey] = useState<string | null>('code');
+  const [sortKey, setSortKey] = useState<string | null>('name');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);

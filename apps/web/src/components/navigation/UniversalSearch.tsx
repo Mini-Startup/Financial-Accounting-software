@@ -141,15 +141,6 @@ const STATIC_REGISTRY: SearchItem[] = [
     href: '/reports/invoice',
   },
   {
-    id: 'report-settlement-detail',
-    title: 'Settlement Audit Report',
-    description: 'Trade provenance categorized into Regular, Carry Forward, Back Forward, and Settlement',
-    category: 'Reports',
-    keywords: ['settlement audit', 'trade provenance', 'carry forward', 'back forward', 'audit report', 'client'],
-    icon: ScrollText,
-    href: '/reports/settlement-detail',
-  },
-  {
     id: 'report-settlement-summary',
     title: 'Settlement Summary (Reconciliation)',
     description: 'Firm-wide counterparty reconciliation, clearing balance sheet, and imbalance audits',
@@ -367,18 +358,6 @@ const STATIC_REGISTRY: SearchItem[] = [
     isExternalTab: true,
     action: () => {
       window.open('/report-viewer?type=invoice', '_blank');
-    },
-  },
-  {
-    id: 'action-view-settle-audit',
-    title: 'Preview & Export Settlement Audit',
-    description: 'Open standalone document reader for settlement trade breakdown',
-    category: 'Actions',
-    keywords: ['export settlement audit', 'download settlement', 'settlement pdf'],
-    icon: ExternalLink,
-    isExternalTab: true,
-    action: () => {
-      window.open('/report-viewer?type=settlement-detail', '_blank');
     },
   },
   {
@@ -632,7 +611,6 @@ function computeItemScore(item: SearchItem, q: string, baseQ: string): number {
     if (item.id === 'report-net-position') return 11200;
     if (item.id === 'report-invoices') return 11100; // Extra Invoice Report for Clients
     if (item.id === 'page-ledger') return 11000;
-    if (item.id === 'report-settlement-detail') return 10900;
     if (item.id === 'report-settlement-summary') return 10800;
     if (item.id === 'action-add-client') return 10000;
   }
@@ -653,7 +631,6 @@ function computeItemScore(item: SearchItem, q: string, baseQ: string): number {
   if (baseQ === 'settle' || baseQ === 'settlement') {
     if (item.id === 'page-settlement') return 12000;
     if (item.id === 'report-settlement-summary') return 11000;
-    if (item.id === 'report-settlement-detail') return 10500;
   }
   if (baseQ === 'net position' || baseQ === 'open position') {
     if (item.id === 'report-net-position') return 12000;
@@ -830,20 +807,6 @@ export function UniversalSearch() {
                 entityRank: 4,
               });
 
-              if (!isBroker) {
-                rawItems.push({
-                  id: `action-settle-audit-${a.id}`,
-                  title: `Settlement Audit Report — "${a.code}"`,
-                  description: `Trade provenance categorized for ${a.name}`,
-                  category: 'Reports',
-                  keywords: [a.code || '', a.name || '', 'settlement audit', 'audit'],
-                  icon: ScrollText,
-                  href: `/report-viewer?type=settlement-detail&clientId=${a.id}`,
-                  entityKind,
-                  entityRank: 5,
-                });
-              }
-
               rawItems.push({
                 id: `action-settle-summary-${a.id}`,
                 title: `Settlement Clearing Sheet — "${a.code}"`,
@@ -1000,7 +963,7 @@ export function UniversalSearch() {
   useEffect(() => {
     setKeyboardIndex(-1);
     setHoveredId(null);
-  }, [deferredAppQuery, deferredTableQuery, activeTab, mode]);
+  }, [deferredAppQuery, deferredTableQuery, activeTab, mode, isOpen]);
 
   // ── APP MODE (`Ctrl+K`) COMPUTATIONS ─────────────────────────────────
   const allAppItems = useMemo(() => {
@@ -1281,8 +1244,9 @@ export function UniversalSearch() {
         if (selectedRecord) {
           const fallbackColKey = displayCols[0]?.key || activeTable.columns[0]?.key || '';
           const fallbackVal = fallbackColKey ? String(getRecordValue(selectedRecord, fallbackColKey) ?? '') : '';
-          const nextQuery = (matchedValue || fallbackVal || tableInput).trim();
-          activeTable.onSearchChange(nextQuery);
+          const rawNext = (matchedValue || fallbackVal || tableInput).trim();
+          const exactQuery = rawNext ? `"${rawNext.replace(/^"+|"+$/g, '')}"` : tableInput;
+          activeTable.onSearchChange(exactQuery);
           if (activeTable.onSelectRow) {
             activeTable.onSelectRow(selectedRecord);
           }
@@ -1961,8 +1925,6 @@ export function UniversalSearch() {
                         const itemIndex = currentAppCounter++;
                         const isSelected =
                           hoveredId === item.id || (hoveredId === null && keyboardIndex === itemIndex);
-                        const isImplicitDefault =
-                          hoveredId === null && keyboardIndex === -1 && itemIndex === 0 && Boolean(deferredAppQuery.trim());
                         const IconComp = item.icon;
 
                         return (
@@ -1972,7 +1934,7 @@ export function UniversalSearch() {
                             onMouseEnter={() => setHoveredId(item.id)}
                             className={cn(
                               'flex items-center justify-between px-3.5 py-2.5 rounded-xl cursor-pointer text-xs transition-all duration-75 group',
-                              isSelected || isImplicitDefault
+                              isSelected
                                 ? 'bg-blue-50/75 text-slate-900 ring-1 ring-blue-200/90 shadow-2xs'
                                 : 'hover:bg-slate-50 text-slate-700'
                             )}
@@ -2010,7 +1972,7 @@ export function UniversalSearch() {
                                 <kbd className="px-2 py-1 rounded-md bg-white border border-slate-200 text-slate-700 font-mono font-bold text-[11px] shadow-2xs">
                                   {item.shortcut}
                                 </kbd>
-                              ) : isSelected || isImplicitDefault ? (
+                              ) : isSelected ? (
                                 <span className="px-2 py-0.5 rounded-md bg-[#2652C8] text-white font-bold text-[10px] shadow-2xs flex items-center gap-1">
                                   <span>Open</span>
                                   <span className="font-mono">↵</span>
