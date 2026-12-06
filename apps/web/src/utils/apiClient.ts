@@ -6,9 +6,16 @@ export interface ApiFetchOptions extends RequestInit {
 
 type TokenProvider = () => Promise<string | null>;
 let authTokenProvider: TokenProvider | null = null;
+let pendingMutation = false;
 
 export function setAuthTokenProvider(provider: TokenProvider | null) {
   authTokenProvider = provider;
+}
+
+export function consumePendingMutation(): boolean {
+  const wasPending = pendingMutation;
+  pendingMutation = false;
+  return wasPending;
 }
 
 /**
@@ -41,10 +48,19 @@ export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}):
     headers.set('x-user-id', activeUserId);
   }
 
+  const method = (options.method || 'GET').toUpperCase();
   const res = await fetch(url, {
+    cache: 'no-store',
     ...options,
     headers,
   });
+
+  if (res.ok && method !== 'GET' && method !== 'HEAD') {
+    pendingMutation = true;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bizzmate:data-mutated', { detail: { endpoint, method } }));
+    }
+  }
 
   if (res.status === 403) {
     const errorData = await res.clone().json().catch(() => ({}));

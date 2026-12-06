@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, useCallback } from 'react';
+import { useState, useTransition, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
 export interface Identifiable {
@@ -18,7 +18,12 @@ export function useOptimisticEntityList<T extends Identifiable>(initialData: T[]
   const [items, setItems] = useState<T[]>(initialData);
   const [isPending, startTransition] = useTransition();
 
-  // Keep local state in sync when server props refresh
+  // Keep local state in sync automatically when server props refresh
+  useEffect(() => {
+    setItems(initialData);
+  }, [initialData]);
+
+  // Keep local state in sync when server props refresh manually
   const syncWithServer = useCallback((serverData: T[]) => {
     setItems(serverData);
   }, []);

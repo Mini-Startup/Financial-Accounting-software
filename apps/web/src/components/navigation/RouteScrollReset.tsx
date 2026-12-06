@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect } from 'react';
-import { usePathname } from 'next/navigation';
+import { useEffect, useTransition } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { consumePendingMutation } from '@/utils/apiClient';
 
 export function RouteScrollReset() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [, startTransition] = useTransition();
 
   useEffect(() => {
     // Reset scroll on the main scrollable container and guard outer layout wrappers
@@ -27,7 +30,31 @@ export function RouteScrollReset() {
     document.body.scrollTop = 0;
     // Also reset window scroll
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  }, [pathname]);
+
+    // If any mutation happened before navigating to this route, force fresh server data
+    if (consumePendingMutation()) {
+      startTransition(() => {
+        router.refresh();
+      });
+    }
+  }, [pathname, router]);
+
+  useEffect(() => {
+    let timer: number | null = null;
+    const handleMutation = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        startTransition(() => {
+          router.refresh();
+        });
+      }, 150);
+    };
+    window.addEventListener('bizzmate:data-mutated', handleMutation);
+    return () => {
+      window.removeEventListener('bizzmate:data-mutated', handleMutation);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [router]);
 
   return null;
 }
