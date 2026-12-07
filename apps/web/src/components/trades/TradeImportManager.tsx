@@ -375,7 +375,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     if (!script) {
       errors.push(`Script with short name '${row.tickCode}' not found`);
     } else if (
-      !['IU', 'DINR_F'].includes(script.shortName.toUpperCase()) &&
+      !( ['IU', 'DINR_F'].includes(script.shortName.toUpperCase()) && Number(script.lotSize) > 0 ) &&
       row.marketLot !== undefined &&
       row.marketLot !== null &&
       String(row.marketLot).trim() !== ''
@@ -506,14 +506,16 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
           const code = (t.tickCode || '').trim().toUpperCase();
           if (FORCE_SCRIPT_LOT_CODES.has(code)) {
             const matchedScript = scripts.find((s) => s.shortName.toUpperCase() === code);
-            const scriptLot = Number(matchedScript?.lotSize) || 200;
-            const incomingLot = parseFloat(String(t.marketLot ?? ''));
-            if (isNaN(incomingLot) || Math.abs(incomingLot - scriptLot) > 0.0001) {
-              overwrittenTotal++;
-              if (!byScript[code]) byScript[code] = { count: 0, scriptLot };
-              byScript[code].count++;
+            const scriptLot = Number(matchedScript?.lotSize);
+            if (matchedScript && scriptLot > 0) {
+              const incomingLot = parseFloat(String(t.marketLot ?? ''));
+              if (isNaN(incomingLot) || Math.abs(incomingLot - scriptLot) > 0.0001) {
+                overwrittenTotal++;
+                if (!byScript[code]) byScript[code] = { count: 0, scriptLot };
+                byScript[code].count++;
+              }
+              return { ...t, marketLot: String(scriptLot), selected: false };
             }
-            return { ...t, marketLot: String(scriptLot), selected: false };
           }
           return { ...t, selected: false };
         });

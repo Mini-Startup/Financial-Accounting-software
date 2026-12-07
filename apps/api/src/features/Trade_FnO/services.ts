@@ -450,11 +450,12 @@ export class TradeImportService {
       const targetExchangeId = row.resolvedExchangeId || '';
       const side: 'BUY' | 'SELL' = row.buySell === 'BUY' ? 'BUY' : 'SELL';
       const scriptInfo = row.resolvedScriptId ? scriptLookupMap.get(row.resolvedScriptId) : undefined;
-      const isForcedScriptLot = scriptInfo
-        ? ['IU', 'DINR_F'].includes(scriptInfo.shortName.toUpperCase())
-        : false;
+      const scriptLot = Number(scriptInfo?.lotSize);
+      const isForcedScriptLot = Boolean(
+        scriptInfo && ['IU', 'DINR_F'].includes(scriptInfo.shortName.toUpperCase()) && scriptLot > 0
+      );
       const effectiveMarketLot = isForcedScriptLot
-        ? Number(scriptInfo?.lotSize) || 200
+        ? scriptLot
         : row.marketLot
         ? Number(row.marketLot)
         : null;
