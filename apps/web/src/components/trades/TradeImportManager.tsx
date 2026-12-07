@@ -92,6 +92,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
   const [exchangeModalInitialData, setExchangeModalInitialData] = useState<any>(null);
   const [showCurrencyModal, setShowCurrencyModal] = useState(false);
   const [currencyModalInitialData, setCurrencyModalInitialData] = useState<any>(null);
+  const [lotOverrideSummary, setLotOverrideSummary] = useState<{
+    total: number;
+    byScript: Record<string, { count: number; scriptLot: number }>;
+  }>({ total: 0, byScript: {} });
 
   const [dubaiCurrentPage, setDubaiCurrentPage] = useState(1);
   const [dubaiPageSize, setDubaiPageSize] = useState(50);
@@ -370,7 +374,12 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     }
     if (!script) {
       errors.push(`Script with short name '${row.tickCode}' not found`);
-    } else if (row.marketLot !== undefined && row.marketLot !== null && String(row.marketLot).trim() !== '') {
+    } else if (
+      !['IU', 'DINR_F'].includes(script.shortName.toUpperCase()) &&
+      row.marketLot !== undefined &&
+      row.marketLot !== null &&
+      String(row.marketLot).trim() !== ''
+    ) {
       const incomingLot = parseFloat(String(row.marketLot));
       const scriptLot = Number(script.lotSize) || 1;
       if (!isNaN(incomingLot) && incomingLot > 0 && Math.abs(incomingLot - scriptLot) > 0.0001) {
@@ -489,7 +498,26 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
         if (tradeResult.trades.length === 0) {
           throw new Error('No valid trade rows found in the file.');
         }
-        const deselectedTrades = tradeResult.trades.map((t) => ({ ...t, selected: false }));
+        const FORCE_SCRIPT_LOT_CODES = new Set(['IU', 'DINR_F']);
+        const byScript: Record<string, { count: number; scriptLot: number }> = {};
+        let overwrittenTotal = 0;
+
+        const deselectedTrades = tradeResult.trades.map((t) => {
+          const code = (t.tickCode || '').trim().toUpperCase();
+          if (FORCE_SCRIPT_LOT_CODES.has(code)) {
+            const matchedScript = scripts.find((s) => s.shortName.toUpperCase() === code);
+            const scriptLot = Number(matchedScript?.lotSize) || 200;
+            const incomingLot = parseFloat(String(t.marketLot ?? ''));
+            if (isNaN(incomingLot) || Math.abs(incomingLot - scriptLot) > 0.0001) {
+              overwrittenTotal++;
+              if (!byScript[code]) byScript[code] = { count: 0, scriptLot };
+              byScript[code].count++;
+            }
+            return { ...t, marketLot: String(scriptLot), selected: false };
+          }
+          return { ...t, selected: false };
+        });
+        setLotOverrideSummary({ total: overwrittenTotal, byScript });
         setDubaiPreviewRows(deselectedTrades);
         setDubaiDebugSample(tradeResult.debugSampleCsv || '');
         setDubaiCurrentPage(1);
@@ -1152,6 +1180,25 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
                 <RefreshCw className="w-5 h-5" />
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Overwritten Market Lot Banner for IU & DINR_F */}
+      {step === 'PREVIEW' && lotOverrideSummary.total > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-start gap-3 shadow-2xs">
+          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="text-xs text-amber-950 space-y-0.5">
+            <div className="font-bold">
+              Lot Size Overwritten from Scripts Table ({lotOverrideSummary.total.toLocaleString()}{' '}
+              {lotOverrideSummary.total === 1 ? 'trade' : 'trades'})
+            </div>
+            <p className="text-amber-800">
+              Incoming file lot sizes were replaced with the configured Scripts Master lot size for:{' '}
+              {Object.entries(lotOverrideSummary.byScript)
+                .map(([code, info]) => `${code} (${info.count} trades → ${info.scriptLot})`)
+                .join(', ')}.
+            </p>
           </div>
         </div>
       )}

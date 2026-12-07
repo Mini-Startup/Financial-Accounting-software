@@ -267,8 +267,11 @@ export class TradeImportService {
           resolvedScriptId = resolved.scriptId;
           resolvedExchangeId = resolved.exchangeId;
           exchangeCode = resolved.exchangeCode;
-          // Strict Market Lot match check: incoming file marketLot must match Script lotSize in DB
-          if (row.marketLot !== undefined && row.marketLot !== null && Number(row.marketLot) > 0) {
+          const isForcedScriptLot = ['IU', 'DINR_F'].includes(shortCode.toUpperCase()) || ['IU', 'DINR_F'].includes(scriptCode.toUpperCase());
+          if (isForcedScriptLot) {
+            row.marketLot = resolved.lotSize;
+          } else if (row.marketLot !== undefined && row.marketLot !== null && Number(row.marketLot) > 0) {
+            // Strict Market Lot match check: incoming file marketLot must match Script lotSize in DB
             const incomingLot = Number(row.marketLot);
             if (Math.abs(incomingLot - resolved.lotSize) > 0.0001) {
               errors.push(`Market Lot mismatch: File (${incomingLot}) ≠ Script Lot Size (${resolved.lotSize})`);
@@ -403,6 +406,15 @@ export class TradeImportService {
       )
     );
 
+    const scriptIds = Array.from(
+      new Set(validRows.map((r) => r.resolvedScriptId!).filter(Boolean))
+    );
+    const scriptRows = await prisma.script.findMany({
+      where: { id: { in: scriptIds } },
+      select: { id: true, shortName: true, lotSize: true },
+    });
+    const scriptLookupMap = new Map(scriptRows.map((s) => [s.id, s]));
+
     const allBrokerageRules = await prisma.brokerage.findMany({
       where: {
         accountId: { in: accountIds },
@@ -437,6 +449,15 @@ export class TradeImportService {
     const validRowsWithCalcs = validRows.map((row) => {
       const targetExchangeId = row.resolvedExchangeId || '';
       const side: 'BUY' | 'SELL' = row.buySell === 'BUY' ? 'BUY' : 'SELL';
+      const scriptInfo = row.resolvedScriptId ? scriptLookupMap.get(row.resolvedScriptId) : undefined;
+      const isForcedScriptLot = scriptInfo
+        ? ['IU', 'DINR_F'].includes(scriptInfo.shortName.toUpperCase())
+        : false;
+      const effectiveMarketLot = isForcedScriptLot
+        ? Number(scriptInfo?.lotSize) || 200
+        : row.marketLot
+        ? Number(row.marketLot)
+        : null;
 
       let clientRate = row.rate;
       let brokerRate = row.rate;
@@ -469,7 +490,7 @@ export class TradeImportService {
         const calc = calculateTradeRates({
           rate: row.rate,
           quantity: row.quantity,
-          marketLot: row.marketLot ? Number(row.marketLot) : null,
+          marketLot: effectiveMarketLot,
           side,
           clientRule,
           brokerBrokerage: brokerCharges,
@@ -485,7 +506,7 @@ export class TradeImportService {
       }
 
       return {
-        row,
+        row: { ...row, marketLot: effectiveMarketLot ?? undefined },
         targetExchangeId,
         clientRate,
         brokerRate,
