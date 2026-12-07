@@ -13,7 +13,7 @@ export function formatDateToDDMMYY(dateVal: Date | string | number | null | unde
   } else if (typeof dateVal === 'string') {
     const trimmed = dateVal.trim();
     // Match DD-MM-YYYY or DD-MM-YY
-    const dmyMatch = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
+    const dmyMatch = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:[T\s].*)?$/);
     if (dmyMatch) {
       const day = parseInt(dmyMatch[1], 10);
       const month = parseInt(dmyMatch[2], 10);
@@ -48,7 +48,7 @@ export function parseDateBoundary(dateStr: string | undefined | null, isEndOfDay
   const trimmed = dateStr.trim();
   let year: number, month: number, day: number;
 
-  const dmyMatch = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
+  const dmyMatch = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:[T\s].*)?$/);
   const isoMatch = trimmed.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
 
   if (dmyMatch) {

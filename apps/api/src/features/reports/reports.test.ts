@@ -25,6 +25,7 @@ describe('Financial Reports — Mathematical & Logic Engine', () => {
     it('should format DD-MM-YYYY inputs properly to DD-MM-YY', () => {
       assert.strictEqual(formatDateToDDMMYY('18-11-2026'), '18-11-26');
       assert.strictEqual(formatDateToDDMMYY('01/04/2026'), '01-04-26');
+      assert.strictEqual(formatDateToDDMMYY('29/12/2026 00:00:00'), '29-12-26');
     });
 
     it('should handle null, undefined, or empty values gracefully', () => {
