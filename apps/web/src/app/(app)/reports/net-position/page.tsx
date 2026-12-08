@@ -363,9 +363,15 @@ export default function NetPositionReportPage() {
       {/* ─── CLOSING RATE DATE INDICATOR ─────────────────────────────────────── */}
       {reportData && (
         <div className="flex items-center gap-2 text-xs text-slate-600">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#2652C8] border border-blue-200/80 font-semibold">
-            Closing Rates Used: Up to {reportData.asOfDate}
-          </span>
+          {reportData.closingRateDatesUsed && reportData.closingRateDatesUsed.length > 0 ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#2652C8] border border-blue-200/80 font-semibold">
+              Closing Rate Date Used: {reportData.closingRateDatesUsed.join(', ')}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 font-semibold">
+              Closing Rate Date Used: None (no closing rate on or after {reportData.asOfDate})
+            </span>
+          )}
         </div>
       )}
 

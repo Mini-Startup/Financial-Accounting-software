@@ -83,6 +83,7 @@ export interface NetPositionReportResponse {
   summary: NetPositionSummary;
   groups: NetPositionGroup[];
   lotFallbackScripts?: string[];
+  closingRateDatesUsed?: string[];
 }
 
 export interface SettlementAuditTrade {
