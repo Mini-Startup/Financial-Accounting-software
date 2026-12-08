@@ -237,11 +237,12 @@ export class SettlementService {
       closingRates = await prisma.closingRate.findMany({
         where: {
           rateDate: {
-            lte: rateDateEnd,
+            gte: rateDateStart,
           },
+          isDeleted: false,
         },
         orderBy: {
-          rateDate: 'desc',
+          rateDate: 'asc',
         },
       });
     }
@@ -250,7 +251,10 @@ export class SettlementService {
     for (const cr of closingRates) {
       if (cr.securityName) {
         const secUpper = cr.securityName.trim().toUpperCase();
-        closingRateMap.set(`${cr.exchangeId}_${secUpper}`, cr.rate);
+        const exKey = `${cr.exchangeId}_${secUpper}`;
+        if (!closingRateMap.has(exKey)) {
+          closingRateMap.set(exKey, cr.rate);
+        }
         if (!closingRateMap.has(secUpper)) {
           closingRateMap.set(secUpper, cr.rate);
         }

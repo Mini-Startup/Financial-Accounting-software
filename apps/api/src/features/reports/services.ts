@@ -71,6 +71,8 @@ export class ReportsService {
   static async getNetPosition(query: NetPositionReportQuery): Promise<NetPositionReportResponse> {
     const groupBy: GroupByDimension = query.groupBy || 'CLIENT';
     const asOfBoundary = parseDateBoundary(query.asOfDate, true) || new Date();
+    const asOfStart = new Date(asOfBoundary);
+    asOfStart.setUTCHours(0, 0, 0, 0);
 
     const whereClause: any = {
       settlementId: null,
@@ -99,8 +101,8 @@ export class ReportsService {
         orderBy: { tradeDate: 'asc' },
       }),
       prisma.closingRate.findMany({
-        where: { rateDate: { lte: asOfBoundary }, isDeleted: false },
-        orderBy: { rateDate: 'desc' },
+        where: { rateDate: { gte: asOfStart }, isDeleted: false },
+        orderBy: { rateDate: 'asc' },
       }),
     ]);
 
