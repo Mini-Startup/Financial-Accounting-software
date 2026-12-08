@@ -360,6 +360,15 @@ export default function NetPositionReportPage() {
         onResetFilters={handleResetFilters}
       />
 
+      {/* ─── CLOSING RATE DATE INDICATOR ─────────────────────────────────────── */}
+      {reportData && (
+        <div className="flex items-center gap-2 text-xs text-slate-600">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#2652C8] border border-blue-200/80 font-semibold">
+            Closing Rates Used: Up to {reportData.asOfDate}
+          </span>
+        </div>
+      )}
+
       {/* ─── KPI METRIC CARDS ──────────────────────────────────────────────── */}
       {reportData && <NetPositionCards summary={reportData.summary} />}
 
