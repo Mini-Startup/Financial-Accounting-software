@@ -8,6 +8,7 @@ import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FindAndReplace } from '../ui/FindAndReplace';
 import { notify as toast } from '@/utils/toastNotify';
+import { apiFetch } from '@/utils/apiClient';
 import {
   sortRecords,
   filterRecordsWithAdvanced,
@@ -259,7 +260,7 @@ export function ClosingRateDataTable({
       confirmLabel: 'Delete',
       onConfirm: async () => {
         try {
-          const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/closing-rates/${id}`, {
+          const res = await apiFetch(`/closing-rates/${id}`, {
             method: 'DELETE',
           });
           if (res.ok) {
@@ -272,7 +273,8 @@ export function ClosingRateDataTable({
             toast.success('Closing rate deleted');
             router.refresh();
           } else {
-            toast.error('Failed to delete closing rate');
+            const err = await res.json().catch(() => ({}));
+            toast.error(err.message || err.error || 'Failed to delete closing rate');
           }
         } catch {
           toast.error('Delete failed');
@@ -293,20 +295,23 @@ export function ClosingRateDataTable({
         setIsDeleting(true);
         try {
           const ids = Array.from(selectedIds);
-          await Promise.all(
-            ids.map((id) =>
-              fetch(`${process.env.NEXT_PUBLIC_API_URL}/closing-rates/${id}`, {
-                method: 'DELETE',
-              })
-            )
-          );
+          const res = await apiFetch('/closing-rates/bulk-delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids }),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.message || err.error || 'Failed to delete selected closing rates');
+          }
+          const data = await res.json();
           const deletedSet = new Set(ids);
           setRatesList((prev) => prev.filter((r) => !deletedSet.has(r.id)));
-          toast.success(`${count} closing rates deleted successfully`);
+          toast.success(`${data.deletedCount ?? count} closing rates deleted successfully`);
           setSelectedIds(new Set());
           router.refresh();
-        } catch {
-          toast.error('Failed to delete some records');
+        } catch (err: any) {
+          toast.error(err?.message || 'Failed to delete some records');
         } finally {
           setIsDeleting(false);
         }
