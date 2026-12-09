@@ -439,6 +439,7 @@ export class ReportsService {
       }
     } else if (query.settlementId === 'LIVE') {
       whereClause.settlementId = null;
+      whereClause.tradeType = { not: 'SETTLEMENT' };
       if (query.fromDate || query.toDate) {
         const fromBoundary = parseDateBoundary(query.fromDate, false);
         const toBoundary = parseDateBoundary(query.toDate, true);
@@ -840,6 +841,7 @@ export class ReportsService {
       whereClause.settlementId = null;
     } else {
       whereClause.settlementId = null; // Live
+      whereClause.tradeType = { not: 'SETTLEMENT' };
     }
 
     // Filter by specific entity if requested

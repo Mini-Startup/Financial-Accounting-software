@@ -49,6 +49,7 @@ export class SettlementService {
 
     if (settlementId === 'UNSETTLED' || settlementId === 'LIVE') {
       whereClause.settlementId = null;
+      whereClause.tradeType = { not: 'SETTLEMENT' };
       if (toDate) {
         const end = new Date(toDate);
         end.setUTCHours(23, 59, 59, 999);
