@@ -77,6 +77,7 @@ export class ReportsService {
     const whereClause: any = {
       settlementId: null,
       isDeleted: false,
+      tradeType: { not: 'SETTLEMENT' },
       tradeDate: { lte: asOfBoundary },
     };
 

@@ -86,6 +86,7 @@ export class SettlementEngine {
       where: {
         settlementId: null,
         isDeleted: false,
+        tradeType: { not: 'SETTLEMENT' },
         tradeDate: {
           lte: closingDate,
         },
