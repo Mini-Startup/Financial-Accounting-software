@@ -71,10 +71,13 @@ export class ReportsService {
   static async getNetPosition(query: NetPositionReportQuery): Promise<NetPositionReportResponse> {
     const groupBy: GroupByDimension = query.groupBy || 'CLIENT';
     const asOfBoundary = parseDateBoundary(query.asOfDate, true) || new Date();
+    const asOfStart = new Date(asOfBoundary);
+    asOfStart.setUTCHours(0, 0, 0, 0);
 
     const whereClause: any = {
       settlementId: null,
       isDeleted: false,
+      tradeType: { not: 'SETTLEMENT' },
       tradeDate: { lte: asOfBoundary },
     };
 
@@ -99,26 +102,27 @@ export class ReportsService {
         orderBy: { tradeDate: 'asc' },
       }),
       prisma.closingRate.findMany({
-        where: { rateDate: { lte: asOfBoundary }, isDeleted: false },
-        orderBy: { rateDate: 'desc' },
+        where: { rateDate: { gte: asOfStart }, isDeleted: false },
+        orderBy: { rateDate: 'asc' },
       }),
     ]);
 
     // Build fast lookup map for closing rates
     // Key priority: `${exchangeId}_${securityNameUpper}` -> `${securityNameUpper}`
-    const closingRateMap = new Map<string, number>();
+    const closingRateMap = new Map<string, { rate: number; rateDate: Date }>();
     for (const cr of closingRates) {
       if (cr.securityName) {
         const secUpper = cr.securityName.trim().toUpperCase();
         const exKey = `${cr.exchangeId}_${secUpper}`;
         if (!closingRateMap.has(exKey)) {
-          closingRateMap.set(exKey, cr.rate);
+          closingRateMap.set(exKey, { rate: cr.rate, rateDate: cr.rateDate });
         }
         if (!closingRateMap.has(secUpper)) {
-          closingRateMap.set(secUpper, cr.rate);
+          closingRateMap.set(secUpper, { rate: cr.rate, rateDate: cr.rateDate });
         }
       }
     }
+    const closingRateDatesUsed = new Set<string>();
 
     // 2. Group trades according to selected dimension
     // GroupKey -> { id, code, name, category, trades }
@@ -248,12 +252,11 @@ export class ReportsService {
         const rawSecName = (sampleTrade.securityName || `${script?.shortName || 'SEC'}_${sampleTrade.expiry || ''}`).trim();
         const secUpper = rawSecName.toUpperCase();
         const exKey = `${sampleTrade.exchangeId}_${secUpper}`;
-        let closingRate: number | null = null;
-
-        if (closingRateMap.has(exKey)) {
-          closingRate = closingRateMap.get(exKey)!;
-        } else if (closingRateMap.has(secUpper)) {
-          closingRate = closingRateMap.get(secUpper)!;
+        const matchedRate = closingRateMap.get(exKey) || closingRateMap.get(secUpper) || null;
+        let closingRate: number | null = matchedRate ? matchedRate.rate : null;
+        if (matchedRate) {
+          const formattedRateDate = formatDateToDDMMYY(matchedRate.rateDate);
+          if (formattedRateDate) closingRateDatesUsed.add(formattedRateDate);
         }
 
         const isMissingRate = closingRate === null || closingRate === undefined;
@@ -409,6 +412,7 @@ export class ReportsService {
       },
       groups: resultGroups,
       lotFallbackScripts: Array.from(lotFallbackScripts),
+      closingRateDatesUsed: Array.from(closingRateDatesUsed),
     };
   }
 
@@ -435,6 +439,7 @@ export class ReportsService {
       }
     } else if (query.settlementId === 'LIVE') {
       whereClause.settlementId = null;
+      whereClause.tradeType = { not: 'SETTLEMENT' };
       if (query.fromDate || query.toDate) {
         const fromBoundary = parseDateBoundary(query.fromDate, false);
         const toBoundary = parseDateBoundary(query.toDate, true);
@@ -836,6 +841,7 @@ export class ReportsService {
       whereClause.settlementId = null;
     } else {
       whereClause.settlementId = null; // Live
+      whereClause.tradeType = { not: 'SETTLEMENT' };
     }
 
     // Filter by specific entity if requested

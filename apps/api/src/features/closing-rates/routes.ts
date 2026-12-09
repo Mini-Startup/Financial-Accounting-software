@@ -82,4 +82,16 @@ router.delete('/:id', requirePermission('CLOSING_RATES', 'DELETE'), async (req, 
   } catch (err) { next(err); }
 });
 
+router.post('/bulk-delete', requirePermission('CLOSING_RATES', 'DELETE'), async (req, res, next) => {
+  try {
+    const { ids } = req.body || {};
+    if (!Array.isArray(ids) || ids.length === 0) {
+      res.status(400).json({ error: 'ids array is required' });
+      return;
+    }
+    const result = await closingRatesService.bulkRemove(ids);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
 export default router;

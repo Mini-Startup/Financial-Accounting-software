@@ -8,6 +8,7 @@ import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FindAndReplace } from '../ui/FindAndReplace';
 import { notify as toast } from '@/utils/toastNotify';
+import { apiFetch } from '@/utils/apiClient';
 import {
   sortRecords,
   filterRecordsWithAdvanced,
@@ -19,7 +20,6 @@ import { ChevronUp, ChevronDown, ChevronRight, ChevronsUpDown, Pencil, Trash2, C
 import { formatDateForInput, formatDateToDDMMYY } from '@/utils/dateUtils';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
 import { formatCurrencySymbol } from '@/utils/currency';
-import { apiFetch } from '@/utils/apiClient';
 import { cn } from '@/utils/cn';
 
 const CLOSING_RATE_COLUMNS = [
@@ -69,7 +69,7 @@ export function ClosingRateDataTable({
     onConfirm: () => {},
   });
 
-  useMemo(() => {
+  useEffect(() => {
     setRatesList(initialClosingRates);
   }, [initialClosingRates]);
 
@@ -264,10 +264,17 @@ export function ClosingRateDataTable({
             method: 'DELETE',
           });
           if (res.ok) {
+            setRatesList((prev) => prev.filter((r) => r.id !== id));
+            setSelectedIds((prev) => {
+              const next = new Set(prev);
+              next.delete(id);
+              return next;
+            });
             toast.success('Closing rate deleted');
             router.refresh();
           } else {
-            toast.error('Failed to delete closing rate');
+            const err = await res.json().catch(() => ({}));
+            toast.error(err.message || err.error || 'Failed to delete closing rate');
           }
         } catch {
           toast.error('Delete failed');
@@ -288,18 +295,23 @@ export function ClosingRateDataTable({
         setIsDeleting(true);
         try {
           const ids = Array.from(selectedIds);
-          await Promise.all(
-            ids.map((id) =>
-              apiFetch(`/closing-rates/${id}`, {
-                method: 'DELETE',
-              })
-            )
-          );
-          toast.success(`${count} closing rates deleted successfully`);
+          const res = await apiFetch('/closing-rates/bulk-delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids }),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.message || err.error || 'Failed to delete selected closing rates');
+          }
+          const data = await res.json();
+          const deletedSet = new Set(ids);
+          setRatesList((prev) => prev.filter((r) => !deletedSet.has(r.id)));
+          toast.success(`${data.deletedCount ?? count} closing rates deleted successfully`);
           setSelectedIds(new Set());
           router.refresh();
-        } catch {
-          toast.error('Failed to delete some records');
+        } catch (err: any) {
+          toast.error(err?.message || 'Failed to delete some records');
         } finally {
           setIsDeleting(false);
         }

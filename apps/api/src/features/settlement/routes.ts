@@ -25,12 +25,12 @@ router.get('/settlements/:id', requirePermission('SETTLEMENT', 'VIEW'), async (r
 
 router.post('/preview', requirePermission('SETTLEMENT', 'PREVIEW'), async (req, res, next) => {
   try {
-    const { closingRateDate } = req.body || {};
+    const { closingRateDate, manualExpiryRates } = req.body || {};
     if (!closingRateDate) {
       res.status(400).json({ error: 'closingRateDate is required' });
       return;
     }
-    const result = await settlementService.previewSettlement(closingRateDate);
+    const result = await settlementService.previewSettlement(closingRateDate, manualExpiryRates);
     res.json(result);
   } catch (err) {
     next(err);
@@ -39,12 +39,12 @@ router.post('/preview', requirePermission('SETTLEMENT', 'PREVIEW'), async (req, 
 
 router.post('/execute', requirePermission('SETTLEMENT', 'EXECUTE'), async (req, res, next) => {
   try {
-    const { closingRateDate } = req.body || {};
+    const { closingRateDate, manualExpiryRates } = req.body || {};
     if (!closingRateDate) {
       res.status(400).json({ error: 'closingRateDate is required' });
       return;
     }
-    const result = await settlementService.executeSettlement(closingRateDate);
+    const result = await settlementService.executeSettlement(closingRateDate, manualExpiryRates);
     res.json(result);
   } catch (err) {
     next(err);

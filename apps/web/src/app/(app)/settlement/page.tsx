@@ -36,6 +36,8 @@ export default function SettlementPage() {
 
   // Settlement Execution Preview state
   const [previewModal, setPreviewModal] = useState<SettlementPreviewData | null>(null);
+  const [manualExpiryRates, setManualExpiryRates] = useState<Record<string, number>>({});
+  const [isRecalculatingPreview, setIsRecalculatingPreview] = useState(false);
   const [isExecutingSettlement, setIsExecutingSettlement] = useState(false);
 
   // Settlement Deletion state
@@ -178,18 +180,28 @@ export default function SettlementPage() {
     }
   };
 
-  const handleOpenSettlementPreview = async () => {
+  const requestSettlementPreview = async (
+    ratesToSend: Record<string, number>,
+    isRecalc: boolean = false
+  ) => {
     if (!reportDate) {
       toast.error('Please select a closing rate date for settlement.');
       return;
     }
 
-    setIsExecutingSettlement(true);
+    if (isRecalc) {
+      setIsRecalculatingPreview(true);
+    } else {
+      setIsExecutingSettlement(true);
+    }
     try {
       const res = await apiFetch('/settlement/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ closingRateDate: reportDate }),
+        body: JSON.stringify({
+          closingRateDate: reportDate,
+          manualExpiryRates: ratesToSend,
+        }),
       });
 
       if (!res.ok) {
@@ -198,10 +210,22 @@ export default function SettlementPage() {
       }
 
       const data = await res.json();
+      const nextRates: Record<string, number> = { ...ratesToSend };
+      for (const item of data.expiredContracts || []) {
+        if (
+          nextRates[item.key] === undefined &&
+          typeof item.appliedRate === 'number' &&
+          item.appliedRate > 0
+        ) {
+          nextRates[item.key] = item.appliedRate;
+        }
+      }
+      setManualExpiryRates(nextRates);
       setPreviewModal({
         isOpen: true,
         preview: data.preview || [],
         errors: data.errors || [],
+        expiredContracts: data.expiredContracts || [],
         settlementFromDate: data.settlementFromDate,
         settlementToDate: data.settlementToDate,
         unsettledTradesCount: data.unsettledTradesCount || 0,
@@ -210,8 +234,33 @@ export default function SettlementPage() {
       console.error(err);
       toast.error(err.message || 'Error computing settlement preview');
     } finally {
-      setIsExecutingSettlement(false);
+      if (isRecalc) {
+        setIsRecalculatingPreview(false);
+      } else {
+        setIsExecutingSettlement(false);
+      }
     }
+  };
+
+  const handleOpenSettlementPreview = async () => {
+    setManualExpiryRates({});
+    await requestSettlementPreview({}, false);
+  };
+
+  const handleRecalculatePreview = async (rates: Record<string, number>) => {
+    await requestSettlementPreview(rates, true);
+  };
+
+  const handleManualExpiryRateChange = (key: string, value: number | null) => {
+    setManualExpiryRates((prev) => {
+      const next = { ...prev };
+      if (value === null || Number.isNaN(value) || value <= 0) {
+        delete next[key];
+      } else {
+        next[key] = value;
+      }
+      return next;
+    });
   };
 
   const handleConfirmExecuteSettlement = async () => {
@@ -221,7 +270,10 @@ export default function SettlementPage() {
       const res = await apiFetch('/settlement/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ closingRateDate: reportDate }),
+        body: JSON.stringify({
+          closingRateDate: reportDate,
+          manualExpiryRates,
+        }),
       });
 
       if (!res.ok) {
@@ -503,6 +555,10 @@ export default function SettlementPage() {
           onClose={() => setPreviewModal(null)}
           onConfirmExecute={handleConfirmExecuteSettlement}
           isExecuting={isExecutingSettlement}
+          manualExpiryRates={manualExpiryRates}
+          onManualExpiryRateChange={handleManualExpiryRateChange}
+          onRecalculatePreview={handleRecalculatePreview}
+          isRecalculating={isRecalculatingPreview}
         />
       )}
 

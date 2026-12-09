@@ -44,10 +44,25 @@ export interface SettlementDetail {
   trades: any[];
 }
 
+export interface ExpiredContractItem {
+  key: string;
+  exchangeId: string;
+  exchangeCode: string;
+  scriptShortName: string;
+  scriptFullName: string;
+  securityName: string;
+  expiry: string;
+  defaultClosingRate: number | null;
+  appliedRate: number | null;
+  affectedAccountsCount: number;
+  netQtySummary: string;
+}
+
 export interface SettlementPreviewData {
   isOpen: boolean;
   preview: any[];
   errors: any[];
+  expiredContracts?: ExpiredContractItem[];
   settlementFromDate: string;
   settlementToDate: string;
   unsettledTradesCount: number;

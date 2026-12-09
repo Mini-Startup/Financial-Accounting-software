@@ -3,7 +3,7 @@ import { NotFoundException, BadRequestException, ConflictException } from '../..
 
 export interface RecycleBinItem {
   id: string;
-  entityType: 'trade' | 'account' | 'closingRate' | 'script' | 'voucher' | 'brokerage' | 'expiryDate' | 'group';
+  entityType: 'trade' | 'settlementTrade' | 'account' | 'closingRate' | 'script' | 'voucher' | 'brokerage' | 'expiryDate' | 'group';
   entityLabel: string;
   primaryIdentifier: string;
   secondaryIdentifier?: string;
@@ -27,6 +27,7 @@ export class RecycleBinService {
   async getCounts() {
     const [
       trades,
+      settlementTrades,
       accounts,
       closingRates,
       scripts,
@@ -35,7 +36,13 @@ export class RecycleBinService {
       expiryDates,
       groups,
     ] = await Promise.all([
-      prisma.trade.count({ where: { isDeleted: true } }),
+      prisma.trade.count({ where: { isDeleted: true, settlementId: null, originSettlementId: null } }),
+      prisma.trade.count({
+        where: {
+          isDeleted: true,
+          OR: [{ settlementId: { not: null } }, { originSettlementId: { not: null } }],
+        },
+      }),
       prisma.account.count({ where: { isDeleted: true } }),
       prisma.closingRate.count({ where: { isDeleted: true } }),
       prisma.script.count({ where: { isDeleted: true } }),
@@ -45,11 +52,13 @@ export class RecycleBinService {
       prisma.group.count({ where: { isDeleted: true } }),
     ]);
 
-    const all = trades + accounts + closingRates + scripts + vouchers + brokerages + expiryDates + groups;
+    const all =
+      trades + settlementTrades + accounts + closingRates + scripts + vouchers + brokerages + expiryDates + groups;
 
     return {
       all,
       trades,
+      settlementTrades,
       accounts,
       closingRates,
       scripts,
@@ -88,9 +97,15 @@ export class RecycleBinService {
 
     const items: RecycleBinItem[] = [];
 
-    // 1. TRADES
-    if (type === 'all' || type === 'trades' || type === 'trade') {
+    // 1. TRADES (Regular & Deleted Settlement Trades)
+    if (type === 'all' || type === 'trades' || type === 'trade' || type === 'settlementTrades' || type === 'settlementTrade') {
       const tradeWhere: Prisma.TradeWhereInput = { isDeleted: true };
+      if (type === 'trades' || type === 'trade') {
+        tradeWhere.settlementId = null;
+        tradeWhere.originSettlementId = null;
+      } else if (type === 'settlementTrades' || type === 'settlementTrade') {
+        tradeWhere.AND = [{ OR: [{ settlementId: { not: null } }, { originSettlementId: { not: null } }] }];
+      }
       if (hasDateFilter) tradeWhere.deletedAt = dateFilter;
       if (tradeFromDate || tradeToDate) {
         const tDateFilter: { gte?: Date; lte?: Date } = {};
@@ -127,10 +142,11 @@ export class RecycleBinService {
 
       for (const t of trades) {
         const scriptDisplay = t.script?.shortName || t.securityName || 'SCRIPT';
+        const isSettlementLinked = Boolean(t.settlementId || t.originSettlementId);
         items.push({
           id: t.id,
-          entityType: 'trade',
-          entityLabel: 'Trade',
+          entityType: isSettlementLinked ? 'settlementTrade' : 'trade',
+          entityLabel: isSettlementLinked ? 'Settlement Trade' : 'Trade',
           primaryIdentifier: t.tradeNumber || `TRD-${t.id.slice(-6).toUpperCase()}`,
           secondaryIdentifier: `${t.transactionType} ${t.quantity} ${scriptDisplay} @ ₹${t.rate}`,
           details: {
@@ -140,6 +156,8 @@ export class RecycleBinService {
             brokerName: t.broker?.name,
             script: scriptDisplay,
             tradeType: t.tradeType,
+            settlementId: t.settlementId,
+            originSettlementId: t.originSettlementId,
             transactionType: t.transactionType,
             quantity: t.quantity,
             rate: t.rate,
@@ -434,9 +452,20 @@ export class RecycleBinService {
 
   async restoreItem(entityType: string, id: string) {
     switch (entityType) {
+      case 'settlementTrade': {
+        throw new ConflictException(
+          'Cannot restore a settlement-linked trade. Revert or re-run the settlement cycle instead.'
+        );
+      }
+
       case 'trade': {
         const trade = await prisma.trade.findUnique({ where: { id } });
         if (!trade) throw new NotFoundException('Trade not found');
+        if (trade.settlementId != null || trade.originSettlementId != null) {
+          throw new ConflictException(
+            'Cannot restore trade: It belongs to a settlement cycle (settlementId or originSettlementId is set).'
+          );
+        }
         return prisma.trade.update({
           where: { id },
           data: { isDeleted: false, deletedAt: null },
@@ -562,7 +591,7 @@ export class RecycleBinService {
     const sequentialItems: Array<{ entityType: string; id: string }> = [];
 
     for (const item of items) {
-      if (item.entityType === 'trade') tradeIds.push(item.id);
+      if (item.entityType === 'trade' || item.entityType === 'settlementTrade') tradeIds.push(item.id);
       else if (item.entityType === 'closingRate') closingRateIds.push(item.id);
       else if (item.entityType === 'brokerage') brokerageIds.push(item.id);
       else sequentialItems.push(item);
@@ -571,20 +600,32 @@ export class RecycleBinService {
     if (tradeIds.length > 0) {
       const existing = await prisma.trade.findMany({
         where: { id: { in: tradeIds }, isDeleted: true },
-        select: { id: true },
+        select: { id: true, settlementId: true, originSettlementId: true },
       });
-      const existingSet = new Set(existing.map((r) => r.id));
-      if (existing.length > 0) {
+      const existingMap = new Map(existing.map((r) => [r.id, r]));
+      const restorableIds = existing
+        .filter((r) => r.settlementId == null && r.originSettlementId == null)
+        .map((r) => r.id);
+
+      if (restorableIds.length > 0) {
         await prisma.trade.updateMany({
-          where: { id: { in: existing.map((r) => r.id) }, isDeleted: true },
+          where: { id: { in: restorableIds }, isDeleted: true },
           data: { isDeleted: false, deletedAt: null },
         });
       }
+      const restorableSet = new Set(restorableIds);
       for (const id of tradeIds) {
-        if (existingSet.has(id)) {
-          results.push({ id, entityType: 'trade', success: true });
-        } else {
+        const rec = existingMap.get(id);
+        if (!rec) {
           errors.push({ id, entityType: 'trade', error: 'Trade not found or already restored' });
+        } else if (!restorableSet.has(id)) {
+          errors.push({
+            id,
+            entityType: 'trade',
+            error: 'Cannot restore trade: It belongs to a settlement cycle.',
+          });
+        } else {
+          results.push({ id, entityType: 'trade', success: true });
         }
       }
     }
@@ -651,7 +692,8 @@ export class RecycleBinService {
 
   async permanentDeleteItem(entityType: string, id: string) {
     switch (entityType) {
-      case 'trade': {
+      case 'trade':
+      case 'settlementTrade': {
         const trade = await prisma.trade.findUnique({ where: { id } });
         if (!trade || !trade.isDeleted) {
           throw new NotFoundException('Deleted trade not found in Recycle Bin');
@@ -766,7 +808,7 @@ export class RecycleBinService {
     const sequentialItems: Array<{ entityType: string; id: string }> = [];
 
     for (const item of items) {
-      if (item.entityType === 'trade') tradeIds.push(item.id);
+      if (item.entityType === 'trade' || item.entityType === 'settlementTrade') tradeIds.push(item.id);
       else if (item.entityType === 'closingRate') closingRateIds.push(item.id);
       else if (item.entityType === 'brokerage') brokerageIds.push(item.id);
       else sequentialItems.push(item);

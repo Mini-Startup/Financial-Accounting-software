@@ -336,6 +336,59 @@ export class ClosingRatesService {
     });
   }
 
+  async bulkRemove(ids: string[]) {
+    if (!ids || ids.length === 0) {
+      throw new BadRequestException('ids array is required');
+    }
+
+    const targets = await prisma.closingRate.findMany({
+      where: { id: { in: ids }, isDeleted: false },
+      select: { id: true, scriptId: true, rateDate: true },
+    });
+
+    if (targets.length === 0) {
+      return { deletedCount: 0 };
+    }
+
+    const scriptIds = Array.from(new Set(targets.map((t) => t.scriptId).filter(Boolean) as string[]));
+    if (scriptIds.length > 0) {
+      const maxRateDate = targets.reduce(
+        (max, t) => (t.rateDate > max ? t.rateDate : max),
+        targets[0].rateDate
+      );
+      const settledTrades = await prisma.trade.findMany({
+        where: {
+          isDeleted: false,
+          settlementId: { not: null },
+          scriptId: { in: scriptIds },
+          tradeDate: { lte: maxRateDate },
+        },
+        select: { scriptId: true, tradeDate: true },
+      });
+
+      const hasBlocked = targets.some(
+        (t) =>
+          t.scriptId &&
+          settledTrades.some((st) => st.scriptId === t.scriptId && st.tradeDate <= t.rateDate)
+      );
+      if (hasBlocked) {
+        throw new BadRequestException(
+          'Cannot delete Closing Rate(s): Referenced by settled trades. Revert or delete the settlement first.'
+        );
+      }
+    }
+
+    const res = await prisma.closingRate.updateMany({
+      where: { id: { in: targets.map((t) => t.id) }, isDeleted: false },
+      data: {
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+    });
+
+    return { deletedCount: res.count };
+  }
+
   async bulkUpsert(
     rates: Array<{
       exchangeId: string;

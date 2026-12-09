@@ -100,6 +100,7 @@ export interface NetPositionReportResponse {
   summary: NetPositionSummary;
   groups: NetPositionGroup[];
   lotFallbackScripts?: string[];
+  closingRateDatesUsed?: string[];
 }
 
 // ─── REPORT 2: DETAILED SETTLEMENT AUDIT REPORT ─────────────────────────────
