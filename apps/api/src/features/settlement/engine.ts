@@ -31,6 +31,20 @@ export interface SettlementError {
   message: string;
 }
 
+export interface ExpiredContractItem {
+  key: string;
+  exchangeId: string;
+  exchangeCode: string;
+  scriptShortName: string;
+  scriptFullName: string;
+  securityName: string;
+  expiry: string;
+  defaultClosingRate: number | null;
+  appliedRate: number | null;
+  affectedAccountsCount: number;
+  netQtySummary: string;
+}
+
 function parseExpiryDateString(expiryStr?: string | null): string | null {
   if (!expiryStr) return null;
   const cleaned = expiryStr.trim().split(' ')[0];
@@ -66,9 +80,13 @@ function parseExpiryDateString(expiryStr?: string | null): string | null {
 }
 
 export class SettlementEngine {
-  async computeSettlement(closingRateDateStr: string): Promise<{
+  async computeSettlement(
+    closingRateDateStr: string,
+    manualExpiryRates?: Record<string, number>
+  ): Promise<{
     preview: SettlementTradePreview[];
     errors: SettlementError[];
+    expiredContracts: ExpiredContractItem[];
     settlementFromDate: string;
     settlementToDate: string;
     unsettledTradesCount: number;
@@ -108,6 +126,7 @@ export class SettlementEngine {
       return {
         preview: [],
         errors: [],
+        expiredContracts: [],
         settlementFromDate: closingRateDateStr,
         settlementToDate: closingRateDateStr,
         unsettledTradesCount: 0,
@@ -139,11 +158,11 @@ export class SettlementEngine {
         where: {
           isDeleted: false,
           rateDate: {
-            lte: rateDateEnd,
+            gte: rateDateStart,
           },
         },
         orderBy: {
-          rateDate: 'desc',
+          rateDate: 'asc',
         },
       });
     }
@@ -152,10 +171,52 @@ export class SettlementEngine {
     for (const cr of closingRates) {
       if (cr.securityName) {
         const secUpper = cr.securityName.trim().toUpperCase();
-        closingRateMap.set(`${cr.exchangeId}_${secUpper}`, cr.rate);
+        const exKey = `${cr.exchangeId}_${secUpper}`;
+        if (!closingRateMap.has(exKey)) {
+          closingRateMap.set(exKey, cr.rate);
+        }
         if (!closingRateMap.has(secUpper)) {
           closingRateMap.set(secUpper, cr.rate);
         }
+      }
+    }
+
+    // 2b. Pre-fetch closing rates on exact expiry dates for expired contracts
+    const expiredDateIsos = new Set<string>();
+    for (const t of unsettledTrades) {
+      const pExp = parseExpiryDateString(t.expiry);
+      if (pExp && pExp <= closingRateDateStr) {
+        expiredDateIsos.add(pExp);
+      }
+    }
+
+    const expiryClosingRateMap = new Map<string, number>();
+    if (expiredDateIsos.size > 0) {
+      const sortedExpDates = Array.from(expiredDateIsos).sort();
+      const minExpStart = new Date(sortedExpDates[0]);
+      minExpStart.setUTCHours(0, 0, 0, 0);
+      const maxExpEnd = new Date(sortedExpDates[sortedExpDates.length - 1]);
+      maxExpEnd.setUTCHours(23, 59, 59, 999);
+
+      const expClosingRates = await prisma.closingRate.findMany({
+        where: {
+          isDeleted: false,
+          rateDate: {
+            gte: minExpStart,
+            lte: maxExpEnd,
+          },
+        },
+      });
+
+      for (const cr of expClosingRates) {
+        if (!cr.securityName) continue;
+        const rateIso = cr.rateDate.toISOString().split('T')[0];
+        if (!expiredDateIsos.has(rateIso)) continue;
+        const secUpper = cr.securityName.trim().toUpperCase();
+        const exKey = `${cr.exchangeId}_${secUpper}_${rateIso}`;
+        const fallbackKey = `${secUpper}_${rateIso}`;
+        if (!expiryClosingRateMap.has(exKey)) expiryClosingRateMap.set(exKey, cr.rate);
+        if (!expiryClosingRateMap.has(fallbackKey)) expiryClosingRateMap.set(fallbackKey, cr.rate);
       }
     }
 
@@ -181,6 +242,13 @@ export class SettlementEngine {
 
     const preview: SettlementTradePreview[] = [];
     const errors: SettlementError[] = [];
+    const expiredContractsMap = new Map<
+      string,
+      {
+        item: ExpiredContractItem;
+        netQtyParts: string[];
+      }
+    >();
 
     // 4. Process each group
     for (const groupTrades of Array.from(groups.values())) {
@@ -217,30 +285,9 @@ export class SettlementEngine {
         continue;
       }
 
-      // Check closing rate
-      const closingRate =
-        closingRateMap.get(`${first.exchangeId}_${secName.toUpperCase()}`) ??
-        closingRateMap.get(secName.toUpperCase()) ??
-        null;
-
-      if (closingRate == null) {
-        errors.push({
-          securityName: secName,
-          expiry: first.expiry,
-          message: `Missing closing rate for security '${secName}' on settlement date ${closingRateDateStr}.`,
-        });
-        continue;
-      }
-
-      // Check expiry date
+      // Check expiry date first
       const parsedExpiry = parseExpiryDateString(first.expiry);
-      let isExpired = false;
-
-      if (parsedExpiry) {
-        if (parsedExpiry <= closingRateDateStr) {
-          isExpired = true;
-        }
-      }
+      const isExpired = Boolean(parsedExpiry && parsedExpiry <= closingRateDateStr);
 
       const cfType = netQty > 0 ? 'SELL' : 'BUY';
       const bfType = netQty > 0 ? 'BUY' : 'SELL';
@@ -253,31 +300,91 @@ export class SettlementEngine {
           : 1;
       const currencyCode = (first.currencyCode || first.script.currency?.code || 'USD').toUpperCase();
 
-      if (isExpired) {
-        // ── SETTLEMENT TRADE (No BF next day) ──
-        preview.push({
-          tradeType: 'SETTLEMENT',
-          tradeDate: closingRateDateStr,
-          accountId: first.accountId,
-          accountCode: first.account.code,
-          accountName: first.account.name,
-          brokerId: first.brokerId,
-          brokerCode: first.broker?.code || null,
-          brokerName: first.broker?.name || null,
-          scriptId: first.scriptId,
-          scriptShortName: first.script.shortName,
-          scriptFullName: first.script.fullName,
-          exchangeId: first.exchangeId,
-          exchangeCode: first.exchange.code,
-          securityName: secName,
-          transactionType: cfType,
-          quantity: absQty,
-          marketLot: effectiveMarketLot,
-          rate: closingRate,
-          expiry: first.expiry,
-          currencyCode,
-        });
+      if (isExpired && parsedExpiry) {
+        const expKey = `${first.exchangeId}_${secName.toUpperCase()}`;
+        const defaultExpiryRate =
+          expiryClosingRateMap.get(`${first.exchangeId}_${secName.toUpperCase()}_${parsedExpiry}`) ??
+          expiryClosingRateMap.get(`${secName.toUpperCase()}_${parsedExpiry}`) ??
+          (parsedExpiry === closingRateDateStr
+            ? closingRateMap.get(`${first.exchangeId}_${secName.toUpperCase()}`) ??
+              closingRateMap.get(secName.toUpperCase()) ??
+              null
+            : null);
+
+        const manualRateRaw = manualExpiryRates?.[expKey];
+        const manualRate =
+          manualRateRaw !== undefined && manualRateRaw !== null && Number(manualRateRaw) > 0
+            ? Number(manualRateRaw)
+            : null;
+        const appliedRate = manualRate ?? defaultExpiryRate;
+
+        const qtyTag = `${first.account.code}: ${netQty > 0 ? '+' : '-'}${absQty}`;
+        const existingExp = expiredContractsMap.get(expKey);
+        if (!existingExp) {
+          expiredContractsMap.set(expKey, {
+            item: {
+              key: expKey,
+              exchangeId: first.exchangeId,
+              exchangeCode: first.exchange.code,
+              scriptShortName: first.script.shortName,
+              scriptFullName: first.script.fullName,
+              securityName: secName,
+              expiry: parsedExpiry,
+              defaultClosingRate: defaultExpiryRate,
+              appliedRate,
+              affectedAccountsCount: 1,
+              netQtySummary: qtyTag,
+            },
+            netQtyParts: [qtyTag],
+          });
+        } else {
+          existingExp.item.affectedAccountsCount += 1;
+          existingExp.netQtyParts.push(qtyTag);
+          existingExp.item.netQtySummary = existingExp.netQtyParts.slice(0, 4).join(', ') +
+            (existingExp.netQtyParts.length > 4 ? ` (+${existingExp.netQtyParts.length - 4} more)` : '');
+        }
+
+        if (appliedRate != null && appliedRate > 0) {
+          // ── SETTLEMENT TRADE (No BF next day) ──
+          preview.push({
+            tradeType: 'SETTLEMENT',
+            tradeDate: closingRateDateStr,
+            accountId: first.accountId,
+            accountCode: first.account.code,
+            accountName: first.account.name,
+            brokerId: first.brokerId,
+            brokerCode: first.broker?.code || null,
+            brokerName: first.broker?.name || null,
+            scriptId: first.scriptId,
+            scriptShortName: first.script.shortName,
+            scriptFullName: first.script.fullName,
+            exchangeId: first.exchangeId,
+            exchangeCode: first.exchange.code,
+            securityName: secName,
+            transactionType: cfType,
+            quantity: absQty,
+            marketLot: effectiveMarketLot,
+            rate: appliedRate,
+            expiry: first.expiry,
+            currencyCode,
+          });
+        }
       } else {
+        // Non-expired position: require same-day or future closing rate for CF + BF
+        const closingRate =
+          closingRateMap.get(`${first.exchangeId}_${secName.toUpperCase()}`) ??
+          closingRateMap.get(secName.toUpperCase()) ??
+          null;
+
+        if (closingRate == null) {
+          errors.push({
+            securityName: secName,
+            expiry: first.expiry,
+            message: `Missing closing rate for security '${secName}' on settlement date ${closingRateDateStr}.`,
+          });
+          continue;
+        }
+
         // ── CARRY FORWARD TRADE (Same Day) ──
         preview.push({
           tradeType: 'CARRY_FORWARD',
@@ -328,9 +435,18 @@ export class SettlementEngine {
       }
     }
 
+    const expiredContracts = Array.from(expiredContractsMap.values())
+      .map((e) => e.item)
+      .sort(
+        (a, b) =>
+          a.scriptShortName.localeCompare(b.scriptShortName, undefined, { sensitivity: 'base', numeric: true }) ||
+          a.expiry.localeCompare(b.expiry)
+      );
+
     return {
       preview,
       errors,
+      expiredContracts,
       settlementFromDate,
       settlementToDate: closingRateDateStr,
       unsettledTradesCount: unsettledTrades.length,
@@ -338,12 +454,21 @@ export class SettlementEngine {
     };
   }
 
-  async executeSettlement(closingRateDateStr: string) {
-    const computed = await this.computeSettlement(closingRateDateStr);
+  async executeSettlement(closingRateDateStr: string, manualExpiryRates?: Record<string, number>) {
+    const computed = await this.computeSettlement(closingRateDateStr, manualExpiryRates);
 
     if (computed.errors.length > 0) {
       throw new BadRequestException(
         `Cannot execute settlement: ${computed.errors.map((e) => e.message).join('; ')}`
+      );
+    }
+
+    const unpricedExpired = computed.expiredContracts.filter((c) => !c.appliedRate || c.appliedRate <= 0);
+    if (unpricedExpired.length > 0) {
+      throw new BadRequestException(
+        `Please enter settlement price for expired contract(s): ${unpricedExpired
+          .map((c) => `${c.exchangeCode} ${c.scriptShortName} (${c.expiry})`)
+          .join(', ')}`
       );
     }
 
@@ -368,9 +493,19 @@ export class SettlementEngine {
 
     return await prisma.$transaction(
       async (tx) => {
-        // 1. Create Settlement master record
-        const count = await tx.settlement.count();
-        const settlementName = `Settlement ${count + 1}`;
+        // 1. Create Settlement master record (monotonically increasing number, never reusing deleted names)
+        const existingSettlements = await tx.settlement.findMany({
+          select: { name: true },
+        });
+        let maxNum = 0;
+        for (const s of existingSettlements) {
+          const m = s.name.match(/^Settlement\s+(\d+)$/i);
+          if (m) {
+            const n = parseInt(m[1], 10);
+            if (n > maxNum) maxNum = n;
+          }
+        }
+        const settlementName = `Settlement ${maxNum + 1}`;
 
         const settlement = await tx.settlement.create({
           data: {

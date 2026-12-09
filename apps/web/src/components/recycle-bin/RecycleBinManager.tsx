@@ -36,6 +36,7 @@ export interface RecycleBinItem {
   id: string;
   entityType:
     | 'trade'
+    | 'settlementTrade'
     | 'account'
     | 'closingRate'
     | 'script'
@@ -54,6 +55,7 @@ export interface RecycleBinItem {
 interface RecycleBinCounts {
   all: number;
   trades: number;
+  settlementTrades?: number;
   accounts: number;
   closingRates: number;
   scripts: number;
@@ -173,7 +175,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
       if (searchQuery.trim()) params.set('search', searchQuery.trim());
       if (fromDate) params.set('fromDate', fromDate);
       if (toDate || fromDate) params.set('toDate', toDate || fromDate);
-      if (activeTab === 'trades') {
+      if (activeTab === 'trades' || activeTab === 'settlementTrades') {
         if (tradeFromDate) params.set('tradeFromDate', tradeFromDate);
         if (tradeToDate || tradeFromDate) params.set('tradeToDate', tradeToDate || tradeFromDate);
       }
@@ -225,7 +227,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
         a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
       );
 
-    const tradeItems = items.filter((i) => i.entityType === 'trade');
+    const tradeItems = items.filter((i) => i.entityType === 'trade' || i.entityType === 'settlementTrade');
     const accountItems = items.filter((i) => i.entityType === 'account');
     const rateItems = items.filter((i) => i.entityType === 'closingRate');
     const scriptItems = items.filter((i) => i.entityType === 'script');
@@ -262,7 +264,10 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
   // Apply contextual entity filters + sorting client-side
   const filteredItems = useMemo(() => {
     const result = items.filter((item) => {
-      if (activeTab === 'trades' && item.entityType === 'trade') {
+      if (
+        (activeTab === 'trades' && item.entityType === 'trade') ||
+        (activeTab === 'settlementTrades' && item.entityType === 'settlementTrade')
+      ) {
         const tDateIso = formatDateForInput(item.details.tradeDate);
         if (tradeFromDate && !tradeToDate) {
           if (tDateIso !== tradeFromDate) return false;
@@ -595,6 +600,10 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
         cls: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
         icon: <TrendingUp className="w-3 h-3 text-indigo-600" />,
       },
+      settlementTrade: {
+        cls: 'bg-amber-50 text-amber-800 border-amber-200/80',
+        icon: <TrendingUp className="w-3 h-3 text-amber-600" />,
+      },
       account: {
         cls: 'bg-blue-50 text-blue-700 border-blue-200/80',
         icon: <Building2 className="w-3 h-3 text-blue-600" />,
@@ -641,6 +650,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
   const tabs = [
     { id: 'all', label: 'All Items', count: counts.all, icon: Trash2 },
     { id: 'trades', label: 'Trades', count: counts.trades, icon: TrendingUp },
+    { id: 'settlementTrades', label: 'Deleted Settlement Trades', count: counts.settlementTrades || 0, icon: Layers2 },
     { id: 'accounts', label: 'Clients & Brokers', count: counts.accounts, icon: Building2 },
     { id: 'closingRates', label: 'Closing Rates', count: counts.closingRates, icon: FileSpreadsheet },
     { id: 'scripts', label: 'Scripts', count: counts.scripts, icon: Layers },
@@ -802,7 +812,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
               <span>{tabs.find((t) => t.id === activeTab)?.label} Filters:</span>
             </span>
 
-            {activeTab === 'trades' && (
+            {(activeTab === 'trades' || activeTab === 'settlementTrades') && (
               <>
                 <div className="flex items-center gap-1.5">
                   <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">Trade Date:</span>
@@ -1081,14 +1091,16 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
               >
                 Clear
               </button>
-              <button
-                type="button"
-                onClick={() => setIsBulkRestoreOpen(true)}
-                className="h-7 px-3.5 bg-[#2652C8] hover:bg-[#1E42A8] text-white text-xs font-semibold rounded-full shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
-              >
-                <RotateCcw className="w-3 h-3 stroke-[2.5]" />
-                <span>Restore Selected</span>
-              </button>
+              {items.some((i) => selectedIds.has(i.id) && i.entityType !== 'settlementTrade') && (
+                <button
+                  type="button"
+                  onClick={() => setIsBulkRestoreOpen(true)}
+                  className="h-7 px-3.5 bg-[#2652C8] hover:bg-[#1E42A8] text-white text-xs font-semibold rounded-full shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                >
+                  <RotateCcw className="w-3 h-3 stroke-[2.5]" />
+                  <span>Restore Selected</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setIsBulkDeleteOpen(true)}
@@ -1221,7 +1233,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-                          {item.entityType === 'trade' && (
+                          {(item.entityType === 'trade' || item.entityType === 'settlementTrade') && (
                             <>
                               {item.details.tradeDate && (
                                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono text-[11px]">
@@ -1347,16 +1359,18 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          <UniversalTooltip content={`Restore ${item.primaryIdentifier} back to active records`}>
-                            <button
-                              type="button"
-                              onClick={() => setSingleRestoreTarget(item)}
-                              className="h-8 px-3 rounded-full border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#2652C8] text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5 stroke-[2.2]" />
-                              <span>Restore</span>
-                            </button>
-                          </UniversalTooltip>
+                          {item.entityType !== 'settlementTrade' && (
+                            <UniversalTooltip content={`Restore ${item.primaryIdentifier} back to active records`}>
+                              <button
+                                type="button"
+                                onClick={() => setSingleRestoreTarget(item)}
+                                className="h-8 px-3 rounded-full border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#2652C8] text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5 stroke-[2.2]" />
+                                <span>Restore</span>
+                              </button>
+                            </UniversalTooltip>
+                          )}
                           <UniversalTooltip content={`Permanently delete ${item.primaryIdentifier} from database`}>
                             <button
                               type="button"

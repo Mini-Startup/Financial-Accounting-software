@@ -17,6 +17,10 @@ interface SettlementPreviewModalProps {
   onClose: () => void;
   onConfirmExecute: () => void;
   isExecuting: boolean;
+  manualExpiryRates: Record<string, number>;
+  onManualExpiryRateChange: (key: string, value: number | null) => void;
+  onRecalculatePreview: (rates: Record<string, number>) => void;
+  isRecalculating?: boolean;
 }
 
 export function SettlementPreviewModal({
@@ -24,6 +28,10 @@ export function SettlementPreviewModal({
   onClose,
   onConfirmExecute,
   isExecuting,
+  manualExpiryRates,
+  onManualExpiryRateChange,
+  onRecalculatePreview,
+  isRecalculating = false,
 }: SettlementPreviewModalProps) {
   useScrollLock(true);
   const [activeTab, setActiveTab] = useState<'SETTLEMENT' | 'CF' | 'BF'>('SETTLEMENT');
@@ -37,6 +45,20 @@ export function SettlementPreviewModal({
   const settlementTrades = data.preview.filter((t) => t.tradeType === 'SETTLEMENT');
 
   const hasBlockingErrors = data.errors && data.errors.length > 0;
+  const expiredContracts = data.expiredContracts || [];
+  const hasUnpricedExpiredContracts = expiredContracts.some(
+    (c) => !c.appliedRate || c.appliedRate <= 0
+  );
+  const hasPendingRateEdits = expiredContracts.some((c) => {
+    const edited = manualExpiryRates[c.key];
+    return edited !== undefined && edited > 0 && edited !== c.appliedRate;
+  });
+  const canExecute =
+    !hasBlockingErrors &&
+    !hasUnpricedExpiredContracts &&
+    !hasPendingRateEdits &&
+    !isExecuting &&
+    !isRecalculating;
 
   const activeTrades = activeTab === 'SETTLEMENT' 
     ? settlementTrades 
@@ -110,6 +132,113 @@ export function SettlementPreviewModal({
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* ── Expired Contracts — Settlement Price (ST) ─────────────────── */}
+          {expiredContracts.length > 0 && (
+            <div className="bg-amber-50/70 border border-amber-200/90 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-bold text-amber-950">
+                    Expired Contracts — Settlement Price (ST)
+                  </h4>
+                  <p className="text-xs text-amber-800/90 mt-0.5">
+                    Contracts expired on or before the closing rate date generate Settlement Trades (ST) instead of CF/BF. Pre-filled closing rates are shown if available; enter or adjust prices and recalculate.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRecalculatePreview(manualExpiryRates)}
+                  disabled={isRecalculating || isExecuting}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={cn('w-3.5 h-3.5', isRecalculating && 'animate-spin')} />
+                  <span>{isRecalculating ? 'Recalculating…' : 'Apply & Recalculate Preview'}</span>
+                </button>
+              </div>
+
+              <div className="bg-white border border-amber-200/80 rounded-xl overflow-hidden">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-amber-50/60 border-b border-amber-200/70 text-[10px] font-bold text-amber-900 uppercase tracking-wider">
+                      <th className="py-2 px-3">Contract</th>
+                      <th className="py-2 px-3">Expiry</th>
+                      <th className="py-2 px-3">Open Positions</th>
+                      <th className="py-2 px-3 text-right">Expiry Closing Rate</th>
+                      <th className="py-2 px-3 text-right w-44">Settlement Price (ST)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-amber-100 text-xs">
+                    {expiredContracts.map((item) => {
+                      const inputVal =
+                        manualExpiryRates[item.key] !== undefined
+                          ? String(manualExpiryRates[item.key])
+                          : item.appliedRate !== null && item.appliedRate !== undefined
+                            ? String(item.appliedRate)
+                            : '';
+                      const isMissing = !item.appliedRate || item.appliedRate <= 0;
+                      return (
+                        <tr key={item.key} className="hover:bg-amber-50/30">
+                          <td className="py-2.5 px-3">
+                            <span className="font-bold text-slate-900">
+                              {item.exchangeCode} • {item.scriptShortName}
+                            </span>
+                            {item.scriptFullName && (
+                              <span className="block text-[11px] text-slate-500">
+                                {item.scriptFullName}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-700">{item.expiry}</td>
+                          <td className="py-2.5 px-3 text-slate-700">
+                            <span className="font-semibold">{item.affectedAccountsCount}</span>{' '}
+                            {item.affectedAccountsCount === 1 ? 'account' : 'accounts'}
+                            <span className="block text-[11px] font-mono text-slate-500">
+                              {item.netQtySummary}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-600">
+                            {item.defaultClosingRate !== null
+                              ? item.defaultClosingRate.toLocaleString('en-IN', {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 4,
+                                })
+                              : 'Not in Closing Rates'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              placeholder="Enter rate"
+                              value={inputVal}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (raw === '') {
+                                  onManualExpiryRateChange(item.key, null);
+                                } else {
+                                  const num = Number(raw);
+                                  onManualExpiryRateChange(
+                                    item.key,
+                                    Number.isFinite(num) ? num : null
+                                  );
+                                }
+                              }}
+                              className={cn(
+                                'w-36 px-2.5 py-1.5 text-right font-mono text-xs rounded-lg border focus:outline-none focus:ring-2',
+                                isMissing && !manualExpiryRates[item.key]
+                                  ? 'border-rose-300 bg-rose-50/60 focus:ring-rose-500/20 focus:border-rose-500'
+                                  : 'border-slate-300 bg-white focus:ring-blue-500/20 focus:border-blue-500'
+                              )}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
@@ -327,6 +456,16 @@ export function SettlementPreviewModal({
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
                 Execution Blocked by Missing Rates
               </span>
+            ) : hasUnpricedExpiredContracts ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100/80 text-amber-900 border border-amber-200">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                Enter Settlement Price for Expired Contracts &amp; Recalculate
+              </span>
+            ) : hasPendingRateEdits ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100/80 text-amber-900 border border-amber-200">
+                <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
+                Click Apply &amp; Recalculate Preview to Update ST Trades
+              </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100/80 text-emerald-800 border border-emerald-200">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -347,7 +486,7 @@ export function SettlementPreviewModal({
             <button
               type="button"
               onClick={onConfirmExecute}
-              disabled={hasBlockingErrors || isExecuting}
+              disabled={!canExecute}
               className="px-5 py-2.5 bg-[#2652C8] hover:bg-[#1E40AF] text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
             >
               {isExecuting ? (

@@ -34,12 +34,12 @@ export class SettlementService {
     });
   }
 
-  async previewSettlement(closingRateDate: string) {
-    return settlementEngine.computeSettlement(closingRateDate);
+  async previewSettlement(closingRateDate: string, manualExpiryRates?: Record<string, number>) {
+    return settlementEngine.computeSettlement(closingRateDate, manualExpiryRates);
   }
 
-  async executeSettlement(closingRateDate: string) {
-    return settlementEngine.executeSettlement(closingRateDate);
+  async executeSettlement(closingRateDate: string, manualExpiryRates?: Record<string, number>) {
+    return settlementEngine.executeSettlement(closingRateDate, manualExpiryRates);
   }
 
   async generateSummary(fromDate?: string, toDate?: string, settlementId?: string | null) {
@@ -434,22 +434,11 @@ export class SettlementService {
     return await prisma.$transaction(
       async (tx) => {
         const now = new Date();
-        // 3. Soft delete all generated trades created by this settlement
+        // 3. Soft delete ONLY system-generated trades created by this settlement (originSettlementId === settlementId)
         const deletedGenerated = await tx.trade.updateMany({
           where: {
             isDeleted: false,
-            OR: [
-              { originSettlementId: settlementId },
-              {
-                settlementId: settlementId,
-                tradeType: { in: ['CARRY_FORWARD', 'BACK_FORWARD', 'SETTLEMENT'] },
-              },
-              {
-                settlementId: null,
-                tradeType: 'BACK_FORWARD',
-                remarks: { contains: settlement.name },
-              },
-            ],
+            originSettlementId: settlementId,
           },
           data: {
             isDeleted: true,
@@ -457,7 +446,7 @@ export class SettlementService {
           },
         });
 
-        // 4. Un-tag original trades: revert settlementId = null for remaining trades tagged with this settlement
+        // 4. Un-tag all remaining trades settled in this cycle (including prior-cycle BF & manual trades)
         const untagged = await tx.trade.updateMany({
           where: {
             settlementId: settlementId,
@@ -468,17 +457,13 @@ export class SettlementService {
           },
         });
 
-        // 5. Soft delete all ledger entries that reference this settlement
+        // 5. Soft delete all ledger entries linked by settlementId or referenceId
         const deletedLedger = await tx.ledger.updateMany({
           where: {
             isDeleted: false,
             OR: [
               { settlementId: settlementId },
               { referenceId: settlementId },
-              {
-                entryType: 'SETTLEMENT',
-                description: { contains: settlement.name },
-              },
             ],
           },
           data: {
