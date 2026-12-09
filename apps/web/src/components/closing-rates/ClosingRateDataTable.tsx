@@ -68,7 +68,7 @@ export function ClosingRateDataTable({
     onConfirm: () => {},
   });
 
-  useMemo(() => {
+  useEffect(() => {
     setRatesList(initialClosingRates);
   }, [initialClosingRates]);
 
@@ -263,6 +263,12 @@ export function ClosingRateDataTable({
             method: 'DELETE',
           });
           if (res.ok) {
+            setRatesList((prev) => prev.filter((r) => r.id !== id));
+            setSelectedIds((prev) => {
+              const next = new Set(prev);
+              next.delete(id);
+              return next;
+            });
             toast.success('Closing rate deleted');
             router.refresh();
           } else {
@@ -294,6 +300,8 @@ export function ClosingRateDataTable({
               })
             )
           );
+          const deletedSet = new Set(ids);
+          setRatesList((prev) => prev.filter((r) => !deletedSet.has(r.id)));
           toast.success(`${count} closing rates deleted successfully`);
           setSelectedIds(new Set());
           router.refresh();
