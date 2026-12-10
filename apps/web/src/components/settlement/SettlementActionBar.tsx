@@ -1,7 +1,7 @@
 'use client';
 
 import { Calculator, Zap, Trash2, Layers, RefreshCw } from 'lucide-react';
-import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
+import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
 import type { SettlementRecord } from './types';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
 import { cn } from '@/utils/cn';
@@ -10,6 +10,7 @@ interface SettlementActionBarProps {
   selectedSettlementId: string;
   reportDate: string;
   setReportDate: (d: string) => void;
+  closingRateDates: string[];
   onGenerate: (e?: React.FormEvent) => void;
   onOpenPreview: () => void;
   loading: boolean;
@@ -29,6 +30,7 @@ export function SettlementActionBar({
   selectedSettlementId,
   reportDate,
   setReportDate,
+  closingRateDates,
   onGenerate,
   onOpenPreview,
   loading,
@@ -47,6 +49,12 @@ export function SettlementActionBar({
 
   const formatDateStr = (dateStr: string) => formatDateToDDMMYY(dateStr);
 
+  const closingRateDateOptions = closingRateDates.map((d, idx) => ({
+    value: d,
+    label: formatDateToDDMMYY(d),
+    sublabel: idx === 0 ? 'Latest available' : undefined,
+  }));
+
   return (
     <div className="space-y-4">
       {selectedSettlementId === 'LIVE' ? (
@@ -57,13 +65,15 @@ export function SettlementActionBar({
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                 Closing Rate Cutoff Date <span className="text-rose-500 font-bold">*</span>
               </label>
-              <UniversalDatePicker
+              <UniversalDropdown
                 value={reportDate}
+                options={closingRateDateOptions}
                 onChange={(d) => setReportDate(d)}
-                placeholder="DD-MM-YY"
+                placeholder={closingRateDates.length === 0 ? 'No closing rate dates found' : 'Select Closing Rate Date'}
+                disabled={closingRateDates.length === 0}
               />
               <p className="text-[11px] text-slate-400 mt-1">
-                Settles contracts and evaluates MTM rates on or prior to this cutoff date.
+                Select an existing closing rate date from DB. Settles expired contracts (ST) and evaluates MTM rates.
               </p>
             </div>
 

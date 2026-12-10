@@ -4,6 +4,15 @@ import { requirePermission } from '../../middleware/auth';
 
 const router = Router();
 
+router.get('/closing-rate-dates', requirePermission('SETTLEMENT', 'VIEW'), async (_req, res, next) => {
+  try {
+    const dates = await settlementService.getClosingRateDates();
+    res.json(dates);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get(['/settlements', '/list'], requirePermission('SETTLEMENT', 'VIEW'), async (_req, res, next) => {
   try {
     const result = await settlementService.listSettlements();

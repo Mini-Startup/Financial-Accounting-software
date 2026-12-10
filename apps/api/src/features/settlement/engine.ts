@@ -45,7 +45,7 @@ export interface ExpiredContractItem {
   netQtySummary: string;
 }
 
-function parseExpiryDateString(expiryStr?: string | null): string | null {
+export function parseExpiryDateString(expiryStr?: string | null): string | null {
   if (!expiryStr) return null;
   const cleaned = expiryStr.trim().split(' ')[0];
   if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;

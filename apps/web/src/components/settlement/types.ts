@@ -12,6 +12,7 @@ export interface SettlementItem {
   currencyCode?: string;
   currencySymbol?: string;
   expiry: string | null;
+  isSettling?: boolean;
   marketLot?: number;
   buyQty: number;
   buyVal: number;

@@ -25,6 +25,7 @@ export default function SettlementPage() {
   const canExecuteSettlement = hasPermission('SETTLEMENT', 'EXECUTE');
 
   const [reportDate, setReportDate] = useState('');
+  const [closingRateDates, setClosingRateDates] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [summaryData, setSummaryData] = useState<SettlementItem[]>([]);
   const [hasGenerated, setHasGenerated] = useState(false);
@@ -68,14 +69,23 @@ export default function SettlementPage() {
   };
 
   useEffect(() => {
-    const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
-    setReportDate(todayStr);
+    const todayStr = new Date().toISOString().split('T')[0];
     fetchSettlementsList();
 
-    // Automatically load live data on landing
     setLoading(true);
-    fetchSettlementSummary(todayStr, 'LIVE')
+    apiFetch('/settlement/closing-rate-dates')
+      .then(async (res) => {
+        if (!res.ok) return [];
+        const dates = await res.json();
+        return Array.isArray(dates) ? (dates as string[]) : [];
+      })
+      .catch(() => [] as string[])
+      .then((dates) => {
+        setClosingRateDates(dates);
+        const initialDate = dates[0] || todayStr;
+        setReportDate(initialDate);
+        return fetchSettlementSummary(initialDate, 'LIVE');
+      })
       .catch((err) => {
         console.error('Failed to auto-load live settlement data:', err);
       })
@@ -516,6 +526,7 @@ export default function SettlementPage() {
         selectedSettlementId={selectedSettlementId}
         reportDate={reportDate}
         setReportDate={setReportDate}
+        closingRateDates={closingRateDates}
         onGenerate={handleGenerate}
         onOpenPreview={handleOpenSettlementPreview}
         loading={loading}
