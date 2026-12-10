@@ -1,5 +1,5 @@
 import { prisma } from '../../database';
-import { settlementEngine } from './engine';
+import { settlementEngine, parseExpiryDateString } from './engine';
 import { deriveSecurityName } from './utils';
 
 export class SettlementService {
@@ -40,6 +40,18 @@ export class SettlementService {
 
   async executeSettlement(closingRateDate: string, manualExpiryRates?: Record<string, number>) {
     return settlementEngine.executeSettlement(closingRateDate, manualExpiryRates);
+  }
+
+  async getClosingRateDates(): Promise<string[]> {
+    const rows = await prisma.closingRate.findMany({
+      where: { isDeleted: false },
+      select: { rateDate: true },
+      distinct: ['rateDate'],
+      orderBy: { rateDate: 'desc' },
+    });
+    return Array.from(
+      new Set(rows.map((r) => r.rateDate.toISOString().split('T')[0]))
+    ).sort((a, b) => b.localeCompare(a));
   }
 
   async generateSummary(fromDate?: string, toDate?: string, settlementId?: string | null) {
@@ -227,6 +239,7 @@ export class SettlementService {
 
     let closingRates = await prisma.closingRate.findMany({
       where: {
+        isDeleted: false,
         rateDate: {
           gte: rateDateStart,
           lte: rateDateEnd,
@@ -262,6 +275,10 @@ export class SettlementService {
       }
     }
 
+    const cutoffDateStr = effectiveToDate
+      ? effectiveToDate.split('T')[0]
+      : new Date().toISOString().split('T')[0];
+
     const summary: Array<{
       accountId: string;
       accountCode: string;
@@ -276,6 +293,7 @@ export class SettlementService {
       currencyCode: string;
       currencySymbol: string;
       expiry: string | null;
+      isSettling: boolean;
       marketLot: number;
       buyQty: number;
       buyAvgRate: number;
@@ -340,6 +358,9 @@ export class SettlementService {
       const unrealizedPnL = closingRate && netQty !== 0 ? netQty * (closingRate - netAvgRate) * marketLot : 0;
       const grossPnL = realizedPnL + unrealizedPnL;
 
+      const parsedExpiry = parseExpiryDateString(firstLeg.expiry);
+      const isSettling = Boolean(parsedExpiry && parsedExpiry <= cutoffDateStr);
+
       summary.push({
         accountId: firstLeg.accountId,
         accountCode: firstLeg.accountCode,
@@ -354,6 +375,7 @@ export class SettlementService {
         currencyCode: firstLeg.currencyCode,
         currencySymbol: firstLeg.currencySymbol,
         expiry: firstLeg.expiry,
+        isSettling,
         marketLot,
         buyQty,
         buyAvgRate: Number(buyAvgRate.toFixed(4)),

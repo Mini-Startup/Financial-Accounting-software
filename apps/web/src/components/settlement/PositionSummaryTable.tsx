@@ -189,6 +189,11 @@ export function PositionSummaryTable({
             />
           </div>
 
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-xl border border-amber-200">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            Settling Today (ST)
+          </span>
+
           <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 font-mono shadow-2xs">
             {filteredRows.length} rows
           </span>
@@ -265,7 +270,12 @@ export function PositionSummaryTable({
                   return (
                     <tr
                       key={`${item.accountId}_${item.scriptId}_${idx}`}
-                      className="hover:bg-blue-50/30 transition-colors"
+                      className={cn(
+                        'transition-colors',
+                        item.isSettling
+                          ? 'bg-amber-50/80 hover:bg-amber-100/60'
+                          : 'hover:bg-blue-50/30'
+                      )}
                     >
                       {/* Party */}
                       <td className="py-2.5 px-3.5">
@@ -301,8 +311,15 @@ export function PositionSummaryTable({
                       </td>
 
                       {/* Expiry */}
-                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
-                        {formatDateToDDMMYY(item.expiry) || '—'}
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <span>{formatDateToDDMMYY(item.expiry) || '—'}</span>
+                          {item.isSettling && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold uppercase tracking-wider">
+                              ST
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Market Lot */}
