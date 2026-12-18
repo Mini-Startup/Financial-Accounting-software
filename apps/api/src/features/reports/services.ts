@@ -297,21 +297,23 @@ export class ReportsService {
         }
 
         const isMissingRate = closingRate === null || closingRate === undefined;
-        if (isMissingRate) {
+        if (isMissingRate && netQty !== 0) {
           missingClosingRatesCount++;
         }
 
-        // Market Value & Unrealized PnL
+        // Market Value (Exposure) & Total Profit/Loss
+        // - Flat positions (netQty === 0) contribute 0 to Exposure/+Expo/-Expo,
+        //   but still realize Profit/Loss = sellValue - buyValue!
+        // - Open positions with closing rate use universal P&L: (sellValue - buyValue) + (netQty * marketLot * closingRate).
         let marketValue = 0;
         let unrealizedPnL = 0;
 
-        if (!isMissingRate && closingRate !== null) {
+        if (netQty === 0) {
+          marketValue = 0;
+          unrealizedPnL = roundTo(sellValue - buyValue, 2);
+        } else if (!isMissingRate && closingRate !== null) {
           marketValue = roundTo(totalUnits * closingRate, 2);
-          if (netQty > 0) {
-            unrealizedPnL = roundTo((closingRate - netAvgRate) * totalUnits, 2);
-          } else if (netQty < 0) {
-            unrealizedPnL = roundTo((netAvgRate - closingRate) * totalUnits, 2);
-          }
+          unrealizedPnL = roundTo(sellValue - buyValue + netQty * marketLot * closingRate, 2);
         }
 
         const mtmDiff = closingRate !== null ? roundTo(closingRate - netAvgRate, 4) : 0;
