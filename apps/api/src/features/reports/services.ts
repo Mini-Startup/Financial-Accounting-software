@@ -168,9 +168,46 @@ export class ReportsService {
       grp.trades.push(t);
     }
 
-    let missingClosingRatesCount = 0;
+    const missingClosingRatesCount_placeholder = 0;
+    let missingClosingRatesCount = missingClosingRatesCount_placeholder;
     const resultGroups: NetPositionGroup[] = [];
     const lotFallbackScripts = new Set<string>();
+
+    // Pre-fetch pending ledger balances for all Client/Broker party groups up to asOfBoundary
+    const partyLedgerMap = new Map<string, number>();
+    if (groupBy === 'CLIENT' || groupBy === 'BROKER') {
+      const partyIds = Array.from(groupMap.keys()).filter((id) => id && id !== 'DIRECT');
+      if (partyIds.length > 0) {
+        const ledgerSums = await prisma.ledger.groupBy({
+          by: ['accountId'],
+          where: {
+            accountId: { in: partyIds },
+            isDeleted: false,
+            date: { lte: asOfBoundary },
+          },
+          _sum: { amount: true },
+        });
+        for (const row of ledgerSums) {
+          partyLedgerMap.set(row.accountId, Number(row._sum.amount || 0));
+        }
+      }
+    }
+
+    const parseExpiryTimestamp = (expiryStr?: string | null): number => {
+      if (!expiryStr) return 0;
+      const cleaned = expiryStr.trim().split(' ')[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) {
+        return new Date(cleaned).getTime() || 0;
+      }
+      const ddmmyy = cleaned.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+      if (ddmmyy) {
+        let y = parseInt(ddmmyy[3], 10);
+        if (y < 100) y += 2000;
+        return new Date(Date.UTC(y, parseInt(ddmmyy[2], 10) - 1, parseInt(ddmmyy[1], 10))).getTime() || 0;
+      }
+      const t = new Date(cleaned).getTime();
+      return Number.isNaN(t) ? 0 : t;
+    };
 
     // 3. For each group, aggregate positions
     for (const grp of Array.from(groupMap.values())) {
@@ -318,28 +355,41 @@ export class ReportsService {
         grpUnrealizedPnL += unrealizedPnL;
       }
 
-      // Sort positions alphabetically: by client/broker when grouped by SCRIPT, otherwise by script
+      // Sort positions: primary name ascending, then expiry descending
       positions.sort((a, b) => {
         if (grp.category === 'SCRIPT') {
-          return (
-            (a.clientName || a.clientCode || '').localeCompare(b.clientName || b.clientCode || '', undefined, {
-              sensitivity: 'base',
-              numeric: true,
-            }) || (a.securityName || '').localeCompare(b.securityName || '', undefined, { sensitivity: 'base', numeric: true })
+          const clientCmp = (a.clientName || a.clientCode || '').localeCompare(
+            b.clientName || b.clientCode || '',
+            undefined,
+            { sensitivity: 'base', numeric: true }
           );
+          if (clientCmp !== 0) return clientCmp;
+          return parseExpiryTimestamp(b.expiry) - parseExpiryTimestamp(a.expiry);
         }
-        return (a.scriptShortName || a.securityName || '').localeCompare(
-          b.scriptShortName || b.securityName || '',
+        const scriptCmp = (a.scriptFullName || a.scriptShortName || a.securityName || '').localeCompare(
+          b.scriptFullName || b.scriptShortName || b.securityName || '',
           undefined,
           { sensitivity: 'base', numeric: true }
         );
+        if (scriptCmp !== 0) return scriptCmp;
+        return parseExpiryTimestamp(b.expiry) - parseExpiryTimestamp(a.expiry);
       });
 
-      // Compute client-level financial summary
-      const sampleAcc = grp.trades[0]?.account;
-      const accountBal = sampleAcc?.openingBalance || 0;
-      const positiveExposure = positions.filter((p) => p.netQty > 0).reduce((sum, p) => sum + p.marketValue, 0);
-      const negativeExposure = positions.filter((p) => p.netQty < 0).reduce((sum, p) => sum + p.marketValue, 0);
+      // Compute financial summary:
+      // +Expo = sum(marketValue) where netQty > 0; -Expo = sum(marketValue) where netQty < 0;
+      // netQty === 0 contributes 0 to Expo. Exposure = +Expo + -Expo.
+      const partyAccount = grp.category === 'BROKER' ? grp.trades[0]?.broker : grp.trades[0]?.account;
+      const baseOpeningBal = Number(partyAccount?.openingBalance || 0);
+      const ledgerNet = grp.category === 'SCRIPT' ? 0 : (partyLedgerMap.get(grp.id) ?? 0);
+      const accountBal = grp.category === 'SCRIPT' ? 0 : roundTo(baseOpeningBal + ledgerNet, 2);
+
+      const positiveExposure = positions
+        .filter((p) => p.netQty > 0)
+        .reduce((sum, p) => sum + p.marketValue, 0);
+      const negativeExposure = positions
+        .filter((p) => p.netQty < 0)
+        .reduce((sum, p) => sum + p.marketValue, 0);
+      const totalExposure = positiveExposure + negativeExposure;
 
       const groupLotSize = grp.category === 'SCRIPT' ? (grp.trades[0]?.script?.lotSize || 1) : undefined;
 
@@ -355,19 +405,21 @@ export class ReportsService {
           netQty: roundTo(grpNetQty, 2),
           netLot: roundTo(grpNetQty, 2),
           totalUnits: roundTo(grpTotalUnits, 2),
-          marketValue: roundTo(grpMarketValue, 2),
+          marketValue: roundTo(totalExposure, 2),
           unrealizedPnL: roundTo(grpUnrealizedPnL, 2),
         },
         positions,
         financialSummary: {
-          exposure: roundTo(grpMarketValue, 2),
+          exposure: roundTo(totalExposure, 2),
           positiveExposure: roundTo(positiveExposure, 2),
           negativeExposure: roundTo(negativeExposure, 2),
           netQ: roundTo(grpNetQty, 2),
           totalMtm: roundTo(grpUnrealizedPnL, 2),
-          totalMargin: roundTo(grpMarketValue * 0.1, 2),
-          accountBalance: roundTo(accountBal, 2),
-          outstanding: roundTo(accountBal + grpUnrealizedPnL, 2),
+          totalMargin: 0,
+          accountBalance: accountBal,
+          outstanding: grp.category === 'SCRIPT'
+            ? roundTo(grpUnrealizedPnL, 2)
+            : roundTo(accountBal + grpUnrealizedPnL, 2),
         },
       });
     }
@@ -398,6 +450,26 @@ export class ReportsService {
       }
     }
 
+    let openTradesMinDate: string | null = null;
+    let openTradesMaxDate: string | null = null;
+    if (trades.length === 0) {
+      const agg = await prisma.trade.aggregate({
+        _min: { tradeDate: true },
+        _max: { tradeDate: true },
+        where: {
+          settlementId: null,
+          isDeleted: false,
+          tradeType: { not: 'SETTLEMENT' },
+        },
+      });
+      if (agg._min.tradeDate) openTradesMinDate = formatDateToDDMMYY(agg._min.tradeDate);
+      if (agg._max.tradeDate) openTradesMaxDate = formatDateToDDMMYY(agg._max.tradeDate);
+    }
+
+    const availableClosingRateDates = Array.from(
+      new Set(closingRates.map((cr) => formatDateToDDMMYY(cr.rateDate)).filter(Boolean))
+    );
+
     return {
       asOfDate: formatDateToDDMMYY(asOfBoundary),
       groupBy,
@@ -413,6 +485,9 @@ export class ReportsService {
       groups: resultGroups,
       lotFallbackScripts: Array.from(lotFallbackScripts),
       closingRateDatesUsed: Array.from(closingRateDatesUsed),
+      availableClosingRateDates,
+      openTradesMinDate,
+      openTradesMaxDate,
     };
   }
 

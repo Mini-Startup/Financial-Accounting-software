@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, Fragment } from 'react';
 import { useRouter } from 'next/navigation';
 import { ClosingRateFormModal } from './ClosingRateFormModal';
 import { TableToolbar } from '../ui/TableToolbar';
@@ -514,7 +514,7 @@ export function ClosingRateDataTable({
                     });
                   };
                   return (
-                    <>
+                    <Fragment key={`group-wrap-${group.key}`}>
                       <tr
                         key={`group-${group.key}`}
                         onClick={() => toggleGroup(group.key)}
@@ -607,7 +607,7 @@ export function ClosingRateDataTable({
                             </tr>
                           );
                         })}
-                    </>
+                    </Fragment>
                   );
                 })
               ) : (

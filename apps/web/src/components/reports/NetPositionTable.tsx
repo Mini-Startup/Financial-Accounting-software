@@ -3,13 +3,24 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, AlertCircle, Layers, TrendingUp, User, FileCode, Briefcase } from 'lucide-react';
 import { NetPositionGroup, NetPositionItem } from './types';
+import { sortOpenPositionGroups } from '@/lib/reports/openPositionExport';
 import { cn } from '@/utils/cn';
 
 export interface NetPositionTableProps {
   groups: NetPositionGroup[];
+  asOfDate?: string;
+  openTradesMinDate?: string | null;
+  openTradesMaxDate?: string | null;
+  isLoading?: boolean;
 }
 
-export function NetPositionTable({ groups }: NetPositionTableProps) {
+export function NetPositionTable({
+  groups,
+  asOfDate,
+  openTradesMinDate,
+  openTradesMaxDate,
+  isLoading = false,
+}: NetPositionTableProps) {
   // State tracking open group keys; all open by default
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -33,21 +44,61 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
     setOpenGroups({});
   };
 
+  if (isLoading && (!groups || groups.length === 0)) {
+    return (
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-3 animate-pulse">
+        <div className="h-5 w-48 bg-slate-200 rounded" />
+        <div className="h-10 bg-slate-100 rounded-xl" />
+        <div className="h-10 bg-slate-100 rounded-xl" />
+        <div className="h-10 bg-slate-100 rounded-xl" />
+      </div>
+    );
+  }
+
   if (!groups || groups.length === 0) {
     return (
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-12 text-center shadow-2xs">
-        <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#2652C8] mx-auto mb-3 shadow-2xs">
-          <Layers className="w-6 h-6" />
+      <div className="bg-white border border-slate-200/90 rounded-2xl py-8 px-6 text-center shadow-2xs">
+        <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-[#2652C8] mx-auto mb-2.5 shadow-2xs">
+          <Layers className="w-5 h-5" />
         </div>
-        <p className="text-sm font-bold text-slate-800">No Open Positions Found</p>
-        <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-          All positions in the selected scope are fully settled or closed.
+        <p className="text-sm font-bold text-slate-800">
+          No Open Positions {asOfDate ? `on or before ${asOfDate}` : 'Found'}
+        </p>
+        <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
+          {openTradesMinDate
+            ? `Earlier trades up to ${asOfDate || 'this date'} are already settled. Active unsettled trades exist from ${openTradesMinDate}${openTradesMaxDate && openTradesMaxDate !== openTradesMinDate ? ` to ${openTradesMaxDate}` : ''}.`
+            : 'All positions matching your active filters are settled or closed.'}
         </p>
       </div>
     );
   }
 
   const category = groups[0]?.category || 'CLIENT';
+  const sortedGroups = sortOpenPositionGroups(groups, category);
+
+  const renderQtyWithUnits = (qty: number, marketLot: number, colorClass = 'text-slate-800', showPlus = false) => {
+    const lot = marketLot && marketLot > 0 ? marketLot : 1;
+    const units = qty * lot;
+    const qtyText = showPlus && qty > 0 ? `+${qty.toLocaleString('en-IN')}` : qty.toLocaleString('en-IN');
+    return (
+      <div className="inline-flex items-baseline gap-1 justify-end whitespace-nowrap">
+        <span className={cn('font-mono font-bold', colorClass)}>{qtyText}</span>
+        <span className="font-mono text-[10px] font-normal text-slate-400">
+          ({units.toLocaleString('en-IN')})
+        </span>
+      </div>
+    );
+  };
+
+  const grandBuyQty = sortedGroups.reduce((s, g) => s + (g.totals.buyQty || 0), 0);
+  const grandSellQty = sortedGroups.reduce((s, g) => s + (g.totals.sellQty || 0), 0);
+  const grandNetQty = sortedGroups.reduce((s, g) => s + (g.totals.netQty || 0), 0);
+  const grandTotalPnl = sortedGroups.reduce((s, g) => s + (g.totals.unrealizedPnL || 0), 0);
+  const grandExposure = sortedGroups.reduce((s, g) => s + (g.financialSummary?.exposure ?? g.totals.marketValue ?? 0), 0);
+  const grandPosExpo = sortedGroups.reduce((s, g) => s + (g.financialSummary?.positiveExposure ?? 0), 0);
+  const grandNegExpo = sortedGroups.reduce((s, g) => s + (g.financialSummary?.negativeExposure ?? 0), 0);
+  const grandAccBalance = sortedGroups.reduce((s, g) => s + (g.financialSummary?.accountBalance ?? 0), 0);
+  const grandOutstanding = sortedGroups.reduce((s, g) => s + (g.financialSummary?.outstanding ?? (g.financialSummary?.accountBalance ?? 0) + (g.totals.unrealizedPnL || 0)), 0);
 
   return (
     <div className="space-y-4">
@@ -56,7 +107,7 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-blue-600" />
           <span className="font-semibold text-slate-900">
-            {groups.length} {category.toLowerCase()} group{groups.length > 1 ? 's' : ''}
+            {sortedGroups.length} {category.toLowerCase()} group{sortedGroups.length > 1 ? 's' : ''}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -80,7 +131,7 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
 
       {/* ── Groups List ───────────────────────────────────────────────── */}
       <div className="space-y-4">
-        {groups.map((group) => {
+        {sortedGroups.map((group) => {
           const isOpen = openGroups[group.id] ?? true;
           const isGroupPnlPositive = group.totals.unrealizedPnL > 0;
           const isGroupPnlNegative = group.totals.unrealizedPnL < 0;
@@ -171,7 +222,7 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
                   </div>
 
                   <div>
-                    <span className="text-slate-500 mr-1 font-sans font-medium">MTM PnL:</span>
+                    <span className="text-slate-500 mr-1 font-sans font-medium">Total:</span>
                     <span
                       className={cn(
                         'font-bold',
@@ -187,236 +238,219 @@ export function NetPositionTable({ groups }: NetPositionTableProps) {
                 </div>
               </button>
 
-              {/* Group Positions Table */}
+              {/* Group Positions Table (Unified 10-column layout for Client, Broker, & Script) */}
               {isOpen && (
                 <div className="bg-white">
-                  {group.category === 'SCRIPT' ? (
-                    /* ── SCRIPT-WISE LAYOUT (Matching Old Reference Image) ──────── */
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs border-collapse">
-                        <thead>
-                          <tr className="bg-slate-50/90 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
-                            <th className="py-2.5 px-4">Client Name</th>
-                            <th className="py-2.5 px-3">Exchange</th>
-                            <th className="py-2.5 px-3">Expiry Date</th>
-                            <th className="py-2.5 px-3">Code</th>
-                            <th className="py-2.5 px-4 text-right">NetQ (FF)</th>
-                            <th className="py-2.5 px-4 text-right">Average Strike</th>
-                            <th className="py-2.5 px-4 text-right">Net Lot</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                          {group.positions.map((pos, pIdx) => {
-                            const isPositive = pos.netQty > 0;
-                            const isNegative = pos.netQty < 0;
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50/90 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200 whitespace-nowrap">
+                          <th className="py-2.5 px-4">
+                            {group.category === 'SCRIPT' ? 'Client / Broker Name' : 'Script Name'}
+                          </th>
+                          <th className="py-2.5 px-3">Expiry Date</th>
+                          <th className="py-2.5 px-3 text-right">Buy Qty</th>
+                          <th className="py-2.5 px-3 text-right">Buy Average</th>
+                          <th className="py-2.5 px-3 text-right">Sell Qty</th>
+                          <th className="py-2.5 px-3 text-right">Sell Average</th>
+                          <th className="py-2.5 px-3 text-right">Net Qty</th>
+                          <th className="py-2.5 px-3 text-right">Net Rate</th>
+                          <th className="py-2.5 px-3 text-right">Closing Rate</th>
+                          <th className="py-2.5 px-4 text-right">Profit / Loss</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                        {group.positions.map((pos, pIdx) => {
+                          const isPositive = pos.netQty > 0;
+                          const isNegative = pos.netQty < 0;
+                          const isPnlPositive = pos.unrealizedPnL > 0;
+                          const isPnlNegative = pos.unrealizedPnL < 0;
+                          const lot = pos.marketLot && pos.marketLot > 0 ? pos.marketLot : 1;
 
-                            return (
-                              <tr key={pIdx} className="hover:bg-blue-50/30 transition-colors">
-                                <td className="py-2.5 px-4 font-semibold text-slate-900">
-                                  {pos.clientName || 'Unnamed Client'}
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                    {pos.exchangeCode || 'MCX'}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 font-mono font-medium text-slate-700">
-                                  {pos.expiryFormatted || '—'}
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                    {pos.clientCode || 'N/A'}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-4 text-right font-mono font-bold">
-                                  <span
-                                    className={cn(
-                                      isPositive && 'text-emerald-700',
-                                      isNegative && 'text-rose-700',
-                                      !isPositive && !isNegative && 'text-slate-600'
+                          return (
+                            <tr key={pIdx} className="hover:bg-blue-50/30 transition-colors">
+                              <td className="py-2.5 px-4">
+                                {group.category === 'SCRIPT' ? (
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-semibold text-slate-900">
+                                      {pos.clientName || pos.clientCode || 'Unnamed'}
+                                    </span>
+                                    {pos.clientCode && (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                        {pos.clientCode}
+                                      </span>
                                     )}
-                                  >
-                                    {isPositive ? `+${pos.netQty}` : pos.netQty}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-4 text-right font-mono text-slate-900 font-semibold">
-                                  {pos.netAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </td>
-                                <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
-                                  {pos.netLot ?? pos.netQty}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                        {/* Script Totals Footer */}
-                        <tfoot>
-                          <tr className="bg-slate-50 border-t-2 border-slate-200 font-bold text-xs text-slate-900">
-                            <td colSpan={4} className="py-3 px-4 text-slate-600 uppercase tracking-wide">
-                              Total For {group.name} :
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono">
-                              <span
-                                className={cn(
-                                  group.totals.netQty > 0 && 'text-emerald-700',
-                                  group.totals.netQty < 0 && 'text-rose-700',
-                                  group.totals.netQty === 0 && 'text-slate-700'
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div className="font-semibold text-slate-900">
+                                      {pos.scriptFullName || pos.scriptShortName}
+                                    </div>
+                                    <div className="text-[11px] font-mono text-slate-400">
+                                      {pos.scriptShortName} • Lot {lot}
+                                    </div>
+                                  </>
                                 )}
-                              >
-                                {group.totals.netQty > 0 ? `+${group.totals.netQty}` : group.totals.netQty}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono text-slate-400">—</td>
-                            <td className="py-3 px-4 text-right font-mono text-slate-900">
-                              {group.totals.netQty}
-                            </td>
-                          </tr>
-                        </tfoot>
-                      </table>
-                    </div>
-                  ) : (
-                    /* ── CLIENT-WISE LAYOUT (Matching Old Reference Image) ──────── */
-                    <div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead>
-                            <tr className="bg-slate-50/90 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
-                              <th className="py-2.5 px-4">Script Name</th>
-                              <th className="py-2.5 px-3">Expiry Date</th>
-                              <th className="py-2.5 px-4 text-right">NetQ</th>
-                              <th className="py-2.5 px-4 text-right">Net Lot</th>
-                              <th className="py-2.5 px-4 text-right">Rate</th>
-                              <th className="py-2.5 px-4 text-right">Cl Rate</th>
-                              <th className="py-2.5 px-4 text-right">M-to-M Diff</th>
-                              <th className="py-2.5 px-4 text-right">Profit / Loss</th>
+                              </td>
+                              <td className="py-2.5 px-3 font-mono font-medium text-slate-700 whitespace-nowrap">
+                                {pos.expiryFormatted || '—'}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                {renderQtyWithUnits(pos.buyQty, lot, 'text-emerald-700')}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                                {pos.buyAvgRate > 0
+                                  ? pos.buyAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                  : '—'}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                {renderQtyWithUnits(pos.sellQty, lot, 'text-rose-700')}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                                {pos.sellAvgRate > 0
+                                  ? pos.sellAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                  : '—'}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                {renderQtyWithUnits(
+                                  pos.netQty,
+                                  lot,
+                                  isPositive ? 'text-emerald-700' : isNegative ? 'text-rose-700' : 'text-slate-600',
+                                  true
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                                {pos.netAvgRate > 0
+                                  ? pos.netAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                  : '—'}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono text-slate-900">
+                                {pos.closingRate != null ? (
+                                  pos.closingRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                ) : (
+                                  <span className="text-amber-600 font-semibold text-[11px]">Pending</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-4 text-right font-mono font-bold">
+                                <span
+                                  className={cn(
+                                    isPnlPositive && 'text-emerald-700',
+                                    isPnlNegative && 'text-rose-700',
+                                    !isPnlPositive && !isPnlNegative && 'text-slate-600'
+                                  )}
+                                >
+                                  {isPnlPositive ? '+' : ''}
+                                  {pos.unrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </span>
+                              </td>
                             </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                            {group.positions.map((pos, pIdx) => {
-                              const isPositive = pos.netQty > 0;
-                              const isNegative = pos.netQty < 0;
-                              const isPnlPositive = pos.unrealizedPnL > 0;
-                              const isPnlNegative = pos.unrealizedPnL < 0;
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
 
-                              return (
-                                <tr key={pIdx} className="hover:bg-blue-50/30 transition-colors">
-                                  <td className="py-2.5 px-4">
-                                    <div className="font-semibold text-slate-900">{pos.scriptFullName}</div>
-                                    <div className="text-[11px] font-mono text-slate-400">{pos.securityName}</div>
-                                  </td>
-                                  <td className="py-2.5 px-3 font-mono font-medium text-slate-700">
-                                    {pos.expiryFormatted || '—'}
-                                  </td>
-                                  <td className="py-2.5 px-4 text-right font-mono font-bold">
-                                    <span
-                                      className={cn(
-                                        isPositive && 'text-emerald-700',
-                                        isNegative && 'text-rose-700',
-                                        !isPositive && !isNegative && 'text-slate-600'
-                                      )}
-                                    >
-                                      {isPositive ? `+${pos.netQty}` : pos.netQty}
-                                    </span>
-                                  </td>
-                                  <td className="py-2.5 px-4 text-right font-mono text-slate-900">
-                                    {pos.netLot ?? pos.netQty}
-                                  </td>
-                                  <td className="py-2.5 px-4 text-right font-mono text-slate-900 font-semibold">
-                                    {pos.netAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
-                                  </td>
-                                  <td className="py-2.5 px-4 text-right font-mono text-slate-900">
-                                    {pos.closingRate != null 
-                                      ? pos.closingRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-                                      : <span className="text-amber-600 font-semibold text-[11px]">Pending</span>}
-                                  </td>
-                                  <td className="py-2.5 px-4 text-right font-mono">
-                                    <span className={cn(pos.mtmDiff && pos.mtmDiff > 0 ? 'text-emerald-700' : pos.mtmDiff && pos.mtmDiff < 0 ? 'text-rose-700' : 'text-slate-600')}>
-                                      {pos.mtmDiff 
-                                        ? (Math.abs(pos.mtmDiff) < 0.01 || (pos.mtmDiff * 100) % 1 !== 0 
-                                            ? pos.mtmDiff.toFixed(4) 
-                                            : pos.mtmDiff.toFixed(2)) 
-                                        : '0.00'}
-                                    </span>
-                                  </td>
-                                  <td className="py-2.5 px-4 text-right font-mono font-bold">
-                                    <span
-                                      className={cn(
-                                        isPnlPositive && 'text-emerald-700',
-                                        isPnlNegative && 'text-rose-700',
-                                        !isPnlPositive && !isPnlNegative && 'text-slate-600'
-                                      )}
-                                    >
-                                      {isPnlPositive ? '+' : ''}
-                                      {pos.unrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                    </span>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* ── Client Financial Summary Strip (Matching Old Reference Image) ── */}
-                      {group.financialSummary && (() => {
-                        const groupCurrSym = group.positions?.[0]?.currencySymbol || '$';
-                        return (
-                        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs font-mono font-bold text-slate-700">
-                          <div className="flex items-center gap-4 flex-wrap">
-                            <div>
-                              <span className="text-slate-500 font-sans font-medium mr-1">Exposure:</span>
-                              <span className="text-slate-900">{groupCurrSym}{group.financialSummary.exposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                            </div>
-                            <span className="text-slate-300">|</span>
-                            <div>
-                              <span className="text-slate-500 font-sans font-medium mr-1">+ Expo:</span>
-                              <span className="text-emerald-700">{groupCurrSym}{group.financialSummary.positiveExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                            </div>
-                            <span className="text-slate-300">|</span>
-                            <div>
-                              <span className="text-slate-500 font-sans font-medium mr-1">- Expo:</span>
-                              <span className="text-rose-700">{groupCurrSym}{group.financialSummary.negativeExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                            </div>
-                            <span className="text-slate-300">|</span>
-                            <div>
-                              <span className="text-slate-500 font-sans font-medium mr-1">NetQ:</span>
-                              <span className="text-slate-900">{group.financialSummary.netQ}</span>
-                            </div>
+                  {/* Group Financial Summary Strip */}
+                  {group.financialSummary && (() => {
+                    const groupCurrSym = group.positions?.[0]?.currencySymbol || '$';
+                    return (
+                      <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs font-mono font-bold text-slate-700">
+                        <div className="flex items-center gap-4 flex-wrap">
+                          <div>
+                            <span className="text-slate-500 font-sans font-medium mr-1">Exposure:</span>
+                            <span className="text-slate-900">{groupCurrSym}{group.financialSummary.exposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                           </div>
-
-                          <div className="flex items-center gap-4 flex-wrap">
-                            <div>
-                              <span className="text-slate-500 font-sans font-medium mr-1">Total M-to-M:</span>
-                              <span className={cn(group.financialSummary.totalMtm >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                                {groupCurrSym}{group.financialSummary.totalMtm.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </span>
-                            </div>
-                            <span className="text-slate-300">|</span>
-                            <div>
-                              <span className="text-slate-500 font-sans font-medium mr-1">Total Margin:</span>
-                              <span className="text-slate-900">{groupCurrSym}{group.financialSummary.totalMargin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                            </div>
-                            <span className="text-slate-300">|</span>
-                            <div>
-                              <span className="text-slate-500 font-sans font-medium mr-1">A/c Balance:</span>
-                              <span className="text-slate-900">{groupCurrSym}{group.financialSummary.accountBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                            </div>
-                            <span className="text-slate-300">|</span>
-                            <div>
-                              <span className="text-slate-500 font-sans font-medium mr-1">Outstanding:</span>
-                              <span className="text-[#2652C8]">{groupCurrSym}{group.financialSummary.outstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                            </div>
+                          <span className="text-slate-300">|</span>
+                          <div>
+                            <span className="text-slate-500 font-sans font-medium mr-1">+ Expo:</span>
+                            <span className="text-emerald-700">{groupCurrSym}{group.financialSummary.positiveExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                          </div>
+                          <span className="text-slate-300">|</span>
+                          <div>
+                            <span className="text-slate-500 font-sans font-medium mr-1">- Expo:</span>
+                            <span className="text-rose-700">{groupCurrSym}{group.financialSummary.negativeExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                          </div>
+                          <span className="text-slate-300">|</span>
+                          <div>
+                            <span className="text-slate-500 font-sans font-medium mr-1">NetQ:</span>
+                            <span className="text-slate-900">{group.financialSummary.netQ}</span>
                           </div>
                         </div>
-                        );
-                      })()}
-                    </div>
-                  )}
+
+                        <div className="flex items-center gap-4 flex-wrap">
+                          <div>
+                            <span className="text-slate-500 font-sans font-medium mr-1">Total:</span>
+                            <span className={cn(group.financialSummary.totalMtm >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
+                              {groupCurrSym}{group.financialSummary.totalMtm.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          {group.category !== 'SCRIPT' && (
+                            <>
+                              <span className="text-slate-300">|</span>
+                              <div>
+                                <span className="text-slate-500 font-sans font-medium mr-1">A/c Balance:</span>
+                                <span className="text-slate-900">{groupCurrSym}{group.financialSummary.accountBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              </div>
+                              <span className="text-slate-300">|</span>
+                              <div>
+                                <span className="text-slate-500 font-sans font-medium mr-1">Outstanding:</span>
+                                <span className="text-[#2652C8]">{groupCurrSym}{group.financialSummary.outstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
           );
         })}
+      </div>
+
+      {/* Grand Total Bar */}
+      <div className="bg-slate-900 text-white rounded-2xl px-5 py-4 shadow-sm flex flex-wrap items-center justify-between gap-4 text-xs font-mono font-bold">
+        <div className="flex items-center gap-2">
+          <span className="text-xs uppercase tracking-wider font-sans text-blue-300">Grand Total</span>
+          <span className="text-slate-400 font-sans font-normal">({sortedGroups.length} groups)</span>
+        </div>
+        <div className="flex items-center gap-5 flex-wrap">
+          <div>
+            <span className="text-slate-400 font-sans font-medium mr-1">Exposure:</span>
+            <span>{grandExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          </div>
+          <div>
+            <span className="text-slate-400 font-sans font-medium mr-1">+Expo:</span>
+            <span className="text-emerald-400">{grandPosExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          </div>
+          <div>
+            <span className="text-slate-400 font-sans font-medium mr-1">-Expo:</span>
+            <span className="text-rose-400">{grandNegExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          </div>
+          <div>
+            <span className="text-slate-400 font-sans font-medium mr-1">Buy / Sell / NetQ:</span>
+            <span>{grandBuyQty} / {grandSellQty} / {grandNetQty}</span>
+          </div>
+          <div>
+            <span className="text-slate-400 font-sans font-medium mr-1">Grand Total P/L:</span>
+            <span className={cn(grandTotalPnl >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
+              {grandTotalPnl.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
+          {category !== 'SCRIPT' && (
+            <>
+              <div>
+                <span className="text-slate-400 font-sans font-medium mr-1">A/c Balance:</span>
+                <span>{grandAccBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 font-sans font-medium mr-1">Outstanding:</span>
+                <span className="text-blue-300">{grandOutstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
