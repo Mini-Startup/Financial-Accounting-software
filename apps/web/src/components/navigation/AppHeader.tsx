@@ -54,7 +54,7 @@ const ROUTE_META: Record<string, RouteMeta> = {
 export function AppHeader() {
   const pathname = usePathname();
   const { config } = useTopBar();
-  const { openModal } = useTableSearch();
+  const { openModal, searchTriggerRef } = useTableSearch();
   const { hasFeature } = usePermissions();
 
   const canSeeRecycleBin = hasFeature('RECYCLE_BIN');
@@ -149,6 +149,7 @@ export function AppHeader() {
       {/* Center Zone: Prominent Global Search Pill taking major space */}
       <div className="flex-1 flex justify-center min-w-0 px-1 sm:px-4">
         <button
+          ref={searchTriggerRef}
           id="fintrack-global-search-trigger"
           type="button"
           onClick={() => openModal('app')}

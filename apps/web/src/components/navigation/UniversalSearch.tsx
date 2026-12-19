@@ -37,7 +37,86 @@ import { formatDateToDDMMYY } from '@/utils/dateUtils';
 import { TradeFormModal } from '@/components/trades/TradeFormModal';
 import { FormModal as AccountFormModal } from '@/components/accounts/FormModal';
 
-export type MainCategoryTab = 'All' | 'Pages' | 'Actions' | 'Reports' | 'Entities' | 'Shortcuts';
+export type MainCategoryTab =
+  | 'All'
+  | 'Pages'
+  | 'Actions'
+  | 'Reports'
+  | 'Clients'
+  | 'Brokers'
+  | 'Scripts'
+  | 'Shortcuts';
+
+interface AliasMeta {
+  symbol: string;
+  tab: Exclude<MainCategoryTab, 'All'>;
+  label: string;
+  pillClass: string;
+  selectedClass: string;
+  placeholder: string;
+}
+
+const ALIAS_LIST: AliasMeta[] = [
+  {
+    symbol: '/',
+    tab: 'Pages',
+    label: 'Pages',
+    pillClass: 'bg-blue-50 text-[#2652C8] border-blue-200',
+    selectedClass: 'bg-[#2652C8] text-white border-[#2652C8] ring-2 ring-blue-300',
+    placeholder: 'Search pages...',
+  },
+  {
+    symbol: '$',
+    tab: 'Actions',
+    label: 'Actions',
+    pillClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    selectedClass: 'bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-300',
+    placeholder: 'Search actions...',
+  },
+  {
+    symbol: '%',
+    tab: 'Reports',
+    label: 'Reports',
+    pillClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    selectedClass: 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-300',
+    placeholder: 'Search reports...',
+  },
+  {
+    symbol: '@',
+    tab: 'Clients',
+    label: 'Clients',
+    pillClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    selectedClass: 'bg-sky-600 text-white border-sky-600 ring-2 ring-sky-300',
+    placeholder: 'Search clients... (Edit, Ledger, Open Pos, Invoice)',
+  },
+  {
+    symbol: '#',
+    tab: 'Brokers',
+    label: 'Brokers',
+    pillClass: 'bg-purple-50 text-purple-700 border-purple-200',
+    selectedClass: 'bg-purple-600 text-white border-purple-600 ring-2 ring-purple-300',
+    placeholder: 'Search brokers... (Edit, Ledger, Open Pos, Invoice)',
+  },
+  {
+    symbol: '&',
+    tab: 'Scripts',
+    label: 'Scripts',
+    pillClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    selectedClass: 'bg-amber-600 text-white border-amber-600 ring-2 ring-amber-300',
+    placeholder: 'Search scripts... (Edit, Closing Rates, Open Pos)',
+  },
+  {
+    symbol: '>',
+    tab: 'Shortcuts',
+    label: 'Shortcuts',
+    pillClass: 'bg-slate-100 text-slate-700 border-slate-300',
+    selectedClass: 'bg-slate-800 text-white border-slate-800 ring-2 ring-slate-400',
+    placeholder: 'Search keyboard shortcuts...',
+  },
+];
+
+const ALIAS_BY_SYMBOL = new Map<string, AliasMeta>(ALIAS_LIST.map((a) => [a.symbol, a]));
+const ALIAS_BY_TAB = new Map<MainCategoryTab, AliasMeta>(ALIAS_LIST.map((a) => [a.tab, a]));
 
 export interface MultiFieldCondition {
   id: string;
@@ -675,7 +754,7 @@ function computeItemScore(item: SearchItem, q: string, baseQ: string): number {
 }
 
 export function UniversalSearch() {
-  const { isOpen, mode, setMode, closeModal, activeTable } = useTableSearch();
+  const { isOpen, mode, setMode, closeModal, activeTable, searchTriggerRef } = useTableSearch();
 
   // Instant responsive local states (eliminates typing lag!)
   const [appInput, setAppInput] = useState('');
@@ -684,8 +763,136 @@ export function UniversalSearch() {
   const deferredTableQuery = useDeferredValue(tableInput);
 
   const [activeTab, setActiveTab] = useState<MainCategoryTab>('All');
+  const [pillSelected, setPillSelected] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [keyboardIndex, setKeyboardIndex] = useState<number>(-1);
+
+  // Smooth FLIP Pill <-> Command Center morph state
+  const [isRendered, setIsRendered] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const isClosingRef = useRef(false);
+
+  const activeAlias = ALIAS_BY_TAB.get(activeTab) || null;
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (isOpen) {
+      isClosingRef.current = false;
+      setIsRendered(true);
+      requestAnimationFrame(() => {
+        const dialog = dialogRef.current;
+        const backdrop = backdropRef.current;
+        const trigger = searchTriggerRef?.current;
+        if (!dialog || prefersReduced) return;
+
+        backdrop?.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 180,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards',
+        });
+
+        if (trigger && mode === 'app') {
+          const tRect = trigger.getBoundingClientRect();
+          const dRect = dialog.getBoundingClientRect();
+          const dx = tRect.left + tRect.width / 2 - (dRect.left + dRect.width / 2);
+          const dy = tRect.top + tRect.height / 2 - (dRect.top + dRect.height / 2);
+          const sx = Math.max(0.25, tRect.width / dRect.width);
+          const sy = Math.max(0.08, tRect.height / dRect.height);
+
+          dialog.animate(
+            [
+              {
+                transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+                opacity: 0.45,
+              },
+              { transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 },
+            ],
+            {
+              duration: 260,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'both',
+            }
+          );
+        } else {
+          dialog.animate(
+            [
+              { transform: 'translateY(-10px) scale(0.97)', opacity: 0 },
+              { transform: 'translateY(0px) scale(1)', opacity: 1 },
+            ],
+            {
+              duration: 220,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'both',
+            }
+          );
+        }
+      });
+    } else if (isRendered && !isClosingRef.current) {
+      isClosingRef.current = true;
+      const dialog = dialogRef.current;
+      const backdrop = backdropRef.current;
+      const trigger = searchTriggerRef?.current;
+
+      if (!dialog || prefersReduced) {
+        setIsRendered(false);
+        setPillSelected(false);
+        return;
+      }
+
+      backdrop?.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 160,
+        easing: 'cubic-bezier(0.55, 0, 1, 0.45)',
+        fill: 'forwards',
+      });
+
+      let anim: Animation;
+      if (trigger && mode === 'app') {
+        const tRect = trigger.getBoundingClientRect();
+        const dRect = dialog.getBoundingClientRect();
+        const dx = tRect.left + tRect.width / 2 - (dRect.left + dRect.width / 2);
+        const dy = tRect.top + tRect.height / 2 - (dRect.top + dRect.height / 2);
+        const sx = Math.max(0.25, tRect.width / dRect.width);
+        const sy = Math.max(0.08, tRect.height / dRect.height);
+
+        anim = dialog.animate(
+          [
+            { transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 },
+            {
+              transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+              opacity: 0.25,
+            },
+          ],
+          {
+            duration: 190,
+            easing: 'cubic-bezier(0.55, 0, 1, 0.45)',
+            fill: 'forwards',
+          }
+        );
+      } else {
+        anim = dialog.animate(
+          [
+            { transform: 'translateY(0px) scale(1)', opacity: 1 },
+            { transform: 'translateY(-8px) scale(0.97)', opacity: 0 },
+          ],
+          {
+            duration: 150,
+            easing: 'cubic-bezier(0.55, 0, 1, 0.45)',
+            fill: 'forwards',
+          }
+        );
+      }
+
+      anim.onfinish = () => {
+        setIsRendered(false);
+        setPillSelected(false);
+        isClosingRef.current = false;
+      };
+    }
+  }, [isOpen, mode, isRendered, searchTriggerRef]);
 
   // Table Mode States: AND/OR toggle (default OR), Column Dropdown, Multi-Col Query Builder
   const [searchMatchMode, setSearchMatchMode] = useState<'AND' | 'OR'>('OR');
@@ -976,25 +1183,32 @@ export function UniversalSearch() {
       Pages: INDEXED_STATIC_REGISTRY.filter((i) => i.category === 'Pages').length,
       Actions: INDEXED_STATIC_REGISTRY.filter((i) => i.category === 'Actions').length,
       Reports: INDEXED_STATIC_REGISTRY.filter((i) => i.category === 'Reports').length,
-      Entities: dynamicEntities.filter((i) => i.category === 'Entities').length,
+      Clients: dynamicEntities.filter((i) => i.category === 'Entities' && i.entityKind === 'CLIENT').length,
+      Brokers: dynamicEntities.filter((i) => i.category === 'Entities' && i.entityKind === 'BROKER').length,
+      Scripts: dynamicEntities.filter((i) => i.category === 'Entities' && i.entityKind === 'SCRIPT').length,
       Shortcuts: INDEXED_STATIC_REGISTRY.filter((i) => i.category === 'Shortcuts').length,
     };
   }, [dynamicEntities]);
 
   const rankedAppItems = useMemo(() => {
     let items = allAppItems;
-    if (activeTab !== 'All') {
+    if (activeTab === 'Clients') {
+      items = dynamicEntities.filter((i) => i.category === 'Entities' && i.entityKind === 'CLIENT');
+    } else if (activeTab === 'Brokers') {
+      items = dynamicEntities.filter((i) => i.category === 'Entities' && i.entityKind === 'BROKER');
+    } else if (activeTab === 'Scripts') {
+      items = dynamicEntities.filter((i) => i.category === 'Entities' && i.entityKind === 'SCRIPT');
+    } else if (activeTab !== 'All') {
       items = items.filter((i) => i.category === activeTab);
     }
 
     const q = deferredAppQuery.trim().toLowerCase();
     if (!q) {
-      // When empty query, avoid dumping thousands of entity combinations; show crisp defaults
       if (activeTab === 'All') {
         return INDEXED_STATIC_REGISTRY;
       }
-      if (activeTab === 'Entities') {
-        return dynamicEntities.filter((i) => i.category === 'Entities').slice(0, 30);
+      if (activeTab === 'Clients' || activeTab === 'Brokers' || activeTab === 'Scripts') {
+        return items.slice(0, 40);
       }
       return items.slice(0, 40);
     }
@@ -1023,9 +1237,9 @@ export function UniversalSearch() {
           title: 'Keyboard Shortcuts',
           items: rankedAppItems,
         });
-      } else if (activeTab === 'Entities') {
+      } else if (activeTab === 'Clients' || activeTab === 'Brokers' || activeTab === 'Scripts') {
         sections.push({
-          title: 'Clients, Brokers & Scripts',
+          title: activeTab,
           items: rankedAppItems,
         });
       } else if (activeTab !== 'All') {
@@ -1312,6 +1526,18 @@ export function UniversalSearch() {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     const listLen = mode === 'table' ? filteredTableRows.length : flatAppItems.length;
 
+    // 2-step Backspace pill removal in App Command Center
+    if (mode === 'app' && e.key === 'Backspace' && appInput === '' && activeTab !== 'All') {
+      e.preventDefault();
+      if (!pillSelected) {
+        setPillSelected(true);
+      } else {
+        setActiveTab('All');
+        setPillSelected(false);
+      }
+      return;
+    }
+
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setHoveredId(null);
@@ -1403,7 +1629,7 @@ export function UniversalSearch() {
         )
       : null;
 
-  if (!isOpen || typeof document === 'undefined') return quickModalOverlay;
+  if (!isRendered || typeof document === 'undefined') return quickModalOverlay;
 
   let currentAppCounter = 0;
 
@@ -1411,19 +1637,42 @@ export function UniversalSearch() {
     <>
       {createPortal(
         <div
-          className="fixed inset-0 z-99999 flex items-start justify-center pt-[8vh] sm:pt-[11vh] px-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150 select-none"
+          ref={backdropRef}
+          className="fixed inset-0 z-99999 flex items-start justify-center pt-[8vh] sm:pt-[11vh] px-4 bg-slate-900/40 backdrop-blur-xs select-none"
           onClick={closeModal}
         >
       <div
+        ref={dialogRef}
         className={cn(
-          'w-full flex flex-col p-0 overflow-hidden shadow-[0_24px_60px_rgba(15,23,42,0.18)] border border-slate-200/90 bg-white rounded-2xl animate-in zoom-in-95 duration-150 max-h-[84vh]',
+          'w-full flex flex-col p-0 overflow-hidden shadow-[0_24px_60px_rgba(15,23,42,0.22)] border border-slate-200/90 bg-white rounded-2xl max-h-[82vh] will-change-transform',
           mode === 'table' ? 'max-w-3xl' : 'max-w-2xl sm:max-w-3xl'
         )}
         onClick={(e) => e.stopPropagation()}
       >
         {/* ── SEARCH INPUT BAR ───────────────────────────────────────── */}
-        <div className="flex items-center gap-2.5 px-5 py-3.5 border-b border-slate-200/80 bg-white shrink-0">
+        <div className="flex items-center gap-2.5 px-4 sm:px-5 py-3.5 border-b border-slate-200/80 bg-white shrink-0">
           <Search className="w-5 h-5 text-[#2652C8] shrink-0" />
+
+          {/* Active Alias Pill (App Mode) */}
+          {mode === 'app' && activeAlias && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('All');
+                setPillSelected(false);
+                inputRef.current?.focus();
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-bold border transition-all shrink-0 cursor-pointer',
+                pillSelected ? activeAlias.selectedClass : activeAlias.pillClass
+              )}
+              title="Click or press Backspace twice to remove scope"
+            >
+              <span className="font-mono opacity-80">{activeAlias.symbol}</span>
+              <span>{activeAlias.label}</span>
+              <X className="w-3 h-3 ml-0.5 opacity-75" />
+            </button>
+          )}
 
           <input
             ref={inputRef}
@@ -1431,19 +1680,37 @@ export function UniversalSearch() {
             value={mode === 'table' ? tableInput : appInput}
             onChange={(e) => {
               const v = e.target.value;
-              if (mode === 'table') setTableInput(v);
-              else setAppInput(v);
+              if (mode === 'table') {
+                setTableInput(v);
+              } else {
+                setPillSelected(false);
+                if (activeTab === 'All' && v.length === 1 && ALIAS_BY_SYMBOL.has(v)) {
+                  const alias = ALIAS_BY_SYMBOL.get(v)!;
+                  setActiveTab(alias.tab);
+                  setAppInput('');
+                  return;
+                }
+                if (activeTab !== 'All' && appInput === '' && v.length === 1 && ALIAS_BY_SYMBOL.has(v)) {
+                  const alias = ALIAS_BY_SYMBOL.get(v)!;
+                  setActiveTab(alias.tab);
+                  setAppInput('');
+                  return;
+                }
+                setAppInput(v);
+              }
             }}
             onKeyDown={handleKeyDown}
             placeholder={
               mode === 'table'
                 ? 'Search data on this page...'
-                : 'App-wide search... (pages, clients, brokers, scripts, reports, shortcuts)'
+                : activeAlias
+                ? activeAlias.placeholder
+                : 'Search FinTrack... (type / $ % @ # & > for quick alias)'
             }
             className="w-full text-sm font-medium bg-transparent text-slate-900 placeholder:text-slate-400 outline-none caret-[#2652C8]"
           />
 
-          {/* Clear Input */}
+          {/* Clear Input / Close Command Center */}
           {(mode === 'table' ? tableInput : appInput) && (
             <button
               type="button"
@@ -1460,6 +1727,16 @@ export function UniversalSearch() {
               title="Clear search"
             >
               <X className="w-4 h-4" />
+            </button>
+          )}
+          {mode === 'app' && (
+            <button
+              type="button"
+              onClick={closeModal}
+              className="px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-400 hover:text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-md border border-slate-200 cursor-pointer shrink-0 transition-colors"
+              title="Close (Esc)"
+            >
+              ESC
             </button>
           )}
 
@@ -1912,54 +2189,24 @@ export function UniversalSearch() {
             </div>
           </div>
         ) : (
-          /* ── MODE 2: APP-WIDE SEARCH (`Ctrl+K`) ─────────────────────── */
+          /* ── MODE 2: APP-WIDE COMMAND CENTER (`Ctrl+K`) ───────────────── */
           <>
-            {/* Bright Executive Light-Theme Navigation Tabs (including Shortcuts!) */}
-            <div className="flex items-center gap-1 px-5 pt-2 border-b border-slate-200/80 bg-slate-50/50 overflow-x-auto select-none shrink-0">
-              {(['All', 'Pages', 'Actions', 'Reports', 'Entities', 'Shortcuts'] as MainCategoryTab[]).map((tab) => {
-                const isActive = activeTab === tab;
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setActiveTab(tab)}
-                    className={cn(
-                      'px-3.5 py-2 text-xs font-bold border-b-2 rounded-t-xl transition-all cursor-pointer shrink-0 flex items-center gap-1.5',
-                      isActive
-                        ? 'text-[#2652C8] border-[#2652C8] bg-white shadow-2xs'
-                        : 'text-slate-500 border-transparent hover:text-slate-800 hover:bg-slate-100/70'
-                    )}
-                  >
-                    <span>{tab}</span>
-                    <span
-                      className={cn(
-                        'px-1.5 py-0.2 rounded text-[10px] font-mono font-bold',
-                        isActive ? 'bg-blue-50 text-[#2652C8]' : 'bg-slate-200/70 text-slate-600'
-                      )}
-                    >
-                      {tabCounts[tab]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Grouped Results List */}
+            {/* Grouped Results List (Top space dedicated to results!) */}
             <div
               onMouseLeave={() => setHoveredId(null)}
-              className="flex-1 overflow-y-auto p-3 space-y-4 bg-white"
+              className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-3 space-y-3 bg-white"
             >
               {appSections.length === 0 ? (
-                <div className="py-14 px-6 text-center text-slate-400 text-xs">
-                  No matching pages, reports, entities, or shortcuts found for{' '}
+                <div className="py-12 px-6 text-center text-slate-400 text-xs">
+                  No matching {activeAlias ? activeAlias.label.toLowerCase() : 'results'} found for{' '}
                   <strong className="text-slate-700">&ldquo;{appInput}&rdquo;</strong>
                 </div>
               ) : (
                 appSections.map((section) => (
-                  <div key={section.title} className="space-y-1">
+                  <div key={section.title} className="space-y-0.5">
                     <div className="flex items-center justify-between px-3 py-1">
-                      <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                        {section.title === 'Best Matches' && <Sparkles className="w-3.5 h-3.5 text-[#2652C8]" />}
+                      <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                        {section.title === 'Best Matches' && <Sparkles className="w-3 h-3 text-[#2652C8]" />}
                         <span>{section.title}</span>
                       </span>
                       <span className="text-[10px] font-mono font-semibold text-slate-400">
@@ -1974,49 +2221,127 @@ export function UniversalSearch() {
                           hoveredId === item.id || (hoveredId === null && keyboardIndex === itemIndex);
                         const IconComp = item.icon;
 
+                        // Inline Entity Quick Actions (Edit, Ledger, Open Pos, Invoice, Closing Rates)
+                        const isPartyEntity =
+                          item.category === 'Entities' &&
+                          item.id.startsWith('entity-') &&
+                          (item.entityKind === 'CLIENT' || item.entityKind === 'BROKER');
+                        const isScriptEntity =
+                          item.category === 'Entities' &&
+                          item.id.startsWith('script-') &&
+                          item.entityKind === 'SCRIPT';
+                        const rawEntityId = isPartyEntity
+                          ? item.id.replace('entity-', '')
+                          : isScriptEntity
+                          ? item.id.replace('script-', '')
+                          : '';
+
                         return (
                           <div
                             key={item.id}
                             onClick={() => handleSelectAppItem(item)}
                             onMouseEnter={() => setHoveredId(item.id)}
                             className={cn(
-                              'flex items-center justify-between px-3.5 py-2.5 rounded-xl cursor-pointer text-xs transition-all duration-75 group',
+                              'flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-xs transition-all duration-75 group',
                               isSelected
-                                ? 'bg-blue-50/75 text-slate-900 ring-1 ring-blue-200/90 shadow-2xs'
+                                ? 'bg-blue-50/85 text-slate-900 ring-1 ring-blue-200/90 shadow-2xs'
                                 : 'hover:bg-slate-50 text-slate-700'
                             )}
                           >
-                            <div className="flex items-center gap-3 min-w-0">
+                            <div className="flex items-center gap-2.5 min-w-0">
                               <div
                                 className={cn(
-                                  'w-8.5 h-8.5 rounded-xl flex items-center justify-center shrink-0 border shadow-2xs',
+                                  'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border shadow-2xs',
                                   item.category === 'Actions'
                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
                                     : item.category === 'Reports'
+                                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
+                                    : item.category === 'Entities' && item.entityKind === 'BROKER'
                                     ? 'bg-purple-50 text-purple-700 border-purple-200/80'
+                                    : item.category === 'Entities' && item.entityKind === 'SCRIPT'
+                                    ? 'bg-amber-50 text-amber-700 border-amber-200/80'
                                     : item.category === 'Entities'
-                                    ? 'bg-blue-50 text-[#1D4ED8] border-blue-200/80'
-                                    : item.category === 'Shortcuts'
                                     ? 'bg-sky-50 text-sky-700 border-sky-200/80'
+                                    : item.category === 'Shortcuts'
+                                    ? 'bg-slate-100 text-slate-700 border-slate-200'
                                     : 'bg-blue-50/70 text-[#2652C8] border-blue-200/70'
                                 )}
                               >
-                                <IconComp className="w-4 h-4 stroke-[2]" />
+                                <IconComp className="w-3.5 h-3.5 stroke-[2]" />
                               </div>
 
                               <div className="min-w-0">
-                                <div className="font-semibold text-slate-900 text-xs sm:text-sm tracking-tight truncate">
+                                <div className="font-semibold text-slate-900 text-[13px] tracking-tight truncate">
                                   {highlightMatch(item.title, deferredAppQuery)}
                                 </div>
-                                <p className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
+                                <p className="text-[11px] text-slate-500 font-normal truncate">
                                   {item.description}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0 ml-3">
-                              {item.shortcut ? (
-                                <kbd className="px-2 py-1 rounded-md bg-white border border-slate-200 text-slate-700 font-mono font-bold text-[11px] shadow-2xs">
+                            <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                              {isSelected && isPartyEntity ? (
+                                <div
+                                  className="hidden sm:flex items-center gap-1"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {[
+                                    {
+                                      label: 'Edit',
+                                      href: item.entityKind === 'BROKER' ? `/brokers?id=${rawEntityId}` : `/clients?id=${rawEntityId}`,
+                                    },
+                                    { label: 'Ledger', href: `/ledger?accountId=${rawEntityId}` },
+                                    {
+                                      label: 'Open Pos',
+                                      href: `/report-viewer?type=net-position&entityId=${rawEntityId}&groupBy=${item.entityKind}`,
+                                    },
+                                    {
+                                      label: 'Invoice',
+                                      href: `/report-viewer?type=invoice&entityType=${item.entityKind}&entityId=${rawEntityId}`,
+                                    },
+                                  ].map((qa) => (
+                                    <button
+                                      key={qa.label}
+                                      type="button"
+                                      onClick={() => {
+                                        closeModal();
+                                        router.push(qa.href);
+                                      }}
+                                      className="px-1.5 py-0.5 rounded-md bg-white hover:bg-[#2652C8] text-slate-700 hover:text-white border border-slate-200 hover:border-[#2652C8] text-[10px] font-semibold transition-colors cursor-pointer"
+                                    >
+                                      {qa.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : isSelected && isScriptEntity ? (
+                                <div
+                                  className="hidden sm:flex items-center gap-1"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {[
+                                    { label: 'Edit', href: `/scripts?id=${rawEntityId}` },
+                                    { label: 'Rates', href: '/closing-rates' },
+                                    {
+                                      label: 'Open Pos',
+                                      href: `/report-viewer?type=net-position&groupBy=SCRIPT&scriptId=${rawEntityId}`,
+                                    },
+                                  ].map((qa) => (
+                                    <button
+                                      key={qa.label}
+                                      type="button"
+                                      onClick={() => {
+                                        closeModal();
+                                        router.push(qa.href);
+                                      }}
+                                      className="px-1.5 py-0.5 rounded-md bg-white hover:bg-[#2652C8] text-slate-700 hover:text-white border border-slate-200 hover:border-[#2652C8] text-[10px] font-semibold transition-colors cursor-pointer"
+                                    >
+                                      {qa.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : item.shortcut ? (
+                                <kbd className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 font-mono font-semibold text-[10px] shadow-2xs">
                                   {item.shortcut}
                                 </kbd>
                               ) : isSelected ? (
@@ -2037,30 +2362,77 @@ export function UniversalSearch() {
               )}
             </div>
 
-            {/* App Mode Footer */}
-            <div className="px-5 py-2.5 bg-slate-50/90 border-t border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500 select-none shrink-0">
-              <div className="flex items-center gap-3">
+            {/* Compact 1-Line Alias Quick-Hint Bar (shown when input is empty) */}
+            {!appInput && activeTab === 'All' && (
+              <div className="px-3.5 py-1.5 bg-slate-50/70 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0 text-[10.5px]">
+                <span className="text-slate-400 font-semibold shrink-0 mr-1">Aliases:</span>
+                {ALIAS_LIST.map((alias) => (
+                  <button
+                    key={alias.symbol}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(alias.tab);
+                      setPillSelected(false);
+                      inputRef.current?.focus();
+                    }}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white hover:bg-blue-50 border border-slate-200/80 hover:border-blue-200 text-slate-600 hover:text-[#2652C8] font-medium shrink-0 transition-colors cursor-pointer"
+                  >
+                    <kbd className="font-mono font-bold text-[#2652C8]">{alias.symbol}</kbd>
+                    <span>{alias.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Bottom-Docked Compact Category Tabs (ChatGPT Command Palette Style in FinTrack Colors) */}
+            <div className="px-3 py-2 bg-slate-50/95 border-t border-slate-200/90 flex items-center justify-between gap-2 shrink-0 select-none">
+              <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
+                {(
+                  ['All', 'Pages', 'Actions', 'Reports', 'Clients', 'Brokers', 'Scripts', 'Shortcuts'] as MainCategoryTab[]
+                ).map((tab) => {
+                  const isActive = activeTab === tab;
+                  return (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(tab);
+                        setPillSelected(false);
+                        inputRef.current?.focus();
+                      }}
+                      className={cn(
+                        'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer shrink-0 flex items-center gap-1',
+                        isActive
+                          ? 'bg-[#2652C8] text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
+                      )}
+                    >
+                      <span>{tab}</span>
+                      <span
+                        className={cn(
+                          'text-[9.5px] font-mono px-1 rounded',
+                          isActive ? 'bg-white/20 text-white' : 'text-slate-400'
+                        )}
+                      >
+                        {tabCounts[tab]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="hidden lg:flex items-center gap-2 text-[10px] text-slate-400 font-medium shrink-0">
                 <span>
-                  <kbd className="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-mono">↑↓</kbd>{' '}
-                  Navigate
+                  <kbd className="px-1 py-0.5 bg-white border border-slate-200 rounded font-mono">↑↓</kbd>
                 </span>
                 <span>
-                  <kbd className="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-mono">↵</kbd>{' '}
-                  Open
+                  <kbd className="px-1 py-0.5 bg-white border border-slate-200 rounded font-mono">↵</kbd>
                 </span>
                 {activeTable && (
                   <span>
-                    <kbd className="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-mono">Tab</kbd>{' '}
-                    Page Filter
+                    <kbd className="px-1 py-0.5 bg-white border border-slate-200 rounded font-mono">Tab</kbd> Table
                   </span>
                 )}
-                <span>
-                  <kbd className="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-mono">Esc</kbd>{' '}
-                  Close
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-400 font-semibold hidden sm:block">
-                FinTrack Command Center
               </div>
             </div>
           </>

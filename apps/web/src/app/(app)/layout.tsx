@@ -5,6 +5,7 @@ import { PageActionsBar } from "@/components/navigation/PageActionsBar";
 import { RightIconRail } from "@/components/navigation/RightIconRail";
 import { RightQuickPanel } from "@/components/navigation/RightQuickPanel";
 import { UniversalSearch } from "@/components/navigation/UniversalSearch";
+import { PageFindBar } from "@/components/navigation/PageFindBar";
 import { RouteScrollReset } from "@/components/navigation/RouteScrollReset";
 import { TradeImportProvider } from "@/components/trades/TradeImportContext";
 import { TopBarProvider } from "@/context/TopBarContext";
@@ -41,6 +42,7 @@ export default function AppLayout({
                   className="flex-1 flex flex-col h-full min-w-0 bg-white rounded-2xl shadow-2xl border border-white/20 overflow-clip relative"
                 >
                   <PageActionsBar />
+                  <PageFindBar />
                   <main
                     id="main-content-scroll"
                     className="flex-1 min-h-0 overflow-y-auto bg-white"

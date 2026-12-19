@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 
 export interface TableColumnOption {
   key: string;
@@ -39,6 +39,15 @@ interface TableSearchContextType {
   toggleModal: (mode?: SearchPaletteMode) => void;
   setMode: (mode: SearchPaletteMode) => void;
 
+  // Custom Find-on-Page (Ctrl+F fallback for non-table pages)
+  isPageFindOpen: boolean;
+  openPageFind: () => void;
+  closePageFind: () => void;
+  togglePageFind: () => void;
+
+  // Shared trigger ref for FLIP pill <-> Command Center morph animation
+  searchTriggerRef: React.RefObject<HTMLButtonElement | null>;
+
   // Active table state
   activeTable: ActiveTableRegistration | null;
   registerTable: (table: ActiveTableRegistration) => () => void;
@@ -49,8 +58,23 @@ const TableSearchContext = createContext<TableSearchContextType | null>(null);
 
 export function TableSearchProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isPageFindOpen, setIsPageFindOpen] = useState(false);
   const [mode, setMode] = useState<SearchPaletteMode>('app');
   const [activeTable, setActiveTable] = useState<ActiveTableRegistration | null>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const openPageFind = useCallback(() => {
+    setIsOpen(false);
+    setIsPageFindOpen(true);
+  }, []);
+
+  const closePageFind = useCallback(() => {
+    setIsPageFindOpen(false);
+  }, []);
+
+  const togglePageFind = useCallback(() => {
+    setIsPageFindOpen((prev) => !prev);
+  }, []);
 
   const openModal = useCallback((targetMode?: SearchPaletteMode) => {
     if (targetMode) {
@@ -108,10 +132,11 @@ export function TableSearchProvider({ children }: { children: ReactNode }) {
         target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 
-      // Ctrl + K -> Open App-Wide Search
+      // Ctrl + K -> Open App-Wide Command Center
       if (isCtrlOrMeta && key === 'k') {
         e.preventDefault();
         e.stopPropagation();
+        setIsPageFindOpen(false);
         setIsOpen((prev) => {
           if (!prev) {
             setMode('app');
@@ -126,13 +151,16 @@ export function TableSearchProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      // Ctrl + F -> Open Current Table Search if page has an active table; otherwise allow Chrome native Ctrl+F!
+      // Ctrl + F -> Table Search when activeTable exists; custom Find-on-Page bar otherwise!
       if (isCtrlOrMeta && key === 'f') {
-        if (!activeTable) {
-          return;
-        }
         e.preventDefault();
         e.stopPropagation();
+        if (!activeTable) {
+          setIsOpen(false);
+          setIsPageFindOpen(true);
+          return;
+        }
+        setIsPageFindOpen(false);
         setIsOpen((prev) => {
           if (!prev) {
             setMode('table');
@@ -176,6 +204,11 @@ export function TableSearchProvider({ children }: { children: ReactNode }) {
         closeModal,
         toggleModal,
         setMode,
+        isPageFindOpen,
+        openPageFind,
+        closePageFind,
+        togglePageFind,
+        searchTriggerRef,
         activeTable,
         registerTable,
         updateActiveTable,
