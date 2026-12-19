@@ -43,7 +43,7 @@ export function FinTrackLogo({
       <span
         className={cn(
           'font-display font-bold tracking-[-0.03em] leading-none whitespace-nowrap',
-          size >= 40 ? 'text-2xl' : size >= 32 ? 'text-[19px]' : 'text-[17px]',
+          size >= 40 ? 'text-2xl' : size >= 36 ? 'text-[22px]' : size >= 32 ? 'text-[19px]' : 'text-[17px]',
           theme === 'dark' ? 'text-white' : 'text-[#0A1B4D]'
         )}
       >

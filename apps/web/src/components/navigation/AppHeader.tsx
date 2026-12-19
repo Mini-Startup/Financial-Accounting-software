@@ -124,16 +124,16 @@ export function AppHeader() {
           href="/"
           className="flex items-center shrink-0 hover:opacity-95 active:scale-[0.98] transition-all duration-150 pl-0.5 pr-1"
         >
-          <FinTrackLogo variant="lockup" theme="dark" size={32} />
+          <FinTrackLogo variant="lockup" theme="dark" size={37} />
         </Link>
 
-        {/* Vertical divider + Direct Page Name only (no breadcrumbs, +5% size) */}
+        {/* Vertical divider + Direct Page Name only (no breadcrumbs) */}
         <div className="hidden sm:flex items-center min-w-0">
           <span
             aria-hidden="true"
-            className="h-5 w-px bg-white/25 mx-3 shrink-0"
+            className="h-6 w-px bg-white/25 mx-3 shrink-0"
           />
-          <h1 className="text-[15px] sm:text-[15.5px] text-white font-semibold tracking-tight whitespace-nowrap truncate max-w-[220px] lg:max-w-[300px] leading-none">
+          <h1 className="text-[16px] sm:text-[16.5px] text-white font-semibold tracking-tight whitespace-nowrap truncate max-w-[220px] lg:max-w-[300px] leading-none">
             {breadcrumb.title}
           </h1>
         </div>
