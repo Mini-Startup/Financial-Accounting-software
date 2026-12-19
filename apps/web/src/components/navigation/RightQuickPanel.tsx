@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useRightPanel, type RightPanelKey } from '@/context/RightPanelContext';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { apiFetch } from '@/utils/apiClient';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
 import { formatCurrencySymbol } from '@/utils/currency';
@@ -302,13 +303,13 @@ export function RightQuickPanel() {
       {/* Compact Mobile-Style List */}
       <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
         {isLoading ? (
-          <div className="p-3 space-y-2.5 animate-pulse">
+          <div className="p-3 space-y-2.5">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="flex items-center gap-3 p-2">
-                <div className="w-8 h-8 rounded-full bg-slate-200 shrink-0" />
+                <Skeleton className="w-8 h-8 rounded-full shrink-0" />
                 <div className="flex-1 space-y-1.5">
-                  <div className="h-3 w-2/3 bg-slate-200 rounded" />
-                  <div className="h-2.5 w-1/2 bg-slate-100 rounded" />
+                  <Skeleton className="h-3 w-2/3" />
+                  <Skeleton className="h-2.5 w-1/2" />
                 </div>
               </div>
             ))}
@@ -319,10 +320,11 @@ export function RightQuickPanel() {
             <button
               type="button"
               onClick={() => setReloadNonce((n) => n + 1)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+              disabled={isLoading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-[0.97] text-slate-700 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
             >
-              <RefreshCw className="w-3 h-3" />
-              Retry
+              <RefreshCw className={cn('w-3 h-3', isLoading && 'animate-spin')} />
+              {isLoading ? 'Retrying…' : 'Retry'}
             </button>
           </div>
         ) : filteredItems.length === 0 ? (

@@ -8,13 +8,13 @@ export interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * Base shimmer element with smooth pulse
+ * Base shimmer element with smooth directional GPU shimmer
  */
 export function Skeleton({ className, ...props }: SkeletonProps) {
   return (
     <div
       className={cn(
-        'animate-pulse rounded-md bg-slate-200/80 dark:bg-slate-800/80 select-none pointer-events-none',
+        'ft-skeleton rounded-md select-none pointer-events-none',
         className
       )}
       {...props}

@@ -288,7 +288,7 @@ export default async function Dashboard() {
   const sellTurnPercent = 100 - buyTurnPercent;
 
   return (
-    <div className="space-y-8 pb-12 animate-in fade-in duration-500">
+    <div className="p-4 sm:p-5 lg:p-6 space-y-6 pb-12 animate-in fade-in duration-300">
       
       {/* <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-white via-[#EFF4FF] to-[#5F8AEC]/20 p-6 sm:p-8 text-slate-900 shadow-xl shadow-blue-500/5 border border-blue-200/80">
         <div className="absolute -right-16 -top-16 w-80 h-80 rounded-full bg-[#5F8AEC]/15 blur-3xl pointer-events-none" />

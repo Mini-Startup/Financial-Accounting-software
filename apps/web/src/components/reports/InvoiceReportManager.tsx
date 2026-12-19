@@ -15,6 +15,7 @@ import { apiFetch } from '@/utils/apiClient';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
 import { formatCurrencySymbol } from '@/utils/currency';
 import { cn } from '@/utils/cn';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { downloadReportPdf, type PdfExportGroup, type PdfExportKpi } from '@/lib/pdf/reportPdfGenerator';
 import { downloadReportExcel } from '@/lib/excel/reportExcelGenerator';
 import type { 
@@ -379,11 +380,32 @@ export function InvoiceReportManager() {
 
       {/* ── Main Invoices View ─────────────────────────────────────────────── */}
       {isLoading ? (
-        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 animate-pulse">
-            <Layers className="w-4 h-4 animate-spin text-[#2652C8]" />
-            Loading invoice data with pre-selected filters…
-          </div>
+        <div className="space-y-4">
+          {[0, 1].map((idx) => (
+            <div
+              key={idx}
+              className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-44" />
+                  <Skeleton className="h-3.5 w-28" />
+                </div>
+                <Skeleton className="h-8 w-32 rounded-lg" />
+              </div>
+              <div className="space-y-2.5">
+                {[0, 1, 2, 3].map((r) => (
+                  <div key={r} className="grid grid-cols-6 gap-3">
+                    <Skeleton className="h-4 col-span-2" />
+                    <Skeleton className="h-4" />
+                    <Skeleton className="h-4" />
+                    <Skeleton className="h-4" />
+                    <Skeleton className="h-4" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       ) : filteredInvoices.length === 0 ? (
         <div className="p-12 text-center bg-white rounded-3xl border border-slate-200/90 shadow-2xs space-y-3">

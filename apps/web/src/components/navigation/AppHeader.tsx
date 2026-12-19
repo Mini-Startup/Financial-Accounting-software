@@ -8,7 +8,6 @@ import {
   Menu,
   Search,
   Command,
-  ChevronRight,
   Trash2,
   Settings,
 } from 'lucide-react';
@@ -104,46 +103,40 @@ export function AppHeader() {
   return (
     <header
       id="fintrack-app-header"
-      className="h-14 shrink-0 w-full px-3 sm:px-3.5 flex items-center justify-between gap-3 bg-transparent text-white select-none z-40"
+      className="h-14 shrink-0 w-full pl-0 pr-3 sm:pr-3.5 flex items-center justify-between gap-2 sm:gap-3 bg-transparent text-white select-none z-40"
     >
-      {/* Left Zone: Toggle + Logo + FinTrack > Section > Page Heading */}
-      <div className="flex items-center gap-2 min-w-0 shrink-0 max-w-[42vw]">
-        <UniversalTooltip content="Toggle sidebar ([)" side="bottom" delayMs={250}>
-          <button
-            type="button"
-            onClick={handleToggleSidebar}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-blue-100 hover:text-white hover:bg-white/12 active:scale-[0.96] transition-all cursor-pointer shrink-0"
-            aria-label="Toggle sidebar"
-          >
-            <Menu className="w-[18px] h-[18px] stroke-[2]" />
-          </button>
-        </UniversalTooltip>
+      {/* Left Zone: Exact w-14 slot aligns hamburger on collapsed sidebar axis (x=28px), +15% logo/wordmark | +5% direct page name */}
+      <div className="flex items-center min-w-0 shrink-0 max-w-[44vw]">
+        <div className="w-14 h-14 flex items-center justify-center shrink-0">
+          <UniversalTooltip content="Toggle sidebar ([)" side="bottom" delayMs={250}>
+            <button
+              type="button"
+              onClick={handleToggleSidebar}
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-blue-100 hover:text-white hover:bg-white/12 active:scale-[0.95] transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer shrink-0"
+              aria-label="Toggle sidebar"
+            >
+              <Menu className="w-[19px] h-[19px] stroke-[2]" />
+            </button>
+          </UniversalTooltip>
+        </div>
 
         <Link
           href="/"
-          className="flex items-center gap-2 shrink-0 hover:opacity-95 transition-opacity"
+          className="flex items-center shrink-0 hover:opacity-95 active:scale-[0.98] transition-all duration-150 pl-0.5 pr-1"
         >
-          <FinTrackLogo variant="lockup" theme="dark" size={28} />
+          <FinTrackLogo variant="lockup" theme="dark" size={32} />
         </Link>
 
-        {/* Breadcrumb with > separator (FinTrack > Section > Current Page) */}
-        <nav
-          aria-label="Breadcrumb"
-          className="hidden sm:flex items-center gap-1 min-w-0 text-xs sm:text-sm"
-        >
-          <ChevronRight className="w-3.5 h-3.5 text-blue-300/60 shrink-0" />
-          {breadcrumb.section && (
-            <>
-              <span className="text-blue-200/80 font-medium whitespace-nowrap truncate max-w-[110px]">
-                {breadcrumb.section}
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 text-blue-300/60 shrink-0" />
-            </>
-          )}
-          <h1 className="text-white font-semibold tracking-tight whitespace-nowrap truncate max-w-[200px] lg:max-w-[260px]">
+        {/* Vertical divider + Direct Page Name only (no breadcrumbs, +5% size) */}
+        <div className="hidden sm:flex items-center min-w-0">
+          <span
+            aria-hidden="true"
+            className="h-5 w-px bg-white/25 mx-3 shrink-0"
+          />
+          <h1 className="text-[15px] sm:text-[15.5px] text-white font-semibold tracking-tight whitespace-nowrap truncate max-w-[220px] lg:max-w-[300px] leading-none">
             {breadcrumb.title}
           </h1>
-        </nav>
+        </div>
       </div>
 
       {/* Center Zone: Prominent Global Search Pill taking major space */}
@@ -172,14 +165,14 @@ export function AppHeader() {
       </div>
 
       {/* Right Corner: Recycle Bin · Settings · Account Avatar */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         {canSeeRecycleBin && (
           <UniversalTooltip content="Recycle Bin" side="bottom" delayMs={150}>
             <Link
               href="/recycle-bin"
               aria-label="Recycle Bin"
               className={cn(
-                'w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-[0.95]',
+                'w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.95]',
                 isRecycleActive
                   ? 'bg-white text-[#0A1B4D] shadow-sm'
                   : 'text-blue-100 hover:text-white hover:bg-white/12'
@@ -196,7 +189,7 @@ export function AppHeader() {
               href="/settings"
               aria-label="Settings"
               className={cn(
-                'w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-[0.95]',
+                'w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.95]',
                 isSettingsActive
                   ? 'bg-white text-[#0A1B4D] shadow-sm'
                   : 'text-blue-100 hover:text-white hover:bg-white/12'
@@ -207,7 +200,7 @@ export function AppHeader() {
           </UniversalTooltip>
         )}
 
-        <div className="ml-1 flex items-center justify-center">
+        <div className="ml-1 w-9 h-9 flex items-center justify-center shrink-0">
           <UserButton
             appearance={{
               elements: {

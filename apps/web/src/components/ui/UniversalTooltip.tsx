@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useId, useCallback, ReactNode } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useId, useCallback, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/utils/cn';
 
@@ -27,24 +27,25 @@ export function UniversalTooltip({
   content,
   children,
   side = 'top',
-  delayMs = 400,
+  delayMs = 250,
   closeDelayMs = 0,
   className,
   disabled = false,
 }: UniversalTooltipProps) {
   const tooltipId = useId();
   const [isOpen, setIsOpen] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; arrowOffset: number; ready: boolean } | null>(null);
 
   const triggerRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
   const enterTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const exitTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Subscribe to global active singleton
   useEffect(() => {
     const handleActiveChange = (activeId: string | null) => {
       if (activeId !== tooltipId) {
         setIsOpen(false);
+        setPos(null);
       } else {
         setIsOpen(true);
       }
@@ -55,33 +56,51 @@ export function UniversalTooltip({
     };
   }, [tooltipId]);
 
-  const updateCoords = useCallback(() => {
+  const computePosition = useCallback(() => {
     if (!triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
+    const tRect = triggerRef.current.getBoundingClientRect();
+    const tipRect = tooltipRef.current?.getBoundingClientRect();
+    const tipW = tipRect?.width || 120;
+    const tipH = tipRect?.height || 28;
+    const pad = 8;
+    const gap = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
     let top = 0;
     let left = 0;
+    let arrowOffset = 0;
 
-    switch (side) {
-      case 'top':
-        top = rect.top - 7;
-        left = rect.left + rect.width / 2;
-        break;
-      case 'bottom':
-        top = rect.bottom + 7;
-        left = rect.left + rect.width / 2;
-        break;
-      case 'left':
-        top = rect.top + rect.height / 2;
-        left = rect.left - 7;
-        break;
-      case 'right':
-        top = rect.top + rect.height / 2;
-        left = rect.right + 7;
-        break;
+    if (side === 'top') {
+      const idealLeft = tRect.left + tRect.width / 2 - tipW / 2;
+      left = Math.max(pad, Math.min(vw - tipW - pad, idealLeft));
+      arrowOffset = tRect.left + tRect.width / 2 - left;
+      top = Math.max(pad, tRect.top - tipH - gap);
+    } else if (side === 'bottom') {
+      const idealLeft = tRect.left + tRect.width / 2 - tipW / 2;
+      left = Math.max(pad, Math.min(vw - tipW - pad, idealLeft));
+      arrowOffset = tRect.left + tRect.width / 2 - left;
+      top = Math.min(vh - tipH - pad, tRect.bottom + gap);
+    } else if (side === 'left') {
+      const idealTop = tRect.top + tRect.height / 2 - tipH / 2;
+      top = Math.max(pad, Math.min(vh - tipH - pad, idealTop));
+      arrowOffset = tRect.top + tRect.height / 2 - top;
+      left = Math.max(pad, tRect.left - tipW - gap);
+    } else {
+      const idealTop = tRect.top + tRect.height / 2 - tipH / 2;
+      top = Math.max(pad, Math.min(vh - tipH - pad, idealTop));
+      arrowOffset = tRect.top + tRect.height / 2 - top;
+      left = Math.min(vw - tipW - pad, tRect.right + gap);
     }
 
-    setCoords({ top, left });
+    setPos({ top, left, arrowOffset, ready: Boolean(tipRect) });
   }, [side]);
+
+  useLayoutEffect(() => {
+    if (isOpen) {
+      computePosition();
+    }
+  }, [isOpen, content, computePosition]);
 
   const handleMouseEnter = () => {
     if (disabled || !content) return;
@@ -89,12 +108,10 @@ export function UniversalTooltip({
       clearTimeout(exitTimeoutRef.current);
       exitTimeoutRef.current = null;
     }
-    // Cancel any other pending enter timer
     if (globalActiveTooltipId && globalActiveTooltipId !== tooltipId) {
       setActiveTooltip(null);
     }
     enterTimeoutRef.current = setTimeout(() => {
-      updateCoords();
       setActiveTooltip(tooltipId);
     }, delayMs);
   };
@@ -117,7 +134,6 @@ export function UniversalTooltip({
     }
   };
 
-  // Close instantly on scroll, resize, or unmount
   useEffect(() => {
     const handleDismiss = () => {
       if (globalActiveTooltipId === tooltipId) {
@@ -141,15 +157,6 @@ export function UniversalTooltip({
     return <>{children}</>;
   }
 
-  const transformStyle =
-    side === 'top'
-      ? 'translate(-50%, -100%)'
-      : side === 'bottom'
-      ? 'translate(-50%, 0)'
-      : side === 'left'
-      ? 'translate(-100%, -50%)'
-      : 'translate(0, -50%)';
-
   return (
     <>
       <div
@@ -158,73 +165,55 @@ export function UniversalTooltip({
         onMouseLeave={handleMouseLeave}
         onFocus={handleMouseEnter}
         onBlur={handleMouseLeave}
-        className="inline-flex items-center"
+        className="inline-flex items-center justify-center"
       >
         {children}
       </div>
 
       {isOpen &&
-        coords &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
+            ref={tooltipRef}
             style={{
               position: 'fixed',
-              top: `${coords.top}px`,
-              left: `${coords.left}px`,
-              transform: transformStyle,
+              top: `${pos?.top ?? -9999}px`,
+              left: `${pos?.left ?? -9999}px`,
               zIndex: 9999999,
+              opacity: pos?.ready ? 1 : 0,
+              transition: 'opacity 120ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
             role="tooltip"
             className={cn(
-              'pointer-events-none select-none bg-[#0A1B4D] text-white text-[11px] font-medium px-2.5 py-1 rounded-lg shadow-xl border border-white/10 whitespace-nowrap backdrop-blur-md relative',
-              'animate-in fade-in zoom-in-95 duration-100 ease-out',
+              'pointer-events-none select-none bg-white text-slate-900 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg shadow-[0_10px_28px_rgba(15,23,42,0.16)] border border-slate-200/95 whitespace-nowrap',
               className
             )}
           >
-            {/* Tooltip Arrow: Exact matching dark navy color (#0A1B4D) - never white! */}
-            {side === 'top' && (
-              <div
-                className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-0 h-0 pointer-events-none"
-                style={{
-                  borderLeft: '4px solid transparent',
-                  borderRight: '4px solid transparent',
-                  borderTop: '5px solid #0A1B4D',
-                }}
+            {side === 'top' && pos?.ready && (
+              <span
+                className="absolute -bottom-[5px] w-2 h-2 bg-white border-r border-b border-slate-200/95 rotate-45 pointer-events-none"
+                style={{ left: `${Math.max(10, Math.min(pos.arrowOffset - 4, 240))}px` }}
               />
             )}
-            {side === 'bottom' && (
-              <div
-                className="absolute -top-1 left-1/2 -translate-x-1/2 w-0 h-0 pointer-events-none"
-                style={{
-                  borderLeft: '4px solid transparent',
-                  borderRight: '4px solid transparent',
-                  borderBottom: '5px solid #0A1B4D',
-                }}
+            {side === 'bottom' && pos?.ready && (
+              <span
+                className="absolute -top-[5px] w-2 h-2 bg-white border-l border-t border-slate-200/95 rotate-45 pointer-events-none"
+                style={{ left: `${Math.max(10, Math.min(pos.arrowOffset - 4, 240))}px` }}
               />
             )}
-            {side === 'left' && (
-              <div
-                className="absolute -right-1 top-1/2 -translate-y-1/2 w-0 h-0 pointer-events-none"
-                style={{
-                  borderTop: '4px solid transparent',
-                  borderBottom: '4px solid transparent',
-                  borderLeft: '5px solid #0A1B4D',
-                }}
+            {side === 'left' && pos?.ready && (
+              <span
+                className="absolute -right-[5px] w-2 h-2 bg-white border-r border-t border-slate-200/95 rotate-45 pointer-events-none"
+                style={{ top: `${Math.max(8, pos.arrowOffset - 4)}px` }}
               />
             )}
-            {side === 'right' && (
-              <div
-                className="absolute -left-1 top-1/2 -translate-y-1/2 w-0 h-0 pointer-events-none"
-                style={{
-                  borderTop: '4px solid transparent',
-                  borderBottom: '4px solid transparent',
-                  borderRight: '5px solid #0A1B4D',
-                }}
+            {side === 'right' && pos?.ready && (
+              <span
+                className="absolute -left-[5px] w-2 h-2 bg-white border-l border-b border-slate-200/95 rotate-45 pointer-events-none"
+                style={{ top: `${Math.max(8, pos.arrowOffset - 4)}px` }}
               />
             )}
-
-            {content}
+            <span className="relative z-10">{content}</span>
           </div>,
           document.body
         )}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Download, Calendar, FileText, FileSpreadsheet, ExternalLink, ChevronDown } from 'lucide-react';
+import { Download, Calendar, FileText, FileSpreadsheet, ExternalLink, ChevronDown, Loader2 } from 'lucide-react';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
 
 interface ReportHeaderProps {
@@ -11,9 +11,9 @@ interface ReportHeaderProps {
   asOfDate?: string;
   isLoading?: boolean;
   onRefresh?: () => void;
-  onExportCsv?: () => void;
+  onExportCsv?: () => void | Promise<void>;
   csvLabel?: string;
-  onExportPdf?: () => void;
+  onExportPdf?: () => void | Promise<void>;
   onPreviewReport?: () => void;
   onPrint?: () => void;
   onGenerateReport?: () => void;
@@ -36,7 +36,19 @@ export function ReportHeader({
   const formattedDate = asOfDate ? formatDateToDDMMYY(asOfDate) : formatDateToDDMMYY(new Date());
   const printTimestamp = `${formatDateToDDMMYY(new Date())} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportingType, setExportingType] = useState<'pdf' | 'csv' | null>(null);
   const exportRef = useRef<HTMLDivElement>(null);
+
+  const runExport = async (type: 'pdf' | 'csv', fn?: () => void | Promise<void>) => {
+    if (!fn || exportingType) return;
+    setExportOpen(false);
+    setExportingType(type);
+    try {
+      await fn();
+    } finally {
+      setExportingType(null);
+    }
+  };
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -91,12 +103,16 @@ export function ReportHeader({
             <button
               type="button"
               onClick={handlePreview}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#2652C8] text-white hover:bg-[#1E40AF] transition-all cursor-pointer disabled:opacity-50 shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
+              disabled={isLoading || Boolean(exportingType)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#2652C8] text-white hover:bg-[#1E40AF] transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer disabled:opacity-60 disabled:cursor-wait shadow-xs active:scale-[0.96] shrink-0 whitespace-nowrap"
               title="Open full document preview in new tab"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Preview Report</span>
+              {isLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isLoading ? 'Loading…' : 'Preview Report'}</span>
             </button>
           )}
 
@@ -105,24 +121,35 @@ export function ReportHeader({
               <button
                 type="button"
                 onClick={() => setExportOpen((prev) => !prev)}
-                disabled={isLoading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 shadow-2xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                disabled={isLoading || Boolean(exportingType)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 shadow-2xs transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] cursor-pointer disabled:opacity-60 disabled:cursor-wait whitespace-nowrap"
               >
-                <Download className="w-3.5 h-3.5 text-[#2652C8]" />
-                <span>Export</span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                {exportingType ? (
+                  <Loader2 className="w-3.5 h-3.5 text-[#2652C8] animate-spin shrink-0" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />
+                )}
+                <span>
+                  {exportingType === 'pdf'
+                    ? 'Exporting PDF…'
+                    : exportingType === 'csv'
+                    ? 'Exporting…'
+                    : 'Export'}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
+                    exportOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
 
               {exportOpen && (
-                <div className="absolute right-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50">
+                <div className="absolute right-0 mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50 animate-in fade-in zoom-in-95 duration-150 origin-top-right">
                   {onExportPdf && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setExportOpen(false);
-                        onExportPdf();
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      onClick={() => runExport('pdf', onExportPdf)}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 flex items-center gap-2 transition-colors cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5 text-[#2652C8]" />
                       <span>Export as PDF</span>
@@ -131,11 +158,8 @@ export function ReportHeader({
                   {onExportCsv && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setExportOpen(false);
-                        onExportCsv();
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      onClick={() => runExport('csv', onExportCsv)}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 flex items-center gap-2 transition-colors cursor-pointer"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                       <span>{csvLabel}</span>

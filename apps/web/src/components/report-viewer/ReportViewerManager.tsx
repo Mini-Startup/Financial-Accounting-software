@@ -21,6 +21,7 @@ import {
 import { apiFetch } from '@/utils/apiClient';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
 import { cn } from '@/utils/cn';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { ExportModal, type ExportConfig } from './ExportModal';
 import { downloadReportPdf, type PdfExportOptions, type PdfExportGroup } from '@/lib/pdf/reportPdfGenerator';
 import {
@@ -947,18 +948,18 @@ export function ReportViewerManager() {
             className="flex flex-col items-center space-y-8 print:space-y-0 print:transform-none w-full max-w-[794px]"
           >
             {isLoading ? (
-              <div className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-md p-10 space-y-6 animate-pulse min-h-[720px]">
+              <div className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-md p-10 space-y-6 min-h-[720px]">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-4">
                   <div className="space-y-2">
-                    <div className="h-4 w-48 bg-slate-200 rounded" />
-                    <div className="h-5 w-64 bg-slate-200 rounded" />
+                    <Skeleton className="h-4 w-48" />
+                    <Skeleton className="h-5 w-64" />
                   </div>
-                  <div className="h-12 w-36 bg-slate-100 rounded-xl" />
+                  <Skeleton className="h-12 w-36 rounded-xl" />
                 </div>
                 <div className="space-y-3">
-                  <div className="h-8 bg-blue-50 rounded-lg" />
-                  {[0, 1, 2, 3, 4, 5].map((i) => (
-                    <div key={i} className="h-9 bg-slate-100 rounded-lg" />
+                  <Skeleton className="h-8 w-full rounded-lg" />
+                  {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                    <Skeleton key={i} className="h-9 w-full rounded-lg" />
                   ))}
                 </div>
               </div>

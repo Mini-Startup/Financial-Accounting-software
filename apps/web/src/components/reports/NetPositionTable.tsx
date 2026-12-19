@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { ChevronDown, ChevronRight, AlertCircle, Layers, TrendingUp, User, FileCode, Briefcase } from 'lucide-react';
 import { NetPositionGroup, NetPositionItem } from './types';
 import { sortOpenPositionGroups } from '@/lib/reports/openPositionExport';
@@ -46,11 +47,12 @@ export function NetPositionTable({
 
   if (isLoading && (!groups || groups.length === 0)) {
     return (
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-3 animate-pulse">
-        <div className="h-5 w-48 bg-slate-200 rounded" />
-        <div className="h-10 bg-slate-100 rounded-xl" />
-        <div className="h-10 bg-slate-100 rounded-xl" />
-        <div className="h-10 bg-slate-100 rounded-xl" />
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-3">
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-10 w-full rounded-xl" />
+        <Skeleton className="h-10 w-full rounded-xl" />
+        <Skeleton className="h-10 w-full rounded-xl" />
+        <Skeleton className="h-10 w-full rounded-xl" />
       </div>
     );
   }

@@ -2,7 +2,7 @@ import { Skeleton, PageHeaderSkeleton, TableSkeleton } from '@/components/ui/Ske
 
 export default function VouchersLoading() {
   return (
-    <div className="space-y-6">
+    <div className="p-4 sm:p-6 space-y-6 animate-in fade-in duration-150">
       <PageHeaderSkeleton titleWidth="w-48" />
       {/* Voucher Entry Form Skeleton */}
       <div className="card p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-5">

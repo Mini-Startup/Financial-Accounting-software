@@ -28,6 +28,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
+import { UniversalTooltip } from "@/components/ui/UniversalTooltip";
 import { usePermissions } from "@/context/AuthPermissionsContext";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -357,31 +358,59 @@ export function Sidebar() {
         )}
       >
         {/* Scrollable Navigation links (scrollbar hidden) */}
-        <div className="flex-1 overflow-y-auto py-2 px-2 flex flex-col gap-0.5 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          className={cn(
+            "flex-1 overflow-y-auto py-2 flex flex-col scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
+            isExpanded ? "px-2 gap-0.5" : "px-0 items-center gap-1.5"
+          )}
+        >
           
           {/* Standalone Dashboard */}
-          <Link
-            href="/"
-            prefetch={true}
-            className={cn(
-              "flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium text-sm transition-all duration-120 group mb-1 shrink-0",
-              pathname === "/"
-                ? "bg-white text-[#0A1B4D] font-bold shadow-md"
-                : "text-blue-100/80 hover:bg-white/10 hover:text-white"
-            )}
-          >
-            <LayoutDashboard
+          {isExpanded ? (
+            <Link
+              href="/"
+              prefetch={true}
               className={cn(
-                "w-4 h-4 shrink-0 stroke-[1.75] transition-colors",
+                "flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium text-sm transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] group mb-1 shrink-0",
                 pathname === "/"
-                  ? "text-[#0A1B4D]"
-                  : "text-blue-200 group-hover:text-white"
+                  ? "bg-white text-[#0A1B4D] font-bold shadow-md"
+                  : "text-blue-100/80 hover:bg-white/10 hover:text-white"
               )}
-            />
-            {isExpanded && (
+            >
+              <LayoutDashboard
+                className={cn(
+                  "w-4 h-4 shrink-0 stroke-[1.75] transition-colors",
+                  pathname === "/"
+                    ? "text-[#0A1B4D]"
+                    : "text-blue-200 group-hover:text-white"
+                )}
+              />
               <span className="transition-all duration-150">Dashboard</span>
-            )}
-          </Link>
+            </Link>
+          ) : (
+            <UniversalTooltip content="Dashboard" side="right" delayMs={120}>
+              <Link
+                href="/"
+                prefetch={true}
+                aria-label="Dashboard"
+                className={cn(
+                  "w-10 h-10 mx-auto p-0 rounded-xl flex items-center justify-center transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.95] group shrink-0",
+                  pathname === "/"
+                    ? "bg-white text-[#0A1B4D] shadow-md"
+                    : "text-blue-100/85 hover:bg-white/12 hover:text-white"
+                )}
+              >
+                <LayoutDashboard
+                  className={cn(
+                    "w-[18px] h-[18px] shrink-0 stroke-[1.85] transition-colors",
+                    pathname === "/"
+                      ? "text-[#0A1B4D]"
+                      : "text-blue-200 group-hover:text-white"
+                  )}
+                />
+              </Link>
+            </UniversalTooltip>
+          )}
 
           {/* Collapsible Sections */}
           {filteredSections.map((section) => {
@@ -389,38 +418,52 @@ export function Sidebar() {
             const sectionActive = isSectionActive(section);
 
             return (
-              <div key={section.id} className="flex flex-col mt-2 shrink-0">
+              <div
+                key={section.id}
+                className={cn(
+                  "flex flex-col shrink-0",
+                  isExpanded ? "mt-2 w-full" : "w-full items-center"
+                )}
+              >
                 
                 {/* Section Header Title */}
-                <button
-                  onClick={() => isExpanded && toggleSection(section.id)}
-                  className={cn(
-                    "w-full flex items-center justify-between rounded-lg transition-all duration-120 shrink-0 cursor-pointer",
-                    isExpanded ? "px-2.5 py-1.5 text-[11px] font-bold tracking-wider uppercase" : "px-2 py-1.5 text-center",
-                    sectionActive
-                      ? "text-white font-bold"
-                      : "text-blue-200/70 hover:text-white hover:bg-white/5"
-                  )}
-                  disabled={!isExpanded}
-                >
-                  <div className={cn("flex items-center gap-2", !isExpanded && "mx-auto")}>
-                    {isExpanded ? (
+                {isExpanded ? (
+                  <button
+                    onClick={() => toggleSection(section.id)}
+                    className={cn(
+                      "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-bold tracking-wider uppercase transition-all duration-150 active:scale-[0.98] shrink-0 cursor-pointer",
+                      sectionActive
+                        ? "text-white font-bold"
+                        : "text-blue-200/70 hover:text-white hover:bg-white/5"
+                    )}
+                  >
+                    <div className="flex items-center gap-2">
                       <span className="text-[11px] font-bold tracking-wider uppercase text-blue-200/70 select-none">
                         {section.label}
                       </span>
-                    ) : (
-                      <section.icon className="w-4 h-4 shrink-0 stroke-[1.75] text-blue-200/80" />
-                    )}
-                  </div>
-                  {isExpanded && (
+                    </div>
                     <ChevronDown
                       className={cn(
                         "w-3.5 h-3.5 transition-transform duration-200 text-blue-300/70",
                         sectionOpen ? "rotate-180" : "rotate-0"
                       )}
                     />
-                  )}
-                </button>
+                  </button>
+                ) : (
+                  <UniversalTooltip content={section.label} side="right" delayMs={120}>
+                    <div
+                      aria-label={section.label}
+                      className={cn(
+                        "w-10 h-10 mx-auto rounded-xl flex items-center justify-center transition-all duration-150",
+                        sectionActive
+                          ? "bg-white/16 text-white"
+                          : "text-blue-200/80 hover:bg-white/10 hover:text-white"
+                      )}
+                    >
+                      <section.icon className="w-[18px] h-[18px] shrink-0 stroke-[1.8]" />
+                    </div>
+                  </UniversalTooltip>
+                )}
 
                 {/* Section Children list */}
                 {isExpanded && sectionOpen && (
@@ -498,7 +541,7 @@ export function Sidebar() {
                           href={child.path}
                           prefetch={true}
                           className={cn(
-                            "flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-120 shrink-0 group",
+                            "flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] shrink-0 group",
                             active
                               ? "bg-white text-[#0A1B4D] font-bold shadow-md"
                               : "text-blue-100/80 hover:bg-white/10 hover:text-white"
