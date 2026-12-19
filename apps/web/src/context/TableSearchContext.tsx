@@ -98,6 +98,7 @@ export function TableSearchProvider({ children }: { children: ReactNode }) {
   // Global Keyboard Listener for Ctrl+K, Ctrl+F, Tab, Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!e.key) return;
       const isCtrlOrMeta = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
