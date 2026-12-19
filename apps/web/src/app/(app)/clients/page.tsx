@@ -3,7 +3,7 @@ import { EntityPageManager } from '@/components/accounts/EntityPageManager';
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Clients | BizzMate Accounting',
+  title: 'Clients | FinTrack',
   description: 'Manage client accounts, contact details, and account balances.',
 };
 

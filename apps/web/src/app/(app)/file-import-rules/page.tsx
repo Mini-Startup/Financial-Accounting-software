@@ -3,7 +3,7 @@ import { FileImportRulesManager } from '@/components/file-import-rules/FileImpor
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'File Import Rules | BizzMate Accounting',
+  title: 'File Import Rules | FinTrack',
   description: 'Manage CSV file import templates, dynamic column mappings, and chargeable rules.',
 };
 

@@ -3,7 +3,7 @@ import { VoucherForm } from '@/components/vouchers/VoucherForm';
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Vouchers & Journals | BizzMate Accounting',
+  title: 'Vouchers & Journals | FinTrack',
   description: 'Post and manage manual journals, receipts, payments, and contra entries.',
 };
 

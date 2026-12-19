@@ -3,7 +3,7 @@ import { RecycleBinManager } from '@/components/recycle-bin/RecycleBinManager';
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Recycle Bin & Data Recovery | BizzMate Accounting',
+  title: 'Recycle Bin & Data Recovery | FinTrack',
   description: 'View and restore deleted trades, accounts, closing rates, vouchers, and masters.',
 };
 

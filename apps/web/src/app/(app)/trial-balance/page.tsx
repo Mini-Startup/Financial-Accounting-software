@@ -3,7 +3,7 @@ import { TrialBalanceManager } from '@/components/trial-balance/TrialBalanceMana
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Trial Balance | BizzMate Accounting',
+  title: 'Trial Balance | FinTrack',
   description: 'Consolidated balance sheet and trial balance statement across all account heads.',
 };
 

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Settlement & Carry Forward | BizzMate Accounting',
+  title: 'Settlement & Carry Forward | FinTrack',
   description: 'Manage daily position netting, mark-to-market valuation, and settlement cycles.',
 };
 

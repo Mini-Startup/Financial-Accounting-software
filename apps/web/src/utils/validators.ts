@@ -1,5 +1,5 @@
 /**
- * Centralized Form Validation Engine for BizzMate Financial Accounting Platform.
+ * Centralized Form Validation Engine for FinTrack Accounting Platform.
  * Supports inline validation feedback, touched state tracking, and form-level alerts.
  */
 

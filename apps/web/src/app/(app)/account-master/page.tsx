@@ -3,7 +3,7 @@ import { AccountMasterPageManager } from '@/components/account-master/AccountMas
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Account Master | BizzMate Accounting',
+  title: 'Account Master | FinTrack',
   description: 'Manage general ledger account masters and banking details.',
 };
 

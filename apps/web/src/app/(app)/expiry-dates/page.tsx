@@ -3,7 +3,7 @@ import { safeServerFetch } from '@/utils/serverApi';
 import { ExpiryDatePageManager } from '@/components/expiry-dates/ExpiryDatePageManager';
 
 export const metadata: Metadata = {
-  title: 'Expiry Dates | BizzMate Accounting',
+  title: 'Expiry Dates | FinTrack',
   description: 'Manage derivatives and futures contract expiry dates and activation status.',
 };
 

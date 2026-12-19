@@ -147,8 +147,8 @@ export function TradesPageManager({
     const handleOpenAdd = () => {
       setIsAdding(true);
     };
-    window.addEventListener('bizzmate-open-add-trade', handleOpenAdd);
-    return () => window.removeEventListener('bizzmate-open-add-trade', handleOpenAdd);
+    window.addEventListener('fintrack-open-add-trade', handleOpenAdd);
+    return () => window.removeEventListener('fintrack-open-add-trade', handleOpenAdd);
   }, []);
 
   const {
@@ -862,7 +862,7 @@ export function TradesPageManager({
             columns: TRADE_COLUMNS,
             visibleColumns,
             onChange: setVisibleColumns,
-            storageKey: 'bizzmate_trades_visible_columns',
+            storageKey: 'fintrack_trades_visible_columns',
           }}
           /* showFindReplaceButton={true}
           isFindReplaceOpen={isFindReplaceOpen}

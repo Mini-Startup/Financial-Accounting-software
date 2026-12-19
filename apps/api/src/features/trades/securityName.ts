@@ -1,5 +1,5 @@
 /**
- * Universal Security Name generator for BizzMate Financial Accounting Software.
+ * Universal Security Name generator for FinTrack Accounting Software.
  * Standard format: [Script Full Name] [DD-MMM-YY] [Call/Put] [Strike]
  * Example: "Platinum 04-NOV-26", "MALAYSIAN CRUDE PALM OIL 13-NOV-26"
  */

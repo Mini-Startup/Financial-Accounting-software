@@ -79,7 +79,7 @@ function ComingSoonContent() {
         {/* Divider */}
         <div className="flex items-center gap-4 mb-8">
           <div className="flex-1 h-px bg-border-light" />
-          <span className="text-fog text-xs tracking-wide">BizzMate FAS</span>
+          <span className="text-fog text-xs tracking-wide">FinTrack</span>
           <div className="flex-1 h-px bg-border-light" />
         </div>
 

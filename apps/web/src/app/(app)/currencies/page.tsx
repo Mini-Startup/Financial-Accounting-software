@@ -3,7 +3,7 @@ import { CurrencyPageManager } from '@/components/currencies/CurrencyPageManager
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Currencies | BizzMate Accounting',
+  title: 'Currencies | FinTrack',
   description: 'Manage system currencies, ISO codes, and currency symbols.',
 };
 

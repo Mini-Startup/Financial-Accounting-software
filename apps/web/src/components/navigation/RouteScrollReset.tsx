@@ -49,9 +49,9 @@ export function RouteScrollReset() {
         });
       }, 150);
     };
-    window.addEventListener('bizzmate:data-mutated', handleMutation);
+    window.addEventListener('fintrack:data-mutated', handleMutation);
     return () => {
-      window.removeEventListener('bizzmate:data-mutated', handleMutation);
+      window.removeEventListener('fintrack:data-mutated', handleMutation);
       if (timer) window.clearTimeout(timer);
     };
   }, [router]);

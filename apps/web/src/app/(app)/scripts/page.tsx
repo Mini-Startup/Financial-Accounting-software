@@ -3,7 +3,7 @@ import { ScriptPageManager } from '@/components/scripts/ScriptPageManager';
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Scripts & Securities | BizzMate Accounting',
+  title: 'Scripts & Securities | FinTrack',
   description: 'Manage scripts, tick codes, lot sizes, and contract specifications.',
 };
 

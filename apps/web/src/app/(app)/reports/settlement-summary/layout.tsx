@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Financial Settlement Sheet | BizzMate Accounting',
+  title: 'Financial Settlement Sheet | FinTrack',
   description: 'Executive double-entry settlement clearing with client, broker, and firm reconciliation.',
 };
 

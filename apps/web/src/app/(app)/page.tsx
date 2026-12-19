@@ -29,7 +29,7 @@ import Link from "next/link";
 import { cn } from "@/utils/cn";
 
 export const metadata: Metadata = {
-  title: "Dashboard | BizzMate Accounting",
+  title: "Dashboard | FinTrack",
   description: "Executive financial intelligence hub, real-time trades, counterparty risk, and settlement analytics.",
 };
 

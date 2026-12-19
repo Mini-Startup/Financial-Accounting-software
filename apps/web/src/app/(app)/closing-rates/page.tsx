@@ -3,7 +3,7 @@ import { ClosingRatePageManager } from '@/components/closing-rates/ClosingRatePa
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Closing Rates | BizzMate Accounting',
+  title: 'Closing Rates | FinTrack',
   description: 'Manage daily script closing rates for mark-to-market valuation.',
 };
 

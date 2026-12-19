@@ -4,7 +4,7 @@ import { TradesPageManager } from '@/components/trades/TradesPageManager';
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Trades | BizzMate Accounting',
+  title: 'Trades | FinTrack',
   description: 'Track, filter, and manage trades, manual trade entry, and imports.',
 };
 

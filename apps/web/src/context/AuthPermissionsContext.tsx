@@ -75,7 +75,7 @@ export function AuthPermissionsProvider({
   const fetchProfile = useCallback(async (currentUserId: string) => {
     try {
       if (typeof window !== 'undefined') {
-        (window as any).__BIZZMATE_USER_ID__ = currentUserId;
+        (window as any).__FINTRACK_USER_ID__ = currentUserId;
       }
 
       const res = await apiFetch('/users/me', {
@@ -104,7 +104,7 @@ export function AuthPermissionsProvider({
   useEffect(() => {
     if (effectiveDevBypass && !user?.id) {
       if (typeof window !== 'undefined') {
-        (window as any).__BIZZMATE_USER_ID__ = 'dev_admin_user';
+        (window as any).__FINTRACK_USER_ID__ = 'dev_admin_user';
       }
       setRole({ id: 'dev_admin_user', name: 'Owner', isOwner: true, isAdmin: true });
       setLoading(false);
@@ -120,7 +120,7 @@ export function AuthPermissionsProvider({
       setPermissions(new Set());
       setLoading(false);
       if (typeof window !== 'undefined') {
-        delete (window as any).__BIZZMATE_USER_ID__;
+        delete (window as any).__FINTRACK_USER_ID__;
       }
     }
   }, [user?.id, isLoaded, fetchProfile, effectiveDevBypass]);
@@ -156,7 +156,7 @@ export function AuthPermissionsProvider({
       value={{
         userId: user?.id || (effectiveDevBypass ? 'dev_admin_user' : null),
         userName: user?.fullName || user?.firstName || (effectiveDevBypass ? 'Administrator' : null),
-        userEmail: user?.primaryEmailAddress?.emailAddress || (isDevBypass ? 'admin@bizzmate.com' : null),
+        userEmail: user?.primaryEmailAddress?.emailAddress || (isDevBypass ? 'admin@fintrack.com' : null),
         role,
         roleName,
         isOwner,

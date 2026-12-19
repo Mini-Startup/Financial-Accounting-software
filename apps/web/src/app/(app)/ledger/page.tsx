@@ -3,7 +3,7 @@ import { LedgerReportManager } from '@/components/ledger/LedgerReportManager';
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Ledger Statement | BizzMate Accounting',
+  title: 'Ledger Statement | FinTrack',
   description: 'Detailed financial statement and transaction journal for any party account.',
 };
 

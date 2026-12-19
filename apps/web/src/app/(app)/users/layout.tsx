@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Users & Roles Management | BizzMate Accounting',
+  title: 'Users & Roles Management | FinTrack',
   description: 'Manage users, assign operational roles, and customize granular feature-function access permissions.',
 };
 

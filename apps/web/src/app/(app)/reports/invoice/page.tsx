@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { InvoiceReportManager } from '@/components/reports/InvoiceReportManager';
 
 export const metadata: Metadata = {
-  title: 'Invoice Report (Futures Bill) | BizzMate FAS',
+  title: 'Invoice Report (Futures Bill) | FinTrack',
   description: 'Bilateral settled trade invoices and futures bills grouped by client, broker, and script.',
 };
 

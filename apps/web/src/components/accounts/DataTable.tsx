@@ -336,7 +336,7 @@ export function DataTable({
             columns: TABLE_COLUMNS,
             visibleColumns,
             onChange: setVisibleColumns,
-            storageKey: `bizzmate_cols_accounts_${groupName}`,
+            storageKey: `fintrack_cols_accounts_${groupName}`,
           }}
           className="border-0 rounded-t-xl border-b border-border-light"
         />

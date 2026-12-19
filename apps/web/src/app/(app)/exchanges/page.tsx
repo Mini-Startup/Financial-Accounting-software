@@ -3,7 +3,7 @@ import { ExchangePageManager } from '@/components/exchanges/ExchangePageManager'
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Exchanges | BizzMate Accounting',
+  title: 'Exchanges | FinTrack',
   description: 'Manage financial exchanges, codes, and currency associations.',
 };
 

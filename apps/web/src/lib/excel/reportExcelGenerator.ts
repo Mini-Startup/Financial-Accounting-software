@@ -8,7 +8,7 @@ export function downloadReportExcel(options: PdfExportOptions): void {
   const sheetData: (string | number)[][] = [];
 
   // 1. Report Header Block
-  sheetData.push(['BIZZMATE FINANCIAL SYSTEMS']);
+  sheetData.push(['FINTRACK FINANCIAL SYSTEMS']);
   sheetData.push([options.reportTitle.toUpperCase()]);
   sheetData.push([options.reportSubtitle]);
   const asOf = options.asOfDate ? formatDateToDDMMYY(options.asOfDate) : formatDateToDDMMYY(new Date());
@@ -76,6 +76,6 @@ export function downloadReportExcel(options: PdfExportOptions): void {
   XLSX.utils.book_append_sheet(wb, ws, safeTitle || 'Report');
 
   const dateStr = formatDateToDDMMYY(new Date()).replace(/[/\\:]/g, '-');
-  const filename = options.filename || `BizzMate_${safeTitle}_${dateStr}.xlsx`;
+  const filename = options.filename || `FinTrack_${safeTitle}_${dateStr}.xlsx`;
   XLSX.writeFile(wb, filename);
 }

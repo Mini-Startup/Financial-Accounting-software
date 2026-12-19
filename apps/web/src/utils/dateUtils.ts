@@ -1,5 +1,5 @@
 /**
- * Date utility functions for BizzMate Financial Accounting Software.
+ * Date utility functions for FinTrack Accounting Software.
  */
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];

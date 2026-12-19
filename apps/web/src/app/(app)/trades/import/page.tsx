@@ -1,7 +1,7 @@
 import { TradeImportManager } from '@/components/trades/TradeImportManager';
 
 export const metadata = {
-  title: 'Trade Import — BizzMate Financial',
+  title: 'Trade Import — FinTrack',
   description: 'Import and process trade files from broker CSV/text exports',
 };
 

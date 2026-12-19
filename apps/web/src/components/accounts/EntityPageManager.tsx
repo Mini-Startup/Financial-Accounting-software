@@ -45,8 +45,8 @@ export function EntityPageManager({
   useEffect(() => {
     const handleOpenAdd = () => setIsAdding(true);
     const eventName = entityLabel.toLowerCase().includes('broker')
-      ? 'bizzmate-open-add-broker'
-      : 'bizzmate-open-add-client';
+      ? 'fintrack-open-add-broker'
+      : 'fintrack-open-add-client';
     window.addEventListener(eventName, handleOpenAdd);
     return () => window.removeEventListener(eventName, handleOpenAdd);
   }, [entityLabel]);

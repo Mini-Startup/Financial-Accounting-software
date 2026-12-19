@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { DM_Sans, Inter, JetBrains_Mono } from "next/font/google";
 import { ClerkProvider, SignIn, SignOutButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { syncUser } from "../utils/syncUser";
 import { AuthPermissionsProvider } from "../context/AuthPermissionsContext";
+import { FinTrackLogo } from "@/components/brand/FinTrackLogo";
 import { Toaster } from "sonner";
 import "./globals.css";
 import { Agentation } from "agentation";
@@ -24,9 +25,29 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#2652C8",
+};
+
 export const metadata: Metadata = {
-  title: "BizzMate Financial UI",
-  description: "Next Generation Accounting System",
+  title: {
+    default: "FinTrack — Financial Accounting & Settlement Engine",
+    template: "%s | FinTrack",
+  },
+  applicationName: "FinTrack",
+  description:
+    "Institutional derivatives, futures, and commodities accounting platform for brokerage houses and clearing desks.",
+  icons: {
+    icon: [{ url: "/brand/fintrack-logo-mark.png", type: "image/png" }],
+    apple: [{ url: "/brand/fintrack-logo-mark.png", type: "image/png" }],
+  },
+  openGraph: {
+    title: "FinTrack — Financial Accounting & Settlement Engine",
+    description:
+      "Double-entry settlement, mark-to-market open positions, ledgers, invoices, and automated broker trade ingestion.",
+    siteName: "FinTrack",
+    type: "website",
+  },
 };
 
 export default async function RootLayout({
@@ -49,7 +70,7 @@ export default async function RootLayout({
   }
   const userId = clerkUserId || (isDevBypass ? "dev_admin_user" : null);
   const syncResult = isDevBypass
-    ? { isWhitelisted: true, email: "admin@bizzmate.com", user: { id: "dev_admin_user", name: "Dev Administrator", role: { name: "Owner", isOwner: true } } }
+    ? { isWhitelisted: true, email: "admin@fintrack.com", user: { id: "dev_admin_user", name: "Dev Administrator", role: { name: "Owner", isOwner: true } } }
     : await syncUser();
 
   return (
@@ -59,11 +80,11 @@ export default async function RootLayout({
           {!userId ? (
             <div className="min-h-screen flex items-center justify-center bg-[#F1F5F9] p-4">
               <div className="max-w-md w-full space-y-8">
-                <div className="text-center">
-                  <div className="w-16 h-16 bg-[#2652C8] rounded-2xl shadow-lg flex items-center justify-center mx-auto mb-6">
-                    <span className="text-white font-bold text-3xl">B</span>
+                <div className="text-center flex flex-col items-center">
+                  <div className="mb-5">
+                    <FinTrackLogo variant="mark" theme="light" size={56} />
                   </div>
-                  <h2 className="text-h2 font-display mb-2">Welcome to BizzMate</h2>
+                  <h2 className="text-h2 font-display mb-2">Welcome to FinTrack</h2>
                   <p className="text-sm text-slate-500 mb-8">Sign in to access your financial dashboard</p>
                 </div>
                 <div className="flex justify-center">
@@ -99,7 +120,7 @@ export default async function RootLayout({
                     </button>
                   </SignOutButton>
                   <a
-                    href="mailto:admin@bizzmate.com?subject=BizzMate%20Access%20Request"
+                    href="mailto:admin@fintrack.com?subject=FinTrack%20Access%20Request"
                     className="inline-block text-xs font-medium text-slate-500 hover:text-slate-800 underline transition py-1"
                   >
                     Contact Organization Administrator

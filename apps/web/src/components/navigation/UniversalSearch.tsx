@@ -288,7 +288,7 @@ const STATIC_REGISTRY: SearchItem[] = [
     icon: Plus,
     action: () => {
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('bizzmate-quick-action', { detail: { type: 'TRADE' } }));
+        window.dispatchEvent(new CustomEvent('fintrack-quick-action', { detail: { type: 'TRADE' } }));
       }
     },
   },
@@ -301,7 +301,7 @@ const STATIC_REGISTRY: SearchItem[] = [
     icon: Plus,
     action: () => {
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('bizzmate-quick-action', { detail: { type: 'CLIENT' } }));
+        window.dispatchEvent(new CustomEvent('fintrack-quick-action', { detail: { type: 'CLIENT' } }));
       }
     },
   },
@@ -314,7 +314,7 @@ const STATIC_REGISTRY: SearchItem[] = [
     icon: Plus,
     action: () => {
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('bizzmate-quick-action', { detail: { type: 'BROKER' } }));
+        window.dispatchEvent(new CustomEvent('fintrack-quick-action', { detail: { type: 'BROKER' } }));
       }
     },
   },
@@ -382,7 +382,7 @@ const STATIC_REGISTRY: SearchItem[] = [
     shortcut: '[',
     action: () => {
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('bizzmate-toggle-sidebar'));
+        window.dispatchEvent(new CustomEvent('fintrack-toggle-sidebar'));
       }
     },
   },
@@ -730,8 +730,8 @@ export function UniversalSearch() {
       setQuickModal(type);
     };
 
-    window.addEventListener('bizzmate-quick-action', handler);
-    return () => window.removeEventListener('bizzmate-quick-action', handler);
+    window.addEventListener('fintrack-quick-action', handler);
+    return () => window.removeEventListener('fintrack-quick-action', handler);
   }, [quickMasterData.scripts.length, quickMasterData.accounts.length]);
 
   const router = useRouter();
@@ -2060,7 +2060,7 @@ export function UniversalSearch() {
                 </span>
               </div>
               <div className="text-[11px] text-slate-400 font-semibold hidden sm:block">
-                BizzMate Command Center
+                FinTrack Command Center
               </div>
             </div>
           </>

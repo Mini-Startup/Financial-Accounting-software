@@ -258,10 +258,10 @@ export function Sidebar() {
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('bizzmate-toggle-sidebar', handleCustomToggle);
+    window.addEventListener('fintrack-toggle-sidebar', handleCustomToggle);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('bizzmate-toggle-sidebar', handleCustomToggle);
+      window.removeEventListener('fintrack-toggle-sidebar', handleCustomToggle);
     };
   }, [toggleLock]);
 
@@ -374,7 +374,7 @@ export function Sidebar() {
             </span>
             {isExpanded && (
               <span className="text-white font-bold text-base tracking-tight whitespace-nowrap animate-in fade-in duration-200">
-                BizzMate FAS
+                FinTrack
               </span>
             )}
           </div>

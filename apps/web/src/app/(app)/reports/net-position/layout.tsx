@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Net Position Report | BizzMate Accounting',
+  title: 'Net Position Report | FinTrack',
   description: 'Live unsettled position exposure aggregated by Client, Broker, or Script with MTM valuation.',
 };
 

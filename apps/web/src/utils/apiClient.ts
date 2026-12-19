@@ -42,7 +42,7 @@ export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}):
   // Attach user ID in local dev / fallback
   const activeUserId =
     options.userId ||
-    (typeof window !== 'undefined' ? (window as any).__BIZZMATE_USER_ID__ : null);
+    (typeof window !== 'undefined' ? (window as any).__FINTRACK_USER_ID__ : null);
 
   if (activeUserId && !headers.has('x-user-id')) {
     headers.set('x-user-id', activeUserId);
@@ -58,7 +58,7 @@ export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}):
   if (res.ok && method !== 'GET' && method !== 'HEAD') {
     pendingMutation = true;
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('bizzmate:data-mutated', { detail: { endpoint, method } }));
+      window.dispatchEvent(new CustomEvent('fintrack:data-mutated', { detail: { endpoint, method } }));
     }
   }
 

@@ -3,7 +3,7 @@ import { BrokeragePageManager } from '@/components/brokerage/BrokeragePageManage
 import { safeServerFetch } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
-  title: 'Brokerage Rules | BizzMate Accounting',
+  title: 'Brokerage Rules | FinTrack',
   description: 'Configure and resolve client and broker tariff commission rules.',
 };
 

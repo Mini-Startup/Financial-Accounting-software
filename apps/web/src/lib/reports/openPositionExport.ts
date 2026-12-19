@@ -213,7 +213,7 @@ export async function downloadOpenPositionCsv(params: {
 }) {
   const sortedGroups = sortOpenPositionGroups(params.groups, params.groupBy);
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'BizzMate Financial Systems';
+  workbook.creator = 'FinTrack Systems';
   workbook.created = new Date();
 
   const sheet = workbook.addWorksheet('Open Positions', {
@@ -237,7 +237,7 @@ export async function downloadOpenPositionCsv(params: {
   // Title Banner (Row 1)
   sheet.mergeCells('A1:J1');
   const titleCell = sheet.getCell('A1');
-  titleCell.value = `BIZZMATE FINANCIAL SYSTEMS — OPEN POSITION REPORT (${params.groupBy})`;
+  titleCell.value = `FINTRACK FINANCIAL SYSTEMS — OPEN POSITION REPORT (${params.groupBy})`;
   titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
   titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2652C8' } };
   titleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
