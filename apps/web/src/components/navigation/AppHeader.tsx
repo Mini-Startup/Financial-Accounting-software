@@ -1,0 +1,221 @@
+'use client';
+
+import React, { useMemo } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { UserButton } from '@clerk/nextjs';
+import {
+  Menu,
+  Search,
+  Command,
+  ChevronRight,
+  Trash2,
+  Settings,
+} from 'lucide-react';
+import { FinTrackLogo } from '@/components/brand/FinTrackLogo';
+import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
+import { useTopBar } from '@/context/TopBarContext';
+import { useTableSearch } from '@/context/TableSearchContext';
+import { usePermissions } from '@/context/AuthPermissionsContext';
+import { cn } from '@/utils/cn';
+
+interface RouteMeta {
+  section?: string;
+  title: string;
+}
+
+const ROUTE_META: Record<string, RouteMeta> = {
+  '/': { title: 'Dashboard' },
+  '/trades': { section: 'Data', title: 'Trades' },
+  '/trades/import': { section: 'Data', title: 'Import Trades' },
+  '/closing-rates': { section: 'Data', title: 'Closing Rates' },
+  '/reports/invoice': { section: 'Reports', title: 'Invoice Report' },
+  '/reports/open-position': { section: 'Reports', title: 'Open Position Report' },
+  '/reports/net-position': { section: 'Reports', title: 'Open Position Report' },
+  '/reports/settlement-summary': { section: 'Reports', title: 'Settlement Summary' },
+  '/settlement': { section: 'Reports', title: 'Settlement Operations' },
+  '/ledger': { section: 'Financial', title: 'Ledger Report' },
+  '/vouchers': { section: 'Financial', title: 'Voucher Entry' },
+  '/trial-balance': { section: 'Financial', title: 'Trial Balance' },
+  '/brokers': { section: 'Master', title: 'Brokers' },
+  '/clients': { section: 'Master', title: 'Clients' },
+  '/scripts': { section: 'Master', title: 'Scripts' },
+  '/exchanges': { section: 'Master', title: 'Exchanges' },
+  '/currencies': { section: 'Master', title: 'Currencies' },
+  '/expiry-dates': { section: 'Master', title: 'Expiry Dates' },
+  '/brokerage': { section: 'Master', title: 'Brokerage' },
+  '/account-master': { section: 'Master', title: 'Accounts' },
+  '/recycle-bin': { title: 'Recycle Bin' },
+  '/settings': { title: 'Settings' },
+  '/users': { section: 'Settings', title: 'Users & Roles' },
+  '/file-import-rules': { section: 'Settings', title: 'File Import Rules' },
+};
+
+export function AppHeader() {
+  const pathname = usePathname();
+  const { config } = useTopBar();
+  const { openModal } = useTableSearch();
+  const { hasFeature } = usePermissions();
+
+  const canSeeRecycleBin = hasFeature('RECYCLE_BIN');
+  const canSeeSettings = hasFeature('USER_MANAGEMENT') || hasFeature('FILE_IMPORT_RULES');
+
+  const breadcrumb = useMemo(() => {
+    const cleanPath = pathname || '/';
+    const matched = ROUTE_META[cleanPath];
+    if (matched) {
+      return {
+        section: matched.section,
+        title: config.title || matched.title,
+      };
+    }
+    const fallback =
+      cleanPath
+        .split('/')
+        .filter(Boolean)
+        .map((seg) =>
+          seg
+            .replace(/-/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+        );
+    if (fallback.length >= 2) {
+      return {
+        section: fallback[0],
+        title: config.title || fallback[fallback.length - 1],
+      };
+    }
+    return {
+      section: undefined,
+      title: config.title || fallback[0] || 'Dashboard',
+    };
+  }, [pathname, config.title]);
+
+  const handleToggleSidebar = () => {
+    window.dispatchEvent(new CustomEvent('fintrack-toggle-sidebar'));
+  };
+
+  const isRecycleActive = pathname === '/recycle-bin' || pathname?.startsWith('/recycle-bin/');
+  const isSettingsActive =
+    pathname === '/settings' ||
+    pathname?.startsWith('/settings/') ||
+    pathname?.startsWith('/users') ||
+    pathname?.startsWith('/file-import-rules');
+
+  return (
+    <header
+      id="fintrack-app-header"
+      className="h-14 shrink-0 w-full px-3 sm:px-3.5 flex items-center justify-between gap-3 bg-transparent text-white select-none z-40"
+    >
+      {/* Left Zone: Toggle + Logo + FinTrack > Section > Page Heading */}
+      <div className="flex items-center gap-2 min-w-0 shrink-0 max-w-[42vw]">
+        <UniversalTooltip content="Toggle sidebar ([)" side="bottom" delayMs={250}>
+          <button
+            type="button"
+            onClick={handleToggleSidebar}
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-blue-100 hover:text-white hover:bg-white/12 active:scale-[0.96] transition-all cursor-pointer shrink-0"
+            aria-label="Toggle sidebar"
+          >
+            <Menu className="w-[18px] h-[18px] stroke-[2]" />
+          </button>
+        </UniversalTooltip>
+
+        <Link
+          href="/"
+          className="flex items-center gap-2 shrink-0 hover:opacity-95 transition-opacity"
+        >
+          <FinTrackLogo variant="lockup" theme="dark" size={28} />
+        </Link>
+
+        {/* Breadcrumb with > separator (FinTrack > Section > Current Page) */}
+        <nav
+          aria-label="Breadcrumb"
+          className="hidden sm:flex items-center gap-1 min-w-0 text-xs sm:text-sm"
+        >
+          <ChevronRight className="w-3.5 h-3.5 text-blue-300/60 shrink-0" />
+          {breadcrumb.section && (
+            <>
+              <span className="text-blue-200/80 font-medium whitespace-nowrap truncate max-w-[110px]">
+                {breadcrumb.section}
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-blue-300/60 shrink-0" />
+            </>
+          )}
+          <h1 className="text-white font-semibold tracking-tight whitespace-nowrap truncate max-w-[200px] lg:max-w-[260px]">
+            {breadcrumb.title}
+          </h1>
+        </nav>
+      </div>
+
+      {/* Center Zone: Prominent Global Search Pill taking major space */}
+      <div className="flex-1 flex justify-center min-w-0 px-1 sm:px-4">
+        <button
+          id="fintrack-global-search-trigger"
+          type="button"
+          onClick={() => openModal('app')}
+          className="w-full max-w-2xl h-9.5 px-3.5 rounded-xl bg-white/12 hover:bg-white/18 border border-white/18 hover:border-white/30 text-blue-100 hover:text-white flex items-center justify-between gap-2 transition-all duration-150 cursor-pointer group active:scale-[0.99] shadow-2xs"
+          title="Command Center Search (Ctrl+K)"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Search className="w-4 h-4 text-blue-200/90 group-hover:text-white shrink-0 transition-colors" />
+            <span className="text-xs sm:text-[13px] text-blue-100/85 group-hover:text-white font-medium truncate">
+              Search pages, clients, brokers, scripts, actions...
+            </span>
+          </div>
+          <div className="hidden md:flex items-center gap-1 shrink-0">
+            <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-white/12 border border-white/20 text-blue-100 font-semibold flex items-center gap-0.5">
+              <Command className="w-2.5 h-2.5" />
+              <span>K</span>
+            </kbd>
+          </div>
+        </button>
+      </div>
+
+      {/* Right Corner: Recycle Bin · Settings · Account Avatar */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {canSeeRecycleBin && (
+          <UniversalTooltip content="Recycle Bin" side="bottom" delayMs={150}>
+            <Link
+              href="/recycle-bin"
+              aria-label="Recycle Bin"
+              className={cn(
+                'w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-[0.95]',
+                isRecycleActive
+                  ? 'bg-white text-[#0A1B4D] shadow-sm'
+                  : 'text-blue-100 hover:text-white hover:bg-white/12'
+              )}
+            >
+              <Trash2 className="w-[17px] h-[17px] stroke-[1.9]" />
+            </Link>
+          </UniversalTooltip>
+        )}
+
+        {canSeeSettings && (
+          <UniversalTooltip content="Settings & Administration" side="bottom" delayMs={150}>
+            <Link
+              href="/settings"
+              aria-label="Settings"
+              className={cn(
+                'w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-[0.95]',
+                isSettingsActive
+                  ? 'bg-white text-[#0A1B4D] shadow-sm'
+                  : 'text-blue-100 hover:text-white hover:bg-white/12'
+              )}
+            >
+              <Settings className="w-[18px] h-[18px] stroke-[1.9]" />
+            </Link>
+          </UniversalTooltip>
+        )}
+
+        <div className="ml-1 flex items-center justify-center">
+          <UserButton
+            appearance={{
+              elements: {
+                avatarBox: 'w-8 h-8 ring-2 ring-white/25 hover:ring-white/50 transition-all',
+              },
+            }}
+          />
+        </div>
+      </div>
+    </header>
+  );
+}

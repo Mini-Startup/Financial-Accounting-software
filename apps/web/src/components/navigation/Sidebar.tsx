@@ -68,27 +68,12 @@ function _comingSoon(feature: string) {
 
 const sections: NavSection[] = [
   {
-    id: "master",
-    label: "Master",
-    icon: Sliders,
-    children: [
-      { name: "Broker",    path: "/brokers",       icon: ShieldCheckIcon, feature: "BROKERS" },
-      { name: "Clients",   path: "/clients",       icon: Users,           feature: "CLIENTS" },
-      { name: "Scripts",   path: "/scripts",       icon: ScrollText,      feature: "SCRIPTS" },
-      { name: "Exchanges", path: "/exchanges",     icon: Globe,           feature: "EXCHANGES" },
-      { name: "Currencies", path: "/currencies",   icon: Coins,           feature: "CURRENCIES" },
-      { name: "Expiry Dates", path: "/expiry-dates", icon: Calendar,       feature: "EXPIRY_DATES" },
-      { name: "Brokerage", path: "/brokerage",     icon: Percent,         feature: "BROKERAGE" },
-      { name: "Others",    path: "/account-master", icon: Layers,          feature: "ACCOUNT_MASTER" },
-    ],
-  },
-  {
     id: "data",
     label: "Data",
     icon: FolderOpen,
     children: [
       { name: "Trades",        path: "/trades",        icon: ArrowUpDown,  feature: "TRADES" },
-      { name: "Closing Rates", path: "/closing-rates",  icon: TrendingUp,   feature: "CLOSING_RATES" },
+      { name: "Closing Rates", path: "/closing-rates", icon: TrendingUp,   feature: "CLOSING_RATES" },
     ],
   },
   {
@@ -137,13 +122,18 @@ const sections: NavSection[] = [
     ],
   },
   {
-    id: "admin",
-    label: "Administration",
-    icon: ShieldCheckIcon,
+    id: "master",
+    label: "Master",
+    icon: Sliders,
     children: [
-      { name: "Users & Roles", path: "/users", icon: Users, feature: "USER_MANAGEMENT" },
-      { name: "File Import Rules", path: "/file-import-rules", icon: Sliders, feature: "FILE_IMPORT_RULES" },
-      { name: "Recycle Bin", path: "/recycle-bin", icon: RotateCcw, feature: "RECYCLE_BIN" },
+      { name: "Broker",       path: "/brokers",        icon: ShieldCheckIcon, feature: "BROKERS" },
+      { name: "Clients",      path: "/clients",        icon: Users,           feature: "CLIENTS" },
+      { name: "Scripts",      path: "/scripts",        icon: ScrollText,      feature: "SCRIPTS" },
+      { name: "Exchanges",    path: "/exchanges",      icon: Globe,           feature: "EXCHANGES" },
+      { name: "Currencies",   path: "/currencies",     icon: Coins,           feature: "CURRENCIES" },
+      { name: "Expiry Dates", path: "/expiry-dates",   icon: Calendar,        feature: "EXPIRY_DATES" },
+      { name: "Brokerage",    path: "/brokerage",      icon: Percent,         feature: "BROKERAGE" },
+      { name: "Accounts",     path: "/account-master", icon: Layers,          feature: "ACCOUNT_MASTER" },
     ],
   },
 ];
@@ -339,64 +329,35 @@ export function Sidebar() {
 
   if (!mounted) {
     return (
-      <div className="w-64 h-screen bg-transparent shrink-0 rounded-none m-0" />
+      <div className="w-60 h-full bg-transparent shrink-0 hidden md:block" />
     );
   }
 
   return (
     <>
-      {/* Space holder: sits in layout grid/flex, matches width of current locked/collapsed state */}
+      {/* Space holder: sits below unified AppHeader, matches width of current locked/collapsed state */}
       <div
         className={cn(
-          "h-screen shrink-0 hidden md:block transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] rounded-none m-0",
-          isLocked ? "w-64" : "w-16"
+          "h-full shrink-0 hidden md:block transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] rounded-none m-0",
+          isLocked ? "w-60" : "w-14"
         )}
       />
 
-      {/* Panel Sidebar (Flush to edge, 0 margin, NOT rounded, Transparent on Primary Gradient) */}
+      {/* Panel Sidebar (Below unified 56px AppHeader, transparent over navy gradient) */}
       <aside
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         className={cn(
-          "h-screen fixed top-0 left-0 bottom-0 z-50 flex flex-col text-blue-100 select-none overflow-hidden rounded-none m-0 border-0",
+          "fixed top-14 left-0 bottom-0 z-30 flex flex-col text-blue-100 select-none overflow-hidden rounded-none m-0 border-0",
           "transition-[width,background-color,backdrop-filter,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
-          isExpanded ? "w-64" : "w-16",
+          isExpanded ? "w-60" : "w-14",
           isHovered && !isLocked
-            ? "bg-[#061438]/85 backdrop-blur-2xl shadow-[16px_0_48px_rgba(2,8,24,0.55)]"
+            ? "bg-[#061438]/92 backdrop-blur-2xl shadow-[16px_0_48px_rgba(2,8,24,0.55)]"
             : "bg-transparent shadow-none"
         )}
       >
-        {/* Top Header / Logo Area (56px) */}
-        <div className="h-14 flex items-center justify-between px-4 border-b border-white/10 shrink-0 overflow-hidden bg-transparent rounded-none">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="w-7 h-7 rounded-lg bg-white/20 border border-white/30 flex items-center justify-center text-white font-bold text-sm shadow-sm shrink-0">
-              B
-            </span>
-            {isExpanded && (
-              <span className="text-white font-bold text-base tracking-tight whitespace-nowrap animate-in fade-in duration-200">
-                FinTrack
-              </span>
-            )}
-          </div>
-          
-          {/* Lock / Toggle button */}
-          {isExpanded && (
-            <button
-              onClick={toggleLock}
-              className="p-1.5 rounded-lg text-blue-200 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
-              title={isLocked ? "Collapse sidebar ([)" : "Pin/Lock sidebar ([)"}
-            >
-              {isLocked ? (
-                <ChevronLeft className="w-4 h-4 stroke-[1.75]" />
-              ) : (
-                <ChevronRight className="w-4 h-4 stroke-[1.75]" />
-              )}
-            </button>
-          )}
-        </div>
-
         {/* Scrollable Navigation links (scrollbar hidden) */}
-        <div className="flex-1 overflow-y-auto py-3 px-2 flex flex-col gap-0.5 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex-1 overflow-y-auto py-2 px-2 flex flex-col gap-0.5 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           
           {/* Standalone Dashboard */}
           <Link
@@ -565,32 +526,6 @@ export function Sidebar() {
               </div>
             );
           })}
-        </div>
-
-        {/* Footer Area with User Profile info */}
-        <div className="p-3.5 border-t border-white/10 mt-auto flex items-center gap-3 bg-transparent rounded-none m-0 shrink-0 overflow-hidden">
-          <div className="shrink-0">
-            <UserButton
-              appearance={{
-                elements: {
-                  avatarBox: "w-8 h-8 border border-white/20 shadow-xs",
-                },
-              }}
-            />
-          </div>
-          {isExpanded && (
-            <div className="flex flex-col min-w-0 transition-all duration-150">
-              <span className="text-sm font-semibold text-white truncate">
-                {userName || "My Account"}
-              </span>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="w-1.5 h-1.5 rounded-xs bg-blue-400 shrink-0" />
-                <span className="text-[11px] font-medium uppercase tracking-wider text-blue-200 truncate">
-                  {roleName}
-                </span>
-              </div>
-            </div>
-          )}
         </div>
       </aside>
     </>
