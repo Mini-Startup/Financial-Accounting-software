@@ -87,9 +87,9 @@ export function ColumnSettingsPopover({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 z-50 w-72 bg-white rounded-2xl border border-slate-200/90 shadow-[0_16px_40px_rgba(15,23,42,0.14)] overflow-hidden animate-in fade-in zoom-in-95 duration-150 select-none">
+        <div className="absolute right-0 top-full mt-2 z-50 w-72 max-h-[380px] flex flex-col bg-white rounded-2xl border border-slate-200/90 shadow-[0_16px_40px_rgba(15,23,42,0.14)] overflow-clip animate-in fade-in zoom-in-95 duration-150 select-none">
           {/* Executive Header */}
-          <div className="flex items-center justify-between px-4 py-3 bg-slate-50/80 border-b border-slate-200/80">
+          <div className="shrink-0 flex items-center justify-between px-4 py-3 bg-slate-50/80 border-b border-slate-200/80">
             <div className="flex items-center gap-2.5">
               <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200/80 text-[#2652C8] flex items-center justify-center shrink-0">
                 <Columns3 className="w-3.5 h-3.5 stroke-[2.2]" />
@@ -122,7 +122,7 @@ export function ColumnSettingsPopover({
           </div>
 
           {/* Column Checkbox Rows */}
-          <div className="p-2 max-h-68 overflow-y-auto space-y-1 bg-white">
+          <div className="flex-1 min-h-0 p-2 overflow-y-auto space-y-1 bg-white">
             {columns.map((col) => {
               const isChecked = visibleColumns.includes(col.key);
               return (
@@ -166,7 +166,7 @@ export function ColumnSettingsPopover({
           </div>
 
           {/* Executive Footer */}
-          <div className="px-4 py-2.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-between text-[11px]">
+          <div className="shrink-0 px-4 py-2.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-between text-[11px]">
             <span className="text-slate-600 font-medium">
               <strong className="text-slate-900 font-bold">{visibleColumns.length}</strong> of {columns.length} active
             </span>

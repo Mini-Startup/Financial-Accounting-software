@@ -24,7 +24,7 @@ export function CustomCheckbox({
     <label
       htmlFor={id}
       className={cn(
-        'inline-flex items-center gap-2 select-none cursor-pointer text-xs font-medium text-charcoal',
+        'relative inline-flex items-center gap-2 select-none cursor-pointer text-xs font-medium text-charcoal',
         disabled && 'opacity-50 cursor-not-allowed pointer-events-none',
         className
       )}
