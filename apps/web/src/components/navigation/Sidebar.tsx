@@ -3,7 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { UserButton } from "@clerk/nextjs";
 import {
   LayoutDashboard,
   Users,
@@ -163,7 +162,7 @@ function ShieldCheckIcon(props: React.ComponentProps<"svg">) {
 export function Sidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { hasFeature, hasPermission, roleName, userName, userId } = usePermissions();
+  const { hasFeature, hasPermission } = usePermissions();
 
   // Collapsible logic state
   const [isLocked, setIsLocked] = React.useState(true);
@@ -388,7 +387,7 @@ export function Sidebar() {
               <span className="transition-all duration-150">Dashboard</span>
             </Link>
           ) : (
-            <UniversalTooltip content="Dashboard" side="right" delayMs={120}>
+            <UniversalTooltip content="Dashboard" side="right">
               <Link
                 href="/"
                 prefetch={true}
@@ -450,7 +449,7 @@ export function Sidebar() {
                     />
                   </button>
                 ) : (
-                  <UniversalTooltip content={section.label} side="right" delayMs={120}>
+                  <UniversalTooltip content={section.label} side="right">
                     <div
                       aria-label={section.label}
                       className={cn(
@@ -520,7 +519,7 @@ export function Sidebar() {
                                         <span>{sub.name}</span>
                                       </div>
                                       {sub.upcoming && (
-                                        <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-400 text-amber-950 tracking-wider uppercase">
+                                        <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-400 text-amber-950 tracking-wider uppercase">
                                           Soon
                                         </span>
                                       )}
@@ -557,7 +556,7 @@ export function Sidebar() {
                             <span>{child.name}</span>
                           </div>
                           {child.upcoming && (
-                            <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-400 text-amber-950 tracking-wider uppercase font-sans">
+                            <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-400 text-amber-950 tracking-wider uppercase font-sans">
                               Soon
                             </span>
                           )}

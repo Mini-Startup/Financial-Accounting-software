@@ -4,7 +4,19 @@ import { useState, useEffect, useRef, useLayoutEffect, useCallback } from 'react
 import { createPortal } from 'react-dom';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, AlertCircle, X } from 'lucide-react';
 import { cn } from '@/utils/cn';
-import { formatDateForInput, formatDateToDDMMYY, formatTypingDate, normalizeYear, parseDateDetailed } from '@/utils/dateUtils';
+import { formatDateForInput, formatTypingDate, parseDateDetailed } from '@/utils/dateUtils';
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatDateDisplay(val: string | null | undefined): string {
+  if (!val) return '';
+  const iso = formatDateForInput(val);
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  const mIdx = parseInt(m, 10) - 1;
+  if (!y || mIdx < 0 || mIdx > 11 || !d) return '';
+  return `${d} ${SHORT_MONTHS[mIdx]} ${y}`;
+}
 
 export interface UniversalDatePickerProps {
   value: string; // YYYY-MM-DD or flexible format
@@ -38,7 +50,7 @@ export function UniversalDatePicker({
   onRangeChange,
   minDate,
   maxDate,
-  placeholder = 'DD-MM-YY',
+  placeholder = 'DD-MM-YYYY',
   disabled = false,
   className,
   variant = 'default',
@@ -47,7 +59,7 @@ export function UniversalDatePicker({
   compact = false,
 }: UniversalDatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [textValue, setTextValue] = useState(() => formatDateToDDMMYY(value));
+  const [textValue, setTextValue] = useState(() => formatDateDisplay(value));
   const [localError, setLocalError] = useState<string | null>(null);
   const [coords, setCoords] = useState<Coords | null>(null);
   const [rangeMode, setRangeMode] = useState<boolean>(() => {
@@ -80,7 +92,7 @@ export function UniversalDatePicker({
     setPrevValue(value);
     if (value !== lastEmittedRef.current) {
       lastEmittedRef.current = value;
-      setTextValue(formatDateToDDMMYY(value));
+      setTextValue(formatDateDisplay(value));
       setLocalError(null);
     }
   }
@@ -226,14 +238,14 @@ export function UniversalDatePicker({
     if (isCompleteYear) {
       const result = parseDateDetailed(formatted);
       if (!result.isValid) {
-        setLocalError(result.error || 'Invalid date (DD-MM-YY)');
+        setLocalError(result.error || 'Invalid date (DD-MM-YYYY)');
         emitChange('');
       } else if (result.iso) {
         if (minDate && result.iso < formatDateForInput(minDate)) {
-          setLocalError(`Date cannot be before ${formatDateToDDMMYY(minDate)}`);
+          setLocalError(`Date cannot be before ${formatDateDisplay(minDate)}`);
           emitChange('');
         } else if (maxDate && result.iso > formatDateForInput(maxDate)) {
-          setLocalError(`Date cannot be after ${formatDateToDDMMYY(maxDate)}`);
+          setLocalError(`Date cannot be after ${formatDateDisplay(maxDate)}`);
           emitChange('');
         } else {
           setLocalError(null);
@@ -276,24 +288,24 @@ export function UniversalDatePicker({
 
     const result = parseDateDetailed(textValue);
     if (!result.isValid || !result.iso) {
-      setLocalError(result.error || 'Invalid date (DD-MM-YY)');
+      setLocalError(result.error || 'Invalid date (DD-MM-YYYY)');
       emitChange('');
       return;
     }
 
     if (minDate && result.iso < formatDateForInput(minDate)) {
-      setLocalError(`Date cannot be before ${formatDateToDDMMYY(minDate)}`);
+      setLocalError(`Date cannot be before ${formatDateDisplay(minDate)}`);
       emitChange('');
       return;
     }
     if (maxDate && result.iso > formatDateForInput(maxDate)) {
-      setLocalError(`Date cannot be after ${formatDateToDDMMYY(maxDate)}`);
+      setLocalError(`Date cannot be after ${formatDateDisplay(maxDate)}`);
       emitChange('');
       return;
     }
 
     setLocalError(null);
-    setTextValue(formatDateToDDMMYY(result.iso));
+    setTextValue(formatDateDisplay(result.iso));
     emitChange(result.iso);
   };
 
@@ -341,7 +353,7 @@ export function UniversalDatePicker({
   const endIso = formatDateForInput(endDate);
   const isMultiDayRange = Boolean(allowRange && selectedIso && endIso && selectedIso !== endIso);
   const displayInputValue = isMultiDayRange
-    ? `${formatDateToDDMMYY(selectedIso)} → ${formatDateToDDMMYY(endIso)}`
+    ? `${formatDateDisplay(selectedIso)} – ${formatDateDisplay(endIso)}`
     : textValue;
   const activeError = error || localError;
 
@@ -351,16 +363,16 @@ export function UniversalDatePicker({
         className={cn(
           'flex items-center rounded-lg transition-all duration-150',
           activeError
-            ? 'border border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/20 text-rose-950'
+            ? 'border border-[#B42318] ring-2 ring-[#B42318]/20 bg-[#FDECEA]/30 text-[#0F172A]'
             : variant === 'seamless'
             ? cn(
-                'border border-transparent bg-slate-50/70 hover:bg-slate-100/90 hover:border-slate-300 shadow-none',
-                'focus-within:border-[#2652C8] focus-within:ring-2 focus-within:ring-blue-100 focus-within:bg-white focus-within:shadow-2xs',
-                isOpen && 'border-[#2652C8] ring-2 ring-blue-100 bg-white shadow-2xs'
+                'border border-transparent bg-[#F8FAFC] hover:bg-[#F1F5F9] hover:border-[#CBD5E1]',
+                'focus-within:border-[#2358D5] focus-within:ring-2 focus-within:ring-[#2358D5]/25 focus-within:bg-white',
+                isOpen && 'border-[#2358D5] ring-2 ring-[#2358D5]/25 bg-white'
               )
             : cn(
-                'bg-white border border-slate-300 shadow-2xs',
-                'focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100'
+                'bg-white border border-[#CBD5E1]',
+                'focus-within:border-[#2358D5] focus-within:ring-2 focus-within:ring-[#2358D5]/25'
               ),
           disabled && 'opacity-60 bg-slate-50 cursor-not-allowed'
         )}
@@ -397,11 +409,11 @@ export function UniversalDatePicker({
             }
           }}
           placeholder={placeholder}
-          maxLength={isMultiDayRange ? 25 : 10}
+          maxLength={isMultiDayRange ? 28 : 14}
           className={cn(
-            'w-full font-mono tabular-nums text-charcoal placeholder:text-fog outline-none bg-transparent',
+            'w-full tabular-nums text-[#0F172A] placeholder:text-[#64748B] outline-none bg-transparent',
             isMultiDayRange && 'cursor-pointer',
-            compact ? 'h-8 px-2 text-xs' : 'h-9 px-3 text-xs'
+            compact ? 'h-[28px] px-2 text-[12px]' : 'h-[36px] px-3 text-[13px]'
           )}
         />
 
@@ -442,8 +454,8 @@ export function UniversalDatePicker({
       </div>
 
       {activeError && (
-        <span className="flex items-center gap-1.5 text-[11px] text-rose-600 font-semibold mt-0.5">
-          <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
+        <span className="flex items-center gap-1.5 text-[11.5px] text-[#B42318] font-medium mt-0.5">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{activeError}</span>
         </span>
       )}
@@ -492,7 +504,7 @@ export function UniversalDatePicker({
                   }}
                   className={cn(
                     'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer',
-                    rangeMode ? 'bg-[#2652C8]' : 'bg-slate-200'
+                    rangeMode ? 'bg-[#2358D5]' : 'bg-[#CBD5E1]'
                   )}
                 >
                   <span
@@ -532,10 +544,10 @@ export function UniversalDatePicker({
                   type="button"
                   onClick={() => setPickerView((v) => (v === 'MONTHS' ? 'DAYS' : 'MONTHS'))}
                   className={cn(
-                    'px-2 py-0.5 rounded-md text-xs font-bold transition-colors cursor-pointer',
+                    'px-2 py-0.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer',
                     pickerView === 'MONTHS'
-                      ? 'bg-[#2652C8] text-white'
-                      : 'text-slate-900 hover:bg-blue-50 hover:text-[#2652C8]'
+                      ? 'bg-[#2358D5] text-white'
+                      : 'text-[#0F172A] hover:bg-[#EAF0FD] hover:text-[#2358D5]'
                   )}
                   title="Select month"
                 >
@@ -548,10 +560,10 @@ export function UniversalDatePicker({
                     setPickerView((v) => (v === 'YEARS' ? 'DAYS' : 'YEARS'));
                   }}
                   className={cn(
-                    'px-2 py-0.5 rounded-md text-xs font-bold font-mono transition-colors cursor-pointer',
+                    'px-2 py-0.5 rounded-[6px] text-xs font-semibold tabular-nums transition-colors cursor-pointer',
                     pickerView === 'YEARS'
-                      ? 'bg-[#2652C8] text-white'
-                      : 'text-slate-900 hover:bg-blue-50 hover:text-[#2652C8]'
+                      ? 'bg-[#2358D5] text-white'
+                      : 'text-[#0F172A] hover:bg-[#EAF0FD] hover:text-[#2358D5]'
                   )}
                   title="Select year"
                 >
@@ -665,7 +677,7 @@ export function UniversalDatePicker({
                         onClick={() => {
                           if (!rangeMode) {
                             emitChange(item.dateStr, item.dateStr);
-                            setTextValue(formatDateToDDMMYY(item.dateStr));
+                            setTextValue(formatDateDisplay(item.dateStr));
                             setLocalError(null);
                             setIsOpen(false);
                             return;
@@ -681,18 +693,18 @@ export function UniversalDatePicker({
                             setDraftEnd(finalEnd);
                             setHoverDate(null);
                             emitChange(finalStart, finalEnd);
-                            setTextValue(formatDateToDDMMYY(finalStart));
+                            setTextValue(formatDateDisplay(finalStart));
                             setLocalError(null);
                             setIsOpen(false);
                           }
                         }}
                         className={cn(
-                          'py-1.5 rounded-lg text-center font-mono text-[11px] transition-colors cursor-pointer',
-                          !item.isCurrentMonth && 'text-slate-400',
-                          item.isCurrentMonth && !isSelected && !isInRange && !isToday && 'text-slate-800 hover:bg-blue-50',
-                          isInRange && 'bg-blue-50 text-[#2652C8] font-semibold',
-                          item.isCurrentMonth && !isSelected && !isInRange && isToday && 'text-[#2652C8] font-bold ring-1 ring-blue-300 bg-blue-50/50 hover:bg-blue-100/50',
-                          isSelected && 'bg-[#2652C8] text-white font-bold shadow-xs'
+                          'py-1.5 rounded-[6px] text-center tabular-nums text-[12px] transition-colors cursor-pointer',
+                          !item.isCurrentMonth && 'text-[#94A3B8]',
+                          item.isCurrentMonth && !isSelected && !isInRange && !isToday && 'text-[#0F172A] hover:bg-[#EAF0FD]',
+                          isInRange && 'bg-[#EAF0FD] text-[#2358D5] font-medium',
+                          item.isCurrentMonth && !isSelected && !isInRange && isToday && 'text-[#2358D5] font-semibold ring-1 ring-[#2358D5]/40 bg-[#EAF0FD]/50',
+                          isSelected && 'bg-[#2358D5] text-white font-semibold'
                         )}
                       >
                         {item.day}
@@ -727,11 +739,11 @@ export function UniversalDatePicker({
                     const finalStart = draftStart;
                     const finalEnd = draftEnd || draftStart;
                     emitChange(finalStart, finalEnd);
-                    setTextValue(formatDateToDDMMYY(finalStart));
+                    setTextValue(formatDateDisplay(finalStart));
                     setLocalError(null);
                     setIsOpen(false);
                   }}
-                  className="text-xs font-bold text-white bg-[#2652C8] hover:bg-[#1E42A8] disabled:opacity-45 transition-colors cursor-pointer px-3 py-1 rounded-full shadow-2xs"
+                  className="h-[28px] px-3 text-[12px] font-medium text-white bg-[#2358D5] hover:bg-[#1B46B0] disabled:opacity-45 transition-colors cursor-pointer rounded-[8px]"
                 >
                   Apply
                 </button>

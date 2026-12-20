@@ -19,7 +19,7 @@ import { useRightPanel, type RightPanelKey } from '@/context/RightPanelContext';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { apiFetch } from '@/utils/apiClient';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDisplayDate, formatMoney, formatRate } from '@/utils/formatters';
 import { formatCurrencySymbol } from '@/utils/currency';
 import { cn } from '@/utils/cn';
 
@@ -158,9 +158,9 @@ export function RightQuickPanel() {
           item.script?.fullName,
           item.account?.name,
           item.account?.code,
-          item.date ? formatDateToDDMMYY(item.date) : '',
-          item.expiryDate ? formatDateToDDMMYY(item.expiryDate) : '',
-          item.rateDate ? formatDateToDDMMYY(item.rateDate) : '',
+          item.date ? formatDisplayDate(item.date, '') : '',
+          item.expiryDate ? formatDisplayDate(item.expiryDate, '') : '',
+          item.rateDate ? formatDisplayDate(item.rateDate, '') : '',
         ]
           .filter(Boolean)
           .join(' ')
@@ -185,6 +185,18 @@ export function RightQuickPanel() {
     router.push(url);
   };
 
+  // Close panel on Escape when no modal dialog is open
+  useEffect(() => {
+    if (!activePanel) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        closePanel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePanel, closePanel]);
+
   if (!activePanel || !meta) return null;
 
   const fullPageRoute =
@@ -195,7 +207,7 @@ export function RightQuickPanel() {
   return (
     <aside
       aria-label={`${meta.title} Quick Panel`}
-      className="hidden md:flex flex-col w-80 shrink-0 h-full bg-white rounded-2xl border border-white/25 shadow-2xl overflow-clip animate-in slide-in-from-right-4 fade-in duration-200"
+      className="hidden md:flex flex-col w-80 shrink-0 h-full bg-white rounded-2xl border border-[#E2E8F0] shadow-[0_8px_24px_rgba(15,23,42,0.12)] overflow-clip animate-in slide-in-from-right-4 fade-in duration-200 max-[1439px]:fixed max-[1439px]:top-14 max-[1439px]:right-12 max-[1439px]:bottom-2 max-[1439px]:h-auto max-[1439px]:z-40"
     >
       {/* Compact Header */}
       <div className="px-4 py-3 border-b border-slate-200/90 flex items-center justify-between gap-2 shrink-0 bg-white">
@@ -209,7 +221,7 @@ export function RightQuickPanel() {
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
-          <UniversalTooltip content="Search" side="bottom" delayMs={150}>
+          <UniversalTooltip content="Search" side="bottom">
             <button
               type="button"
               onClick={() => {
@@ -228,7 +240,7 @@ export function RightQuickPanel() {
             </button>
           </UniversalTooltip>
 
-          <UniversalTooltip content="Open full page" side="bottom" delayMs={150}>
+          <UniversalTooltip content="Open full page" side="bottom">
             <button
               type="button"
               onClick={() => handleOpenFullPage(fullPageRoute)}
@@ -239,7 +251,7 @@ export function RightQuickPanel() {
             </button>
           </UniversalTooltip>
 
-          <UniversalTooltip content="Close panel" side="bottom" delayMs={150}>
+          <UniversalTooltip content="Close panel" shortcut="Esc" side="bottom">
             <button
               type="button"
               onClick={closePanel}
@@ -390,8 +402,8 @@ export function RightQuickPanel() {
                     </div>
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 mt-0.5">
                       <span className="font-mono truncate">{item.code}</span>
-                      <span className="font-mono text-[10px] shrink-0">
-                        {bal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <span className="tabular-nums text-[11px] font-medium shrink-0 text-[#475569]">
+                        {formatMoney(bal, item.currency?.code || 'INR', { showSymbol: true })}
                       </span>
                     </div>
                   </div>
@@ -487,7 +499,7 @@ export function RightQuickPanel() {
                 <button
                   key={item.id || idx}
                   type="button"
-                  onClick={() => handleOpenFullPage('/expiry-dates', dateVal ? formatDateToDDMMYY(dateVal) : '')}
+                  onClick={() => handleOpenFullPage('/expiry-dates', dateVal ? formatDisplayDate(dateVal, '') : '')}
                   className="w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-blue-50/60 transition-colors text-left cursor-pointer group"
                 >
                   <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200/70 text-indigo-700 flex items-center justify-center shrink-0">
@@ -495,8 +507,8 @@ export function RightQuickPanel() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono font-bold text-slate-900 group-hover:text-[#2652C8]">
-                        {dateVal ? formatDateToDDMMYY(dateVal) : item.label || '—'}
+                      <span className="text-xs font-semibold tabular-nums text-[#0F172A] group-hover:text-[#2358D5]">
+                        {dateVal ? formatDisplayDate(dateVal) : item.label || '—'}
                       </span>
                       <span
                         className={cn(
@@ -565,15 +577,12 @@ export function RightQuickPanel() {
                     <span className="text-xs font-semibold text-slate-900 truncate group-hover:text-[#2652C8]">
                       {item.securityName || item.script?.fullName || 'Rate'}
                     </span>
-                    <span className="font-mono text-xs font-bold text-[#2652C8] shrink-0">
-                      {Number(item.rate || 0).toLocaleString('en-IN', {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
+                    <span className="tabular-nums text-xs font-semibold text-[#2358D5] shrink-0">
+                      {formatRate(item.rate, { currencyCode: item.currency?.code || item.script?.currency?.code })}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-slate-500 mt-0.5">
-                    <span className="font-mono">{item.rateDate ? formatDateToDDMMYY(item.rateDate) : '—'}</span>
+                    <span className="tabular-nums">{item.rateDate ? formatDisplayDate(item.rateDate) : '—'}</span>
                     <span>{item.exchange?.code || ''}</span>
                   </div>
                 </div>

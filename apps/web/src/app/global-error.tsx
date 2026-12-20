@@ -15,37 +15,42 @@ export default function GlobalError({
 
   return (
     <html lang="en">
-      <body className="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-6 font-sans antialiased">
-        <div className="max-w-md w-full bg-slate-800 rounded-2xl border border-slate-700 shadow-2xl p-6 text-center space-y-6">
-          <div className="w-16 h-16 rounded-2xl bg-rose-500/20 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto text-2xl font-bold">
+      <body className="bg-[#F3F5F9] text-[#0F172A] min-h-screen flex items-center justify-center p-6 font-sans antialiased">
+        <div
+          role="alert"
+          className="max-w-lg w-full bg-white rounded-[12px] border border-[#F5C2BE] p-8 text-center space-y-4"
+        >
+          <div className="w-10 h-10 rounded-[10px] bg-[#FDECEA] border border-[#F5C2BE] text-[#B42318] flex items-center justify-center mx-auto text-lg font-semibold">
             !
           </div>
 
-          <div className="space-y-2">
-            <h1 className="text-xl font-bold text-white">System Level Error</h1>
-            <p className="text-xs text-slate-300 leading-relaxed">
+          <div className="space-y-1">
+            <h1 className="text-[16px] font-semibold text-[#0F172A]">System-level error</h1>
+            <p className="text-[13px] text-[#475569] leading-relaxed">
               A critical error prevented the application layout from mounting.
             </p>
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-left text-xs font-mono text-rose-300 max-h-24 overflow-auto">
+          <div className="px-3 py-2 rounded-[8px] bg-[#FDECEA]/50 border border-[#F5C2BE] text-left text-[11px] font-mono text-[#B42318] max-h-24 overflow-auto break-words">
             {error.message || 'Fatal layout crash'}
           </div>
 
-          <div className="flex items-center justify-center gap-3 pt-2">
+          <div className="flex items-center justify-center gap-2 pt-2">
             <button
               type="button"
-              onClick={() => window.location.href = '/'}
-              className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold transition-all cursor-pointer"
+              onClick={() => {
+                window.location.href = '/';
+              }}
+              className="h-9 px-3.5 rounded-[8px] border border-[#CBD5E1] bg-white hover:bg-[#F3F5F9] text-[#0F172A] text-[13px] font-medium transition-colors cursor-pointer"
             >
-              Reload App
+              Reload app
             </button>
             <button
               type="button"
               onClick={() => reset()}
-              className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-all cursor-pointer"
+              className="h-9 px-4 rounded-[8px] bg-[#2358D5] hover:bg-[#1B46B0] text-white text-[13px] font-medium transition-colors cursor-pointer"
             >
-              Retry Layout
+              Retry layout
             </button>
           </div>
         </div>

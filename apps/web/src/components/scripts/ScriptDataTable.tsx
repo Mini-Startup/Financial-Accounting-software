@@ -5,16 +5,18 @@ import { useRouter } from 'next/navigation';
 import { ScriptFormModal } from './ScriptFormModal';
 import { TableToolbar } from '../ui/TableToolbar';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
-import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
+import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, FileSpreadsheet } from 'lucide-react';
 import { notify as toast } from '@/utils/toastNotify';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { FindAndReplace } from '../ui/FindAndReplace';
+import { ActionMenu } from '../ui/ActionMenu';
+import { Badge } from '../ui/badge';
+import { EmptyState } from '../ui/EmptyState';
+import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
 import { apiFetch } from '@/utils/apiClient';
 import { cn } from '@/utils/cn';
 import {
   sortRecords,
   filterRecordsWithAdvanced,
-  replaceValueInRecords,
   type SortDirection,
   type AdvancedCondition,
 } from '@/utils/tableFilter';
@@ -36,12 +38,15 @@ export function ScriptDataTable({
   exchanges: any[];
 }) {
   const router = useRouter();
-  const [scriptsList, setScriptsList] = useState<any[]>(initialScripts);
+  const {
+    items: scriptsList,
+    removeEntity,
+    syncWithServer,
+  } = useOptimisticEntityList<any>(initialScripts);
   const [editingScript, setEditingScript] = useState<any | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchColumn, setSearchColumn] = useState('ALL');
   const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
-  const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -61,23 +66,9 @@ export function ScriptDataTable({
     onConfirm: () => {},
   });
 
-  useMemo(() => {
-    setScriptsList(initialScripts);
-  }, [initialScripts]);
-
-  /* Find & Replace disabled outside import flows
-  // Global Ctrl+F / Cmd+F keyboard shortcut to toggle Find & Replace
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
-        e.preventDefault();
-        setIsFindReplaceOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-  */
+    syncWithServer(initialScripts);
+  }, [initialScripts, syncWithServer]);
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -106,23 +97,8 @@ export function ScriptDataTable({
   }, [sortedScripts, currentPage, pageSize]);
 
   const totalLotSize = useMemo(() => {
-    return paginatedScripts.reduce((sum, s) => sum + (Number(s.lotSize) || 0), 0);
-  }, [paginatedScripts]);
-
-  const handleReplaceOne = (rowIndex: number, columnKey: string, newValue: string) => {
-    const target = paginatedScripts[rowIndex];
-    if (!target) return;
-    setScriptsList((prev) =>
-      prev.map((s) => (s.id === target.id ? { ...s, [columnKey]: newValue } : s))
-    );
-    toast.success(`Updated ${columnKey}`);
-  };
-
-  const handleReplaceAll = (columnKey: string, findVal: string, replaceVal: string) => {
-    const { updatedRecords, count } = replaceValueInRecords(scriptsList, columnKey, findVal, replaceVal, true);
-    setScriptsList(updatedRecords);
-    toast.success(`Replaced ${count} occurrences in ${columnKey}`);
-  };
+    return sortedScripts.reduce((sum, s) => sum + (Number(s.lotSize) || 0), 0);
+  }, [sortedScripts]);
 
   // Selection handlers
   const isAllVisibleSelected =
@@ -165,7 +141,8 @@ export function ScriptDataTable({
             method: 'DELETE',
           });
           if (res.ok) {
-            toast.success('Script deleted successfully');
+            removeEntity(id);
+            toast.success('Script deleted');
             router.refresh();
           } else {
             const err = await res.json().catch(() => ({}));
@@ -198,6 +175,7 @@ export function ScriptDataTable({
               method: 'DELETE',
             });
             if (res.ok) {
+              removeEntity(id);
               successCount++;
             } else {
               failedCount++;
@@ -270,12 +248,13 @@ export function ScriptDataTable({
         />
       )} */}
 
-      <div className="overflow-x-auto">
-        <table className="data-table w-full text-xs">
-          <thead className="bg-slate-50/90 border-b border-slate-200/80 select-none">
+      <div className="overflow-x-auto max-h-[calc(100vh-230px)]">
+        <table className="data-table w-full text-[13px]">
+          <thead className="sticky top-0 z-10 bg-[#F8FAFC] border-b border-[#CBD5E1] select-none">
             <tr className="whitespace-nowrap">
-              <th style={{ width: '40px' }} className="text-center px-4 py-3">
+              <th style={{ width: '40px' }} className="text-center px-4 py-2.5">
                 <CustomCheckbox
+                  aria-label="Select all visible scripts"
                   checked={isAllVisibleSelected}
                   onChange={handleToggleSelectAll}
                 />
@@ -283,54 +262,59 @@ export function ScriptDataTable({
               <th
                 style={{ width: '140px' }}
                 onClick={() => handleSort('shortName')}
-                className="cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
+                className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-2.5"
               >
-                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-600 text-[11px]">
-                  <span>Short Code</span>
+                <div className="flex items-center gap-1 font-semibold uppercase tracking-wider text-[#475569] text-[11px]">
+                  <span>Short code</span>
                   {sortKey === 'shortName' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
+                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
               <th
                 onClick={() => handleSort('fullName')}
-                className="cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
+                className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-2.5"
               >
-                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-600 text-[11px]">
-                  <span>Full Name</span>
+                <div className="flex items-center gap-1 font-semibold uppercase tracking-wider text-[#475569] text-[11px]">
+                  <span>Full name</span>
                   {sortKey === 'fullName' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
+                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
               <th
                 style={{ width: '130px' }}
                 onClick={() => handleSort('lotSize')}
-                className="cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
+                className="group text-right cursor-pointer hover:bg-slate-100 select-none px-4 py-2.5"
               >
-                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-600 text-[11px]">
-                  <span>Market Lot</span>
+                <div className="flex items-center justify-end gap-1 font-semibold uppercase tracking-wider text-[#475569] text-[11px]">
+                  <span>Market lot</span>
                   {sortKey === 'lotSize' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
+                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
-              <th style={{ width: '110px' }} className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Exchange</th>
-              <th style={{ width: '130px' }} className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Currency</th>
-              <th style={{ width: '90px' }} className="text-right px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Actions</th>
+              <th style={{ width: '110px' }} className="px-4 py-2.5 font-semibold uppercase tracking-wider text-[#475569] text-[11px]">Exchange</th>
+              <th style={{ width: '130px' }} className="px-4 py-2.5 font-semibold uppercase tracking-wider text-[#475569] text-[11px]">Currency</th>
+              <th style={{ width: '64px' }} className="text-right px-4 py-2.5 font-semibold uppercase tracking-wider text-[#475569] text-[11px]">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 bg-white">
+          <tbody className="divide-y divide-[#E2E8F0] bg-white">
             {paginatedScripts.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-12 text-center text-slate-400 font-medium">
-                  No scripts found matching your search.
+                <td colSpan={7} className="p-0">
+                  <EmptyState
+                    compact
+                    icon={<FileSpreadsheet className="w-5 h-5" />}
+                    title="No scripts found"
+                    description={searchQuery ? 'Try adjusting your filter query.' : 'Add a script to map exchanges, currencies, and lot sizes.'}
+                  />
                 </td>
               </tr>
             ) : null}
@@ -338,7 +322,7 @@ export function ScriptDataTable({
               const isSelected = selectedIds.has(script.id);
               const exCode = script.exchange?.code || script.scriptExchangeMappings?.[0]?.exchange?.code || '—';
               const currCode = script.currency
-                ? `${script.currency.code} ${script.currency.symbol ? `(${script.currency.symbol})` : ''}`
+                ? `${script.currency.code}${script.currency.symbol ? ` (${script.currency.symbol})` : ''}`
                 : 'USD ($)';
 
               return (
@@ -347,66 +331,54 @@ export function ScriptDataTable({
                   onClick={() => setEditingScript(script)}
                   className={cn(
                     'cursor-pointer transition-colors',
-                    isSelected ? 'bg-blue-50/60 hover:bg-blue-50/80' : 'hover:bg-slate-50/70'
+                    isSelected
+                      ? 'bg-[#EAF0FD]/70 shadow-[inset_2px_0_0_#2358D5] hover:bg-[#EAF0FD]'
+                      : 'hover:bg-[#F8FAFC]'
                   )}
                 >
-                  <td className="text-center px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                  <td className="text-center px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
                     <CustomCheckbox
+                      aria-label={`Select ${script.shortName}`}
                       checked={isSelected}
                       onChange={() => handleToggleRow(script.id)}
                     />
                   </td>
-                  <td className="font-mono font-bold text-slate-900 px-4 py-3 text-xs">
+                  <td className="code-mono text-[#0F172A] px-4 py-2.5">
                     {script.shortName}
                   </td>
-                  <td className="font-medium text-slate-800 px-4 py-3 text-xs">
+                  <td className="font-medium text-[#0F172A] px-4 py-2.5">
                     {script.fullName}
                   </td>
-                  <td className="font-semibold text-slate-700 font-mono px-4 py-3 text-xs">
-                    {Number(script.lotSize).toLocaleString()}
+                  <td className="text-right tabular-nums text-[#0F172A] px-4 py-2.5">
+                    {Number(script.lotSize).toLocaleString('en-US')}
                   </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-[#2652C8] border border-blue-200/80">
-                      {exCode}
-                    </span>
+                  <td className="px-4 py-2.5">
+                    <Badge variant="category" uppercase>{exCode}</Badge>
                   </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-mono">
-                      {currCode}
-                    </span>
+                  <td className="px-4 py-2.5">
+                    <Badge variant="neutral">{currCode}</Badge>
                   </td>
-                  <td className="text-right px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        onClick={() => setEditingScript(script)}
-                        className="p-1.5 text-slate-400 hover:text-[#2652C8] transition-colors rounded-lg hover:bg-blue-50 cursor-pointer"
-                        title="Edit Script"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteSingle(script.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors rounded-lg hover:bg-rose-50 cursor-pointer"
-                        title="Delete Script"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                  <td className="text-right px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
+                    <ActionMenu
+                      items={[
+                        { id: 'edit', label: 'Edit', icon: <Edit2 className="w-4 h-4" />, onSelect: () => setEditingScript(script) },
+                        { id: 'delete', label: 'Delete', icon: <Trash2 className="w-4 h-4" />, variant: 'danger', dividerBefore: true, onSelect: () => handleDeleteSingle(script.id) },
+                      ]}
+                    />
                   </td>
                 </tr>
               );
             })}
           </tbody>
-          {/* Summary / Total Footer */}
-          <tfoot className="border-t border-slate-200 bg-slate-50/80 font-medium text-xs text-slate-600">
+          <tfoot className="sticky bottom-0 border-t border-[#CBD5E1] bg-[#F8FAFC] text-[12px] text-[#475569]">
             <tr>
-              <td className="py-3 px-4 text-center font-bold text-slate-700" colSpan={3}>
-                Total Visible: {paginatedScripts.length} of {totalItems} scripts
+              <td className="py-2.5 px-4 font-medium" colSpan={3}>
+                Total scripts: <span className="font-semibold text-[#0F172A] tabular-nums">{totalItems}</span>
               </td>
-              <td className="py-3 px-4 font-mono font-bold text-slate-900">
-                Lot Total: {totalLotSize.toLocaleString()}
+              <td className="py-2.5 px-4 text-right tabular-nums font-semibold text-[#0F172A]">
+                {totalLotSize.toLocaleString('en-US')}
               </td>
-              <td className="py-3 px-4 text-slate-500 font-normal text-right" colSpan={3}>
+              <td className="py-2.5 px-4 text-[#64748B] text-right tabular-nums" colSpan={3}>
                 Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))}
               </td>
             </tr>

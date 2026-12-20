@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDisplayDateRange } from '@/utils/formatters';
 import { ReportHeader } from '@/components/reports/ReportHeader';
 import { MarketLotFallbackAlert } from '@/components/reports/MarketLotFallbackAlert';
 import { ReportControlsBar } from '@/components/reports/ReportControlsBar';
@@ -27,7 +27,6 @@ export default function SettlementSummaryPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [settlementOptions, setSettlementOptions] = useState<DropdownOption[]>([]);
 
-  // Load settlements list
   useEffect(() => {
     async function loadSettlements() {
       try {
@@ -39,7 +38,7 @@ export default function SettlementSummaryPage() {
               { value: 'LIVE', label: 'Live Unsettled Trades' },
               ...settlements.map((s: any) => ({
                 value: s.id,
-                label: `${s.name} (${formatDateToDDMMYY(s.fromDate)} to ${formatDateToDDMMYY(s.toDate)})`,
+                label: `${s.name} (${formatDisplayDateRange(s.fromDate, s.toDate)})`,
               })),
             ];
             setSettlementOptions(opts);
@@ -55,7 +54,6 @@ export default function SettlementSummaryPage() {
     loadSettlements();
   }, [settlementId]);
 
-  // Fetch report data
   const fetchSummaryReport = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -71,7 +69,7 @@ export default function SettlementSummaryPage() {
       const data: SettlementSummaryReportResponse = await res.json();
       setSummaryData(data);
     } catch (err) {
-      toast.error('Failed to load Financial Settlement Sheet', {
+      toast.error('Failed to load settlement summary', {
         description: (err as Error).message,
       });
     } finally {
@@ -83,7 +81,6 @@ export default function SettlementSummaryPage() {
     fetchSummaryReport();
   }, [fetchSummaryReport]);
 
-  // CSV Export (Unified Clients + Brokers + Brokerage ZZZZ)
   const handleExportCsv = () => {
     if (!summaryData) {
       toast.error('No settlement summary data to export');
@@ -139,11 +136,10 @@ export default function SettlementSummaryPage() {
       brokDebit > 0 ? brokDebit.toFixed(2) : '',
       brokCredit > 0 ? brokCredit.toFixed(2) : '',
     ]);
-    rows.push(['TOTAL', '', 'Total...', sumDebit.toFixed(2), sumCredit.toFixed(2)]);
+    rows.push(['TOTAL', '', 'Total', sumDebit.toFixed(2), sumCredit.toFixed(2)]);
 
     const csv = generateCsvString(headers, rows);
-    const cycleName = summaryData.settlement.name || 'Cycle';
-    const filename = formatExportFilename('Settlement_Summary', cycleName);
+    const filename = formatExportFilename('Settlement_Summary', summaryData.settlement.name || 'Cycle');
     downloadCsvFile(filename, csv);
     toast.success('Settlement Summary exported to CSV');
   };
@@ -215,9 +211,9 @@ export default function SettlementSummaryPage() {
 
     const groups: PdfExportGroup[] = [
       {
-        groupTitle: `Combined Client & Broker Settlement Summary (${combined.length} Accounts)`,
+        groupTitle: `Combined Client & Broker Clearing Summary (${combined.length} Accounts)`,
         rows: pdfRows,
-        subtotalRow: ['Total...', '', '', sumDebit.toFixed(2), sumCredit.toFixed(2)],
+        subtotalRow: ['Total', '', '', sumDebit.toFixed(2), sumCredit.toFixed(2)],
       },
     ];
 
@@ -228,14 +224,20 @@ export default function SettlementSummaryPage() {
         value: Math.abs(variance).toLocaleString('en-US', { minimumFractionDigits: 2 }),
         color: 'green',
       },
-      { label: 'Equilibrium', value: 'BALANCED', color: 'green' },
+      {
+        label: 'Equilibrium',
+        value: summaryData.reconciliation?.isBalanced ? 'BALANCED' : 'CHECK',
+        color: summaryData.reconciliation?.isBalanced ? 'green' : 'red',
+      },
     ];
 
     downloadReportPdf({
       reportTitle: 'Settlement Summary',
       reportSubtitle: `Combined Client & Broker Settlement Sheet for ${summaryData.settlement?.name || 'Cycle'}`,
       periodLabel: 'Settlement Period',
-      asOfDate: summaryData.settlement ? `${formatDateToDDMMYY(summaryData.settlement.fromDate)} - ${formatDateToDDMMYY(summaryData.settlement.toDate)}` : undefined,
+      asOfDate: summaryData.settlement
+        ? formatDisplayDateRange(summaryData.settlement.fromDate, summaryData.settlement.toDate)
+        : undefined,
       headers,
       groups,
       kpis,
@@ -250,15 +252,14 @@ export default function SettlementSummaryPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto">
-      {/* ─── HEADER ────────────────────────────────────────────────────────── */}
+    <div className="space-y-4 max-w-[1600px] mx-auto w-full">
       <ReportHeader
-        title="Settlement Summary (Reconciliation)"
+        title="Settlement Summary"
         subtitle="Executive double-entry clearing statement with client net, broker net, and equilibrium verification"
         periodLabel="Cycle Period"
-        asOfDate={
+        periodText={
           summaryData?.settlement
-            ? `${summaryData.settlement.fromDate} to ${summaryData.settlement.toDate}`
+            ? formatDisplayDateRange(summaryData.settlement.fromDate, summaryData.settlement.toDate)
             : undefined
         }
         isLoading={isLoading}
@@ -266,12 +267,12 @@ export default function SettlementSummaryPage() {
         onPreviewReport={handlePreviewReport}
         onExportPdf={handleExportPdf}
         onExportCsv={handleExportCsv}
+        csvLabel="Export CSV"
         onPrint={triggerPrint}
       />
 
       <MarketLotFallbackAlert scripts={summaryData?.lotFallbackScripts} />
 
-      {/* ─── CONTROLS BAR ──────────────────────────────────────────────────── */}
       <ReportControlsBar
         settlementId={settlementId}
         onSettlementChange={setSettlementId}
@@ -283,15 +284,18 @@ export default function SettlementSummaryPage() {
         onResetFilters={handleResetFilters}
       />
 
-      {/* ─── COMBINED CLIENT & BROKER SETTLEMENT SUMMARY ───────────────────── */}
       {summaryData && (
-        <SettlementBalanceSheetTable
-          settlementName={summaryData.settlement.name}
-          fromDate={summaryData.settlement.fromDate}
-          toDate={summaryData.settlement.toDate}
-          clientRows={summaryData.clientSummary.rows}
-          brokerRows={summaryData.brokerSummary.rows}
-        />
+        <div className={isLoading ? 'opacity-60 transition-opacity' : undefined}>
+          <SettlementBalanceSheetTable
+            settlementName={summaryData.settlement.name}
+            fromDate={summaryData.settlement.fromDate}
+            toDate={summaryData.settlement.toDate}
+            clientRows={summaryData.clientSummary.rows}
+            brokerRows={summaryData.brokerSummary.rows}
+            isBalanced={summaryData.reconciliation?.isBalanced}
+            imbalanceDelta={summaryData.reconciliation?.imbalanceDelta}
+          />
+        </div>
       )}
     </div>
   );

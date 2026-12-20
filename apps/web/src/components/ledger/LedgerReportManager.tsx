@@ -1,16 +1,42 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { notify as toast } from '@/utils/toastNotify';
-import { 
-  BookOpen, Search, ArrowUpRight, ArrowDownRight, 
-  Printer, Download, RefreshCw, X, Filter, FileText
+import {
+  BookOpen,
+  Search,
+  ArrowUpRight,
+  Printer,
+  Download,
+  RefreshCw,
+  X,
+  Wallet,
+  Scale,
+  ArrowDownLeft,
+  ArrowUpRight as ArrowOut,
 } from 'lucide-react';
-import { cn } from '@/utils/cn';
+import { apiFetch } from '@/utils/apiClient';
+import {
+  formatDisplayDate,
+  formatDisplayDateRange,
+  formatMoney,
+  formatDrCr,
+  getLocalISODate,
+  replaceIsoDatesInText,
+  EMPTY_PLACEHOLDER,
+} from '@/utils/formatters';
 import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { FilterBar } from '@/components/ui/FilterBar';
+import { KpiCard } from '@/components/ui/KpiCard';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { cn } from '@/utils/cn';
 
 interface Account {
   id: string;
@@ -44,6 +70,7 @@ interface LedgerReportData {
     name: string;
     group: string;
     openingBalance: number;
+    currencyCode?: string;
   };
   period: {
     fromDate: string | null;
@@ -57,31 +84,32 @@ interface LedgerReportData {
   transactions: LedgerTransaction[];
 }
 
+type DatePreset = 'ALL' | 'THIS_MONTH' | 'LAST_MONTH' | 'THIS_FY';
+
 export function LedgerReportManager({ accounts }: { accounts: Account[] }) {
   const searchParams = useSearchParams();
   const accountIdParam = searchParams.get('accountId') || '';
 
-  // Account selection state - starts with URL param if present, else empty
   const [selectedAccountId, setSelectedAccountId] = useState<string>(accountIdParam);
-  
-  // Date and filter states (applied after account is selected)
   const [fromDate, setFromDate] = useState<string>('');
   const [toDate, setToDate] = useState<string>('');
+  const [activePreset, setActivePreset] = useState<DatePreset>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [entryTypeFilter, setEntryTypeFilter] = useState<'ALL' | 'SETTLEMENT' | 'VOUCHER'>('ALL');
-  
+
   const [loading, setLoading] = useState<boolean>(false);
   const [reportData, setReportData] = useState<LedgerReportData | null>(null);
 
-  const accountOptions = useMemo(() => {
-    return accounts.map((acc) => ({
-      value: acc.id,
-      label: `${acc.code} — ${acc.name}`,
-      sublabel: acc.group?.name || 'General',
-    }));
-  }, [accounts]);
+  const accountOptions = useMemo(
+    () =>
+      accounts.map((acc) => ({
+        value: acc.id,
+        label: `${acc.code} — ${acc.name}`,
+        sublabel: acc.group?.name || 'General',
+      })),
+    [accounts]
+  );
 
-  // Fetch report function
   const fetchReport = useCallback(async (accountId: string, fDate?: string, tDate?: string) => {
     if (!accountId) return;
     setLoading(true);
@@ -90,7 +118,8 @@ export function LedgerReportManager({ accounts }: { accounts: Account[] }) {
       if (fDate) params.set('fromDate', fDate);
       if (tDate) params.set('toDate', tDate);
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/ledger-report?${params.toString()}`, {
+      // Fixed: use apiFetch instead of raw fetch so auth headers/errors stay consistent
+      const res = await apiFetch(`/ledger-report?${params.toString()}`, {
         cache: 'no-store',
       });
       if (res.ok) {
@@ -107,7 +136,6 @@ export function LedgerReportManager({ accounts }: { accounts: Account[] }) {
     }
   }, []);
 
-  // Initial load if accountId is provided in URL params
   useEffect(() => {
     if (accountIdParam) {
       setSelectedAccountId(accountIdParam);
@@ -115,18 +143,15 @@ export function LedgerReportManager({ accounts }: { accounts: Account[] }) {
     }
   }, [accountIdParam, fetchReport]);
 
-  // When user selects an account, generate immediately
   const handleAccountChange = (accountId: string) => {
     setSelectedAccountId(accountId);
     if (!accountId) {
       setReportData(null);
       return;
     }
-    // Fetch with current date filters (if set) or full history
     fetchReport(accountId, fromDate || undefined, toDate || undefined);
   };
 
-  // Re-fetch when date range changes and an account is active
   const handleDateChange = (newFromDate: string, newToDate: string) => {
     setFromDate(newFromDate);
     setToDate(newToDate);
@@ -135,78 +160,67 @@ export function LedgerReportManager({ accounts }: { accounts: Account[] }) {
     }
   };
 
-  // Quick Date Range Presets
-  const handlePreset = (preset: 'ALL' | 'THIS_MONTH' | 'LAST_MONTH' | 'THIS_FY') => {
+  const handlePreset = (preset: DatePreset) => {
+    setActivePreset(preset);
     const today = new Date();
     let f = '';
     let t = '';
 
     if (preset === 'THIS_MONTH') {
-      const first = new Date(today.getFullYear(), today.getMonth(), 1);
-      f = first.toISOString().split('T')[0];
-      t = today.toISOString().split('T')[0];
+      f = getLocalISODate(new Date(today.getFullYear(), today.getMonth(), 1));
+      t = getLocalISODate(today);
     } else if (preset === 'LAST_MONTH') {
-      const first = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-      const last = new Date(today.getFullYear(), today.getMonth(), 0);
-      f = first.toISOString().split('T')[0];
-      t = last.toISOString().split('T')[0];
+      f = getLocalISODate(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+      t = getLocalISODate(new Date(today.getFullYear(), today.getMonth(), 0));
     } else if (preset === 'THIS_FY') {
       const curYear = today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1;
       f = `${curYear}-04-01`;
       t = `${curYear + 1}-03-31`;
-    } else if (preset === 'ALL') {
-      f = '';
-      t = '';
     }
 
     handleDateChange(f, t);
   };
 
-  // Client-side filtering of transactions
   const filteredTransactions = useMemo(() => {
     if (!reportData) return [];
+    const q = searchQuery.toLowerCase();
     return reportData.transactions.filter((tx) => {
       const matchesSearch =
-        !searchQuery ||
-        tx.particulars.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        tx.type.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (tx.referenceId && tx.referenceId.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        Math.abs(tx.amount).toString().includes(searchQuery);
+        !q ||
+        tx.particulars.toLowerCase().includes(q) ||
+        tx.type.toLowerCase().includes(q) ||
+        (tx.referenceId && tx.referenceId.toLowerCase().includes(q)) ||
+        Math.abs(tx.amount).toString().includes(q);
 
       const matchesType =
         entryTypeFilter === 'ALL' ||
-        (entryTypeFilter === 'SETTLEMENT' && (tx.entryType === 'SETTLEMENT' || tx.type === 'TRADE')) ||
-        (entryTypeFilter === 'VOUCHER' && (tx.entryType === 'VOUCHER' || tx.type !== 'TRADE' && tx.entryType !== 'SETTLEMENT'));
+        (entryTypeFilter === 'SETTLEMENT' &&
+          (tx.entryType === 'SETTLEMENT' || tx.type === 'TRADE')) ||
+        (entryTypeFilter === 'VOUCHER' &&
+          (tx.entryType === 'VOUCHER' || (tx.type !== 'TRADE' && tx.entryType !== 'SETTLEMENT')));
 
       return matchesSearch && matchesType;
     });
   }, [reportData, searchQuery, entryTypeFilter]);
 
-  // Calculate period totals from filtered transactions
   const totals = useMemo(() => {
-    if (!filteredTransactions) return { debits: 0, credits: 0 };
     let debits = 0;
     let credits = 0;
     for (const tx of filteredTransactions) {
-      if (tx.amount < 0) {
-        debits += Math.abs(tx.amount);
-      } else {
-        credits += tx.amount;
-      }
+      if (tx.amount < 0) debits += Math.abs(tx.amount);
+      else credits += tx.amount;
     }
     return { debits, credits };
   }, [filteredTransactions]);
 
-  const handlePrint = () => {
-    window.print();
-  };
+  const currencyCode = reportData?.account?.currencyCode || 'USD';
 
   const handleExportCSV = () => {
     if (!reportData) return;
     const rows = [
       ['Date', 'Particulars', 'Entry Type', 'Debit (Dr)', 'Credit (Cr)', 'Running Balance'],
       [
-        reportData.period.fromDate ? formatDateToDDMMYY(reportData.period.fromDate) : 'Initial',
+        reportData.period.fromDate ? formatDisplayDate(reportData.period.fromDate) : 'Initial',
         'Opening Balance Brought Forward',
         'OPENING',
         '',
@@ -214,8 +228,8 @@ export function LedgerReportManager({ accounts }: { accounts: Account[] }) {
         reportData.openingBalance.toFixed(2),
       ],
       ...filteredTransactions.map((tx) => [
-        formatDateToDDMMYY(tx.date),
-        `"${tx.particulars.replace(/"/g, '""')}"`,
+        formatDisplayDate(tx.date),
+        `"${replaceIsoDatesInText(tx.particulars).replace(/"/g, '""')}"`,
         tx.entryType || tx.type,
         tx.amount < 0 ? Math.abs(tx.amount).toFixed(2) : '',
         tx.amount > 0 ? tx.amount.toFixed(2) : '',
@@ -231,438 +245,400 @@ export function LedgerReportManager({ accounts }: { accounts: Account[] }) {
       ],
     ];
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((e) => e.join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csv = rows.map((r) => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Ledger_${reportData.account.code}_${new Date().toISOString().split('T')[0]}.csv`);
+    link.href = url;
+    link.download = `Ledger_${reportData.account.code}_${getLocalISODate()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success('Ledger statement exported as CSV');
   };
 
-  const renderBalance = (amount: number) => {
-    const abs = Math.abs(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (amount < 0) {
-      return (
-        <span className="font-mono font-semibold text-negative">
-          ₹{abs} <span className="text-[10px] font-bold">Dr</span>
-        </span>
-      );
-    } else if (amount > 0) {
-      return (
-        <span className="font-mono font-semibold text-(--color-forest)">
-          ₹{abs} <span className="text-[10px] font-bold">Cr</span>
-        </span>
-      );
-    } else {
-      return <span className="font-mono text-slate-400">₹0.00</span>;
+  // Strictly neutral Dr/Cr suffix; color only signed negative values (#B42318)
+  const renderBalance = (amount: number, showSymbol = false) => {
+    const formatted = formatDrCr(amount, {
+      currencyCode,
+      showSymbol,
+      decimals: 2,
+      negativeMeansDr: true,
+    });
+    if (formatted.isZero) {
+      return <span className="tabular-nums text-[#64748B]">{formatted.amount}</span>;
     }
+    return (
+      <span className="inline-flex items-baseline gap-1 tabular-nums">
+        <span className={cn('font-semibold', amount < 0 ? 'text-[#B42318]' : 'text-[#0F172A]')}>
+          {formatted.amount}
+        </span>
+        {formatted.side && (
+          <span className="text-[11px] font-medium text-[#64748B]">{formatted.side}</span>
+        )}
+      </span>
+    );
   };
+
+  const hasFilters = Boolean(fromDate || toDate || searchQuery || entryTypeFilter !== 'ALL');
 
   return (
-    <div className="space-y-6 print:p-0 print:space-y-4">
-      {/* Top Header & Account Dropdown */}
-      <div className="card border border-border-light bg-white p-5 shadow-xs space-y-4 print:border-none print:shadow-none print:p-0">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold font-display flex items-center gap-2 text-slate-900">
-              <BookOpen className="w-6 h-6 text-(--color-primary) shrink-0" />
-              Ledger Statement
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5 print:hidden">
-              Select an account to view live double-entry passbook balances, settlements, and vouchers.
-            </p>
-          </div>
-
-          {reportData && (
-            <div className="flex items-center gap-2 print:hidden">
-              <button
-                onClick={handleExportCSV}
-                className="btn btn--secondary text-xs flex items-center gap-1.5 py-1.5 px-3"
-                title="Export as CSV spreadsheet"
-              >
-                <Download className="w-3.5 h-3.5 text-slate-600" /> Export CSV
-              </button>
-              <button
-                onClick={handlePrint}
-                className="btn btn--secondary text-xs flex items-center gap-1.5 py-1.5 px-3"
-                title="Print passbook statement"
-              >
-                <Printer className="w-3.5 h-3.5 text-(--color-primary)" /> Print
-              </button>
-            </div>
-          )}
+    <div className="space-y-4 w-full max-w-[1600px] mx-auto print:p-0 print:space-y-3">
+      {/* Top account selector bar (no duplicate H1 — AppHeader shows "Ledger Report") */}
+      <div className="bg-white border border-[#E2E8F0] rounded-[12px] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 print:hidden">
+        <div className="flex-1 max-w-xl">
+          <UniversalDropdown
+            prefix="Account"
+            options={accountOptions}
+            value={selectedAccountId}
+            onChange={(val) => handleAccountChange(val)}
+            placeholder="Select client, broker, or account master…"
+            disabled={loading}
+          />
         </div>
 
-        {/* Primary Account Selector Dropdown */}
-        <div className="pt-2 border-t border-slate-100 print:hidden">
-          <div className="max-w-2xl">
-            <UniversalDropdown
-              options={accountOptions}
-              value={selectedAccountId}
-              onChange={(val) => handleAccountChange(val)}
-              placeholder="-- Choose Account (Client / Broker / Account Master) --"
+        {reportData && (
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => fetchReport(selectedAccountId, fromDate || undefined, toDate || undefined)}
               disabled={loading}
-            />
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+              <span>Refresh</span>
+            </Button>
+            <Button type="button" variant="secondary" size="md" onClick={handleExportCSV}>
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </Button>
+            <Button type="button" variant="secondary" size="md" onClick={() => window.print()}>
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print</span>
+            </Button>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Loading Overlay State */}
-      {loading && !reportData && (
-        <div className="card p-16 text-center border border-slate-200 bg-white rounded-xl shadow-xs space-y-3">
-          <RefreshCw className="w-8 h-8 text-(--color-primary) animate-spin mx-auto" />
-          <h3 className="text-sm font-bold text-slate-700">Loading Ledger Statement...</h3>
-          <p className="text-xs text-slate-400">Computing opening balances, settlements, and double-entry postings.</p>
-        </div>
-      )}
-
-      {/* Empty State when no account is selected */}
-      {!selectedAccountId && !loading && (
-        <div className="card p-14 text-center border border-dashed border-slate-300 rounded-2xl bg-slate-50/60 space-y-3">
-          <div className="w-14 h-14 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-xs text-(--color-primary)">
-            <BookOpen className="w-7 h-7" />
-          </div>
-          <h3 className="text-base font-bold text-slate-800">Select an Account to View Statement</h3>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Choose any Client or Broker account from the dropdown above. The passbook report will be generated instantly with running balances and double-entry entries.
+      {/* Print-only header */}
+      {reportData && (
+        <div className="hidden print:block border-b border-slate-300 pb-3">
+          <h1 className="text-lg font-semibold text-black">
+            Ledger Statement — {reportData.account.name} ({reportData.account.code})
+          </h1>
+          <p className="text-xs text-slate-600 tabular-nums">
+            {reportData.period.fromDate
+              ? formatDisplayDateRange(reportData.period.fromDate, reportData.period.toDate || new Date())
+              : 'Complete account history'}
           </p>
         </div>
       )}
 
-      {/* Report Content when Account is Selected */}
+      {/* Initial loading */}
+      {loading && !reportData && (
+        <div className="bg-white border border-[#E2E8F0] rounded-[12px] p-14 text-center space-y-2">
+          <RefreshCw className="w-6 h-6 text-[#2358D5] animate-spin mx-auto" />
+          <p className="text-[13px] font-medium text-[#475569]">Loading ledger statement…</p>
+        </div>
+      )}
+
+      {/* Empty state */}
+      {!selectedAccountId && !loading && (
+        <EmptyState
+          icon={<BookOpen className="w-5 h-5" />}
+          title="Select an account to view statement"
+          description="Choose any client, broker, or general account above to view opening balances, settlements, and voucher postings."
+        />
+      )}
+
       {reportData && selectedAccountId && (
-        <div className="space-y-6">
-          {/* Metadata Summary Banner & KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Account Info Card */}
-            <div className="card shadow-xs border border-slate-200 p-4 bg-white rounded-xl">
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Account Master</div>
-              <h3 className="text-base font-bold text-slate-900 mt-1 font-display truncate" title={reportData.account.name}>
-                {reportData.account.name}
-              </h3>
-              <div className="flex items-center gap-2 mt-1.5">
-                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                  {reportData.account.code}
+        <div className="space-y-4">
+          {/* 4 Equalized KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <KpiCard
+              label="Opening Balance"
+              value={renderBalance(reportData.openingBalance)}
+              icon={<Wallet className="w-4 h-4" />}
+              subtext={
+                reportData.period.fromDate
+                  ? `Before ${formatDisplayDate(reportData.period.fromDate)}`
+                  : `${reportData.account.name} · ${reportData.account.code}`
+              }
+            />
+
+            <KpiCard
+              label="Total Debits (Dr)"
+              value={
+                <span className="tabular-nums text-[#B42318]">
+                  {formatMoney(totals.debits, currencyCode, { showSymbol: false })}
                 </span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100">
-                  {reportData.account.group}
+              }
+              icon={<ArrowDownLeft className="w-4 h-4 text-[#B42318]" />}
+              subtext={`${filteredTransactions.filter((t) => t.amount < 0).length} debit entries`}
+            />
+
+            <KpiCard
+              label="Total Credits (Cr)"
+              value={
+                <span className="tabular-nums text-[#0F172A]">
+                  {formatMoney(totals.credits, currencyCode, { showSymbol: false })}
                 </span>
-              </div>
-            </div>
+              }
+              icon={<ArrowOut className="w-4 h-4" />}
+              subtext={`${filteredTransactions.filter((t) => t.amount > 0).length} credit entries`}
+            />
 
-            {/* Opening Balance Card */}
-            <div className="card shadow-xs border border-slate-200 p-4 bg-white rounded-xl">
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Opening Balance</div>
-              <div className="text-lg font-bold mt-1 font-display">
-                {renderBalance(reportData.openingBalance)}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                {reportData.period.fromDate 
-                  ? `Brought forward before ${formatDateToDDMMYY(reportData.period.fromDate)}`
-                  : 'Master base opening balance'}
-              </p>
-            </div>
-
-            {/* Total Period Activity */}
-            <div className="card shadow-xs border border-slate-200 p-4 bg-white rounded-xl">
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Period Activity</div>
-              <div className="mt-1 space-y-1">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="text-slate-500 font-semibold flex items-center gap-1">
-                    <ArrowDownRight className="w-3.5 h-3.5 text-negative" /> Total Debits (Dr)
-                  </span>
-                  <span className="font-mono font-bold text-negative">
-                    ₹{totals.debits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-xs">
-                  <span className="text-slate-500 font-semibold flex items-center gap-1">
-                    <ArrowUpRight className="w-3.5 h-3.5 text-(--color-forest)" /> Total Credits (Cr)
-                  </span>
-                  <span className="font-mono font-bold text-(--color-forest)">
-                    ₹{totals.credits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Closing Balance Card */}
-            <div className="card shadow-xs border border-slate-200 p-4 bg-white rounded-xl">
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Net Closing Balance</div>
-              <div className="text-lg font-bold mt-1 font-display">
-                {renderBalance(reportData.closingBalance)}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                {reportData.period.toDate 
-                  ? `Balance as of ${formatDateToDDMMYY(reportData.period.toDate)}`
-                  : 'Current running balance'}
-              </p>
-            </div>
+            <KpiCard
+              label="Closing Balance"
+              value={renderBalance(reportData.closingBalance)}
+              icon={<Scale className="w-4 h-4" />}
+              subtext={
+                reportData.period.toDate
+                  ? `As of ${formatDisplayDate(reportData.period.toDate)}`
+                  : reportData.account.group
+              }
+            />
           </div>
 
-          {/* Interactive Filters Bar (Date Filters, Type, Search) */}
-          <div className="card border border-slate-200 bg-white p-4 shadow-xs space-y-3 rounded-xl print:hidden">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-              <Filter className="w-3.5 h-3.5 text-slate-500" />
-              <span>Filter Statement Details</span>
+          {/* Flat FilterBar (no titled card box, SegmentedControl presets) */}
+          <FilterBar className="print:hidden">
+            <SegmentedControl
+              aria-label="Date range preset"
+              value={activePreset}
+              onChange={(val) => handlePreset(val)}
+              options={[
+                { value: 'ALL', label: 'All Time' },
+                { value: 'THIS_MONTH', label: 'This Month' },
+                { value: 'LAST_MONTH', label: 'Last Month' },
+                { value: 'THIS_FY', label: 'Financial Year' },
+              ]}
+            />
+
+            <div className="w-[155px]">
+              <UniversalDatePicker
+                value={fromDate}
+                onChange={(d) => {
+                  setActivePreset('ALL');
+                  handleDateChange(d, toDate);
+                }}
+                placeholder="From date"
+              />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-              {/* From Date */}
-              <div className="md:col-span-3 space-y-1">
-                <label className="text-[11px] font-semibold text-slate-600">From Date</label>
-                <UniversalDatePicker
-                  value={fromDate}
-                  onChange={(d) => handleDateChange(d, toDate)}
-                  placeholder="DD-MM-YY"
-                />
-              </div>
+            <div className="w-[155px]">
+              <UniversalDatePicker
+                value={toDate}
+                onChange={(d) => {
+                  setActivePreset('ALL');
+                  handleDateChange(fromDate, d);
+                }}
+                placeholder="To date"
+              />
+            </div>
 
-              {/* To Date */}
-              <div className="md:col-span-3 space-y-1">
-                <label className="text-[11px] font-semibold text-slate-600">To Date</label>
-                <UniversalDatePicker
-                  value={toDate}
-                  onChange={(d) => handleDateChange(fromDate, d)}
-                  placeholder="DD-MM-YY"
-                />
-              </div>
+            <div className="w-44">
+              <UniversalDropdown
+                prefix="Type"
+                options={[
+                  { value: 'ALL', label: 'All Entries' },
+                  { value: 'SETTLEMENT', label: 'Settlements' },
+                  { value: 'VOUCHER', label: 'Vouchers' },
+                ]}
+                value={entryTypeFilter}
+                onChange={(val) => setEntryTypeFilter(val as any)}
+                placeholder="All Entries"
+              />
+            </div>
 
-              {/* Search Particulars */}
-              <div className="md:col-span-3 space-y-1">
-                <label className="text-[11px] font-semibold text-slate-600">Search Particulars / Ref</label>
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search entry description..."
-                    className="input pl-8 py-1.5 text-xs w-full"
-                  />
-                  {searchQuery && (
+            <div className="flex-1 min-w-[200px] max-w-xs ml-auto">
+              <Input
+                data-table-filter-input="true"
+                inputSize="md"
+                prefix={<Search className="w-3.5 h-3.5 text-[#64748B]" />}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter rows…"
+                suffix={
+                  searchQuery ? (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      aria-label="Clear search"
+                      className="text-[#64748B] hover:text-[#0F172A] cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Entry Type Filter */}
-              <div className="md:col-span-3 space-y-1">
-                <label className="text-[11px] font-semibold text-slate-600">Entry Type</label>
-                <UniversalDropdown
-                  options={[
-                    { value: 'ALL', label: 'All Entries' },
-                    { value: 'SETTLEMENT', label: 'Settlement Cycles Only' },
-                    { value: 'VOUCHER', label: 'Vouchers Only' },
-                  ]}
-                  value={entryTypeFilter}
-                  onChange={(val) => setEntryTypeFilter(val as any)}
-                  placeholder="All Entries"
-                />
-              </div>
+                  ) : undefined
+                }
+              />
             </div>
 
-            {/* Quick Presets and Reset */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-slate-400 font-medium mr-1">Presets:</span>
-                <button
-                  type="button"
-                  onClick={() => handlePreset('ALL')}
-                  className={cn(
-                    'px-2.5 py-0.5 rounded text-[11px] font-semibold transition-colors cursor-pointer',
-                    !fromDate && !toDate
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                  )}
-                >
-                  All Time
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePreset('THIS_MONTH')}
-                  className="px-2.5 py-0.5 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-                >
-                  This Month
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePreset('LAST_MONTH')}
-                  className="px-2.5 py-0.5 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-                >
-                  Last Month
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePreset('THIS_FY')}
-                  className="px-2.5 py-0.5 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-                >
-                  Financial Year
-                </button>
-              </div>
+            {hasFilters && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                onClick={() => {
+                  setSearchQuery('');
+                  setEntryTypeFilter('ALL');
+                  handlePreset('ALL');
+                }}
+                className="text-[#475569]"
+              >
+                Clear
+              </Button>
+            )}
+          </FilterBar>
 
-              {(fromDate || toDate || searchQuery || entryTypeFilter !== 'ALL') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setEntryTypeFilter('ALL');
-                    handlePreset('ALL');
-                  }}
-                  className="text-xs text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-1 cursor-pointer"
-                >
-                  <X className="w-3 h-3" /> Clear All Filters
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Running Transactions Passbook Table */}
-          <div className="card shadow-xs border border-slate-200 bg-white p-0 rounded-xl overflow-hidden">
-            <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-blue-600" />
-                  Passbook Transactions ({filteredTransactions.length})
-                </h3>
-                <span className="text-xs text-slate-500 font-medium">
-                  {reportData.period.fromDate 
-                    ? `${formatDateToDDMMYY(reportData.period.fromDate)} to ${formatDateToDDMMYY(reportData.period.toDate || new Date())}`
-                    : 'Complete Account History'}
+          {/* Transactions Passbook Table */}
+          <div
+            className={cn(
+              'bg-white border border-[#E2E8F0] rounded-[12px] overflow-hidden',
+              loading && 'opacity-60 transition-opacity'
+            )}
+          >
+            <div className="px-4 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-[#0F172A]">{reportData.account.name}</span>
+                <span className="font-mono text-[#64748B]">{reportData.account.code}</span>
+                <span className="text-[#CBD5E1]">·</span>
+                <span className="text-[#64748B] tabular-nums">
+                  {filteredTransactions.length} entr{filteredTransactions.length === 1 ? 'y' : 'ies'}
                 </span>
+                {reportData.period.fromDate && (
+                  <>
+                    <span className="text-[#CBD5E1]">·</span>
+                    <span className="text-[#64748B] tabular-nums">
+                      {formatDisplayDateRange(
+                        reportData.period.fromDate,
+                        reportData.period.toDate || new Date()
+                      )}
+                    </span>
+                  </>
+                )}
               </div>
-
-              <div className="text-xs font-semibold text-slate-600">
-                Closing: {renderBalance(reportData.closingBalance)}
+              <div className="text-[#475569]">
+                Closing: <strong className="text-[#0F172A]">{renderBalance(reportData.closingBalance)}</strong>
               </div>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="data-table w-full text-xs">
+              <table className="w-full text-[13px] border-collapse">
                 <thead>
-                  <tr className="bg-slate-100/90 text-slate-700 font-bold border-b border-slate-200 text-[11px] uppercase">
-                    <th style={{ width: '110px' }} className="p-3">Date</th>
-                    <th className="p-3">Particulars / Description</th>
-                    <th style={{ width: '100px' }} className="p-3 text-center">Type</th>
-                    <th style={{ width: '130px' }} className="p-3 text-right">Debit (Dr)</th>
-                    <th style={{ width: '130px' }} className="p-3 text-right">Credit (Cr)</th>
-                    <th style={{ width: '150px' }} className="p-3 text-right">Running Balance</th>
+                  <tr className="bg-[#F8FAFC] text-[#475569] font-semibold border-b border-[#CBD5E1] text-[11px] uppercase tracking-[0.04em] whitespace-nowrap">
+                    <th className="py-2.5 px-4 text-left w-[124px]">Date</th>
+                    <th className="py-2.5 px-3 text-left">Particulars</th>
+                    <th className="py-2.5 px-3 text-center w-[116px]">Type</th>
+                    <th className="py-2.5 px-3 text-right w-[140px]">Debit (Dr)</th>
+                    <th className="py-2.5 px-3 text-right w-[140px]">Credit (Cr)</th>
+                    <th className="py-2.5 px-4 text-right w-[168px]">Balance</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-sans">
-                  {/* Opening Balance Row */}
-                  <tr className="bg-slate-50/60 italic text-slate-600 font-medium">
-                    <td className="p-3 font-mono text-xs">
-                      {reportData.period.fromDate 
-                        ? formatDateToDDMMYY(reportData.period.fromDate)
-                        : '—'}
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {/* Opening balance row — clean neutral styling (no italic) */}
+                  <tr className="bg-[#F8FAFC] text-[#475569]">
+                    <td className="py-2 px-4 tabular-nums text-[12px]">
+                      {reportData.period.fromDate
+                        ? formatDisplayDate(reportData.period.fromDate)
+                        : EMPTY_PLACEHOLDER}
                     </td>
-                    <td className="p-3 font-semibold" colSpan={2}>
+                    <td className="py-2 px-3 font-medium text-[#0F172A]" colSpan={2}>
                       Opening Balance Brought Forward
                     </td>
-                    <td className="p-3 text-right font-mono text-xs text-slate-400">—</td>
-                    <td className="p-3 text-right font-mono text-xs text-slate-400">—</td>
-                    <td className="p-3 text-right font-mono font-bold text-xs">
-                      {renderBalance(reportData.openingBalance)}
-                    </td>
+                    <td className="py-2 px-3 text-right text-[#CBD5E1]">{EMPTY_PLACEHOLDER}</td>
+                    <td className="py-2 px-3 text-right text-[#CBD5E1]">{EMPTY_PLACEHOLDER}</td>
+                    <td className="py-2 px-4 text-right">{renderBalance(reportData.openingBalance)}</td>
                   </tr>
 
-                  {/* Transactions Rows */}
                   {filteredTransactions.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-400 text-xs font-medium">
-                        No transactions recorded matching the selected filter criteria.
+                      <td colSpan={6} className="py-12 text-center text-[#64748B] text-[13px]">
+                        No transactions recorded matching the selected filters.
                       </td>
                     </tr>
                   ) : (
                     filteredTransactions.map((tx, idx) => {
                       const isDr = tx.amount < 0;
                       const isCr = tx.amount > 0;
+                      const cleanParticulars = replaceIsoDatesInText(tx.particulars);
+                      const isSettlement =
+                        tx.entryType === 'SETTLEMENT' || tx.type === 'TRADE';
+                      const settlementHref = `/settlement?settlementId=${
+                        tx.settlementId || tx.referenceId
+                      }&search=${encodeURIComponent(reportData.account.code)}`;
 
                       return (
-                        <tr key={tx.id || idx} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="p-3 font-mono text-xs text-slate-700 font-medium">
-                            {formatDateToDDMMYY(tx.date)}
+                        <tr key={tx.id || idx} className="hover:bg-[#F1F5F9]/60 transition-colors">
+                          <td className="py-2 px-4 tabular-nums text-[#475569] whitespace-nowrap">
+                            {formatDisplayDate(tx.date)}
                           </td>
-                          <td className="p-3 font-medium text-slate-800 max-w-95">
-                            <div className="flex items-center gap-2">
-                              <span className="truncate" title={tx.particulars}>
-                                {tx.particulars}
+                          <td className="py-2 px-3 text-[#0F172A] max-w-[440px]">
+                            {/* Deduplicated: Link directly via text instead of repeating SETTLEMENT badge + chip */}
+                            {isSettlement && (tx.settlementId || tx.referenceId) ? (
+                              <Link
+                                href={settlementHref}
+                                className="inline-flex items-center gap-1 hover:text-[#2358D5] hover:underline font-medium transition-colors max-w-full"
+                                title={cleanParticulars}
+                              >
+                                <span className="truncate">{cleanParticulars}</span>
+                                <ArrowUpRight className="w-3.5 h-3.5 text-[#64748B] shrink-0 print:hidden" />
+                              </Link>
+                            ) : tx.entryType === 'VOUCHER' && tx.referenceId ? (
+                              <Link
+                                href={`/vouchers?search=${encodeURIComponent(tx.referenceId)}`}
+                                className="inline-flex items-center gap-1 hover:text-[#2358D5] hover:underline font-medium transition-colors max-w-full"
+                                title={cleanParticulars}
+                              >
+                                <span className="truncate">{cleanParticulars}</span>
+                                <ArrowUpRight className="w-3.5 h-3.5 text-[#64748B] shrink-0 print:hidden" />
+                              </Link>
+                            ) : (
+                              <span className="block truncate" title={cleanParticulars}>
+                                {cleanParticulars}
                               </span>
-                              {(tx.settlementId || (tx.referenceId && tx.entryType === 'SETTLEMENT')) && (
-                                <a
-                                  href={`/settlement?settlementId=${tx.settlementId || tx.referenceId}&search=${encodeURIComponent(reportData.account.code)}`}
-                                  className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 rounded border border-emerald-200 transition-colors shrink-0 print:hidden"
-                                  title="View settlement trades for this account"
-                                >
-                                  <span>{tx.settlementName ? `Settlement: ${tx.settlementName}` : 'View Settlement'}</span>
-                                  <ArrowUpRight className="w-3 h-3" />
-                                </a>
-                              )}
-                              {tx.referenceId && tx.entryType === 'VOUCHER' && (
-                                <a
-                                  href={`/vouchers?search=${tx.referenceId}`}
-                                  className="inline-flex items-center gap-0.5 text-[10px] font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded border border-blue-200 transition-colors shrink-0 print:hidden"
-                                  title="View Voucher"
-                                >
-                                  <span>View Voucher</span>
-                                  <ArrowUpRight className="w-3 h-3" />
-                                </a>
-                              )}
-                            </div>
+                            )}
                           </td>
-                          <td className="p-3 text-center">
-                            <span
-                              className={cn(
-                                'badge text-[10px] font-bold uppercase py-0.5 px-2 rounded-md',
-                                (tx.entryType === 'SETTLEMENT' || tx.type === 'TRADE') && 'bg-emerald-100 text-emerald-800 border border-emerald-200',
-                                (tx.entryType === 'VOUCHER' || tx.type === 'PAYMENT') && 'bg-amber-100 text-amber-800 border border-amber-200',
-                                tx.type === 'RECEIPT' && 'bg-blue-100 text-blue-800 border border-blue-200',
-                                tx.type === 'JOURNAL' && 'bg-slate-100 text-slate-700 border border-slate-200',
-                                tx.type === 'CONTRA' && 'bg-purple-100 text-purple-800 border border-purple-200'
-                              )}
-                            >
+                          <td className="py-2 px-3 text-center">
+                            <Badge variant={isSettlement ? 'flag' : 'category'}>
                               {tx.entryType || tx.type}
-                            </span>
+                            </Badge>
                           </td>
-                          <td className="p-3 text-right font-mono text-xs font-bold text-negative">
-                            {isDr ? `₹${Math.abs(tx.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
+                          <td className="py-2 px-3 text-right tabular-nums font-medium text-[#B42318]">
+                            {isDr
+                              ? formatMoney(Math.abs(tx.amount), currencyCode, { showSymbol: false })
+                              : EMPTY_PLACEHOLDER}
                           </td>
-                          <td className="p-3 text-right font-mono text-xs font-bold text-(--color-forest)">
-                            {isCr ? `₹${tx.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
+                          <td className="py-2 px-3 text-right tabular-nums font-medium text-[#0F172A]">
+                            {isCr
+                              ? formatMoney(tx.amount, currencyCode, { showSymbol: false })
+                              : EMPTY_PLACEHOLDER}
                           </td>
-                          <td className="p-3 text-right font-mono text-xs font-bold">
+                          <td className="py-2 px-4 text-right">
                             {renderBalance(tx.balance ?? tx.runningBalance)}
                           </td>
                         </tr>
                       );
                     })
                   )}
-
-                  {/* Summary / Summary Footer */}
-                  <tr className="bg-slate-100/80 font-semibold border-t-2 border-slate-300">
-                    <td className="p-3 text-right text-xs font-bold text-slate-900" colSpan={3}>
-                      Totals & Net Activity:
+                </tbody>
+                <tfoot>
+                  <tr className="bg-[#F8FAFC] border-t border-[#CBD5E1] font-semibold text-[#0F172A]">
+                    <td className="py-2.5 px-4 text-right text-[12px] uppercase tracking-[0.04em] text-[#475569]" colSpan={3}>
+                      Period Totals
                     </td>
-                    <td className="p-3 text-right font-mono text-xs font-bold text-negative">
-                      ₹{totals.debits.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <td className="py-2.5 px-3 text-right tabular-nums text-[#B42318]">
+                      {formatMoney(totals.debits, currencyCode, { showSymbol: false })}
                     </td>
-                    <td className="p-3 text-right font-mono text-xs font-bold text-(--color-forest)">
-                      ₹{totals.credits.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <td className="py-2.5 px-3 text-right tabular-nums text-[#0F172A]">
+                      {formatMoney(totals.credits, currencyCode, { showSymbol: false })}
                     </td>
-                    <td className="p-3 text-right font-mono text-xs font-bold">
+                    <td className="py-2.5 px-4 text-right">
                       {renderBalance(reportData.closingBalance)}
                     </td>
                   </tr>
-                </tbody>
+                </tfoot>
               </table>
             </div>
           </div>

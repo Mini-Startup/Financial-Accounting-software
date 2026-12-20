@@ -12,8 +12,9 @@ import {
   resolveClientRule,
   round,
 } from '@/utils/brokerage';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDisplayDate } from '@/utils/formatters';
 import { formatCurrencySymbol } from '@/utils/currency';
+import { Alert } from '../ui/Alert';
 
 interface NormalPreviewTableProps {
   totalRows: number;
@@ -198,69 +199,26 @@ export function NormalPreviewTable({
   const selectedRowObj = selectedRowIndex !== null ? previewRows[selectedRowIndex] : null;
 
   return (
-    <div className="space-y-6">
-      {/* Stats Bar */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="card bg-snow">
-          <div className="card__body p-4 flex items-center gap-3">
-            <div className="p-2 bg-blue-50 rounded-lg text-blue-600">
-              <FileSpreadsheet className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-xs text-slate uppercase font-semibold">Total Rows</div>
-              <div className="text-lg font-bold text-charcoal">{totalRows}</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="card bg-snow">
-          <div className="card__body p-4 flex items-center gap-3">
-            <div className="p-2 bg-green-50 rounded-lg text-green-600">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-xs text-slate uppercase font-semibold">Valid Futures</div>
-              <div className="text-lg font-bold text-(--color-positive)">{validFuturesCount}</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="card bg-snow">
-          <div className="card__body p-4 flex items-center gap-3">
-            <div className="p-2 bg-red-50 rounded-lg text-red-600">
-              <AlertTriangle className="w-5 h-5 text-red-500" />
-            </div>
-            <div>
-              <div className="text-xs text-slate uppercase font-semibold">Invalid Futures</div>
-              <div className="text-lg font-bold text-negative">{invalidFuturesCount}</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="card bg-snow">
-          <div className="card__body p-4 flex items-center gap-3">
-            <div className="p-2 bg-slate-100 rounded-lg text-slate-600">
-              <AlertTriangle className="w-5 h-5 text-slate-500" />
-            </div>
-            <div>
-              <div className="text-xs text-slate uppercase font-semibold">Options (Skipped)</div>
-              <div className="text-lg font-bold text-slate-700">{skippedOptionsCount}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Tip Banner */}
-      <div className="flex items-center justify-between text-xs text-slate bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5">
-        <span>Tip: Click any row to view &amp; edit trade fields in a side inspector panel. Click &apos;+Map&apos; on unmapped clients/scripts to resolve them.</span>
-        <button
-          onClick={handleRevalidate}
-          disabled={isProcessing}
-          className="flex items-center gap-1 text-emerald font-semibold hover:underline"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isProcessing ? 'animate-spin' : ''}`} /> Re-run validation
-        </button>
-      </div>
+    <div className="space-y-4">
+      {/* Dismissible Tip Banner (duplicate 4-card stats bar removed — TradeImportManager renders clickable KPIs) */}
+      <Alert
+        variant="info"
+        dismissible
+        dismissKey="normal-import-quick-tip"
+        action={
+          <button
+            type="button"
+            onClick={handleRevalidate}
+            disabled={isProcessing}
+            className="inline-flex items-center gap-1 text-[12px] font-medium text-[#1849A9] hover:underline cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isProcessing ? 'animate-spin' : ''}`} />
+            <span>Re-run validation</span>
+          </button>
+        }
+      >
+        Click any row to inspect &amp; edit trade fields in the side drawer. Click unmapped badges to create missing records.
+      </Alert>
 
       {/* Batch Selection & Action Controls Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
@@ -427,7 +385,7 @@ export function NormalPreviewTable({
                         <td className="py-3 px-3 font-mono text-slate-600 font-semibold">{row.tradeNumber || '—'}</td>
 
                         {/* Date */}
-                        <td className="py-3 px-3 font-mono text-slate-700">{formatDateToDDMMYY(row.tradeDate) || '—'}</td>
+                        <td className="py-3 px-3 tabular-nums text-[#475569]">{formatDisplayDate(row.tradeDate)}</td>
 
                         {/* Script */}
                         <td className="py-3 px-3">
@@ -525,7 +483,7 @@ export function NormalPreviewTable({
                         <td className="py-3 px-3 font-mono text-slate-600">{row.terminal || '—'}</td>
 
                         {/* Expiry */}
-                        <td className="py-3 px-3 text-slate-600 font-mono">{formatDateToDDMMYY(row.expiry) || '—'}</td>
+                        <td className="py-3 px-3 text-[#475569] tabular-nums">{formatDisplayDate(row.expiry)}</td>
 
                         {/* Status */}
                         <td className="py-3 px-3 text-center">

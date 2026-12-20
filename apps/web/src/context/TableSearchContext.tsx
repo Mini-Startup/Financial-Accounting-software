@@ -119,18 +119,20 @@ export function TableSearchProvider({ children }: { children: ReactNode }) {
     setActiveTable((prev) => (prev ? { ...prev, ...updates } : null));
   }, []);
 
-  // Global Keyboard Listener for Ctrl+K, Ctrl+F, Tab, Escape
+  // Global Keyboard Listener for Ctrl+K, Ctrl+F, '/', Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!e.key) return;
       const isCtrlOrMeta = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
-      // Check if user is typing in an active text input or textarea (unless modal is open)
+      // Check if user is typing in an active form control
       const target = e.target as HTMLElement | null;
-      const isInputFocused =
+      const tag = target?.tagName?.toUpperCase();
+      const isInputFocused = Boolean(
         target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable)
+      );
 
       // Ctrl + K -> Open App-Wide Command Center
       if (isCtrlOrMeta && key === 'k') {
@@ -151,7 +153,7 @@ export function TableSearchProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      // Ctrl + F -> Table Search when activeTable exists; custom Find-on-Page bar otherwise!
+      // Ctrl + F -> Keep custom Table Search when activeTable exists; Find-on-Page bar otherwise
       if (isCtrlOrMeta && key === 'f') {
         e.preventDefault();
         e.stopPropagation();
@@ -175,14 +177,38 @@ export function TableSearchProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      // Global '/' -> focus active table "Filter rows…" input (when not typing & no modal open)
+      if (
+        !isCtrlOrMeta &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key === '/' &&
+        !isInputFocused &&
+        !isOpen &&
+        !isPageFindOpen &&
+        !document.querySelector('[role="dialog"][aria-modal="true"]')
+      ) {
+        const mainRoot = document.getElementById('main-content-scroll') || document;
+        const filterInput = mainRoot.querySelector<HTMLInputElement>(
+          'input[data-table-filter-input="true"], input[placeholder*="Filter rows"], input[placeholder*="Search table"], input[placeholder*="Search "]'
+        );
+        if (filterInput) {
+          e.preventDefault();
+          filterInput.focus();
+          filterInput.select();
+          window.dispatchEvent(new CustomEvent('fintrack-focus-table-filter'));
+          return;
+        }
+        if (activeTable) {
+          e.preventDefault();
+          setMode('table');
+          setIsOpen(true);
+          return;
+        }
+      }
+
       // When modal is open:
       if (isOpen) {
-        // Tab key: Toggle between App and Table mode
-        if (e.key === 'Tab' && !e.shiftKey && activeTable) {
-          // Allow tab navigation inside input if focused, but if user presses Alt+Tab or Ctrl+Tab or on header buttons
-          // We handle Tab toggle at modal level when desired
-        }
-
         // Escape: Close modal
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -193,7 +219,7 @@ export function TableSearchProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [isOpen, mode, activeTable]);
+  }, [isOpen, isPageFindOpen, mode, activeTable]);
 
   return (
     <TableSearchContext.Provider

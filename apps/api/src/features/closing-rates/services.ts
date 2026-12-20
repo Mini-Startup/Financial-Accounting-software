@@ -217,7 +217,7 @@ export class ClosingRatesService {
       }
     }
 
-    return prisma.closingRate.findMany({
+    const rows = await prisma.closingRate.findMany({
       where,
       orderBy: { rateDate: 'desc' },
       include: {
@@ -228,6 +228,70 @@ export class ClosingRatesService {
           },
         },
       },
+    });
+
+    if (rows.length === 0) return [];
+
+    // Fetch latest prior closing rate per (exchangeId, securityName) to compute prev-day Δ / Δ%
+    const exchangeIds = Array.from(new Set(rows.map((r) => r.exchangeId)));
+    const maxDate = rows.reduce(
+      (max, r) => (r.rateDate > max ? r.rateDate : max),
+      rows[0].rateDate
+    );
+
+    const historyCandidates = await prisma.closingRate.findMany({
+      where: {
+        isDeleted: false,
+        exchangeId: { in: exchangeIds },
+        rateDate: { lt: maxDate },
+      },
+      select: {
+        exchangeId: true,
+        securityName: true,
+        rateDate: true,
+        rate: true,
+      },
+      orderBy: { rateDate: 'desc' },
+    });
+
+    const historyMap = new Map<string, Array<{ dateMs: number; rate: number }>>();
+    for (const h of historyCandidates) {
+      if (!h.securityName) continue;
+      const key = `${h.exchangeId}__${h.securityName.trim().toUpperCase()}`;
+      let list = historyMap.get(key);
+      if (!list) {
+        list = [];
+        historyMap.set(key, list);
+      }
+      list.push({ dateMs: h.rateDate.getTime(), rate: Number(h.rate) });
+    }
+
+    return rows.map((row) => {
+      const key = `${row.exchangeId}__${(row.securityName || '').trim().toUpperCase()}`;
+      const list = historyMap.get(key);
+      const rowMs = row.rateDate.getTime();
+      const prior = list ? list.find((entry) => entry.dateMs < rowMs) : undefined;
+
+      if (!prior) {
+        return {
+          ...row,
+          prevRate: null as number | null,
+          delta: null as number | null,
+          deltaPct: null as number | null,
+        };
+      }
+
+      const prevRate = prior.rate;
+      const delta = Number((Number(row.rate) - prevRate).toFixed(6));
+      const deltaPct =
+        prevRate !== 0 ? Number(((delta / prevRate) * 100).toFixed(4)) : null;
+
+      return {
+        ...row,
+        prevRate,
+        delta,
+        deltaPct,
+      };
     });
   }
 

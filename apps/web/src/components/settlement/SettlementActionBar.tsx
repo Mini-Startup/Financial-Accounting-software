@@ -1,10 +1,12 @@
 'use client';
 
-import { Calculator, Zap, Trash2, Layers, RefreshCw } from 'lucide-react';
+import { Calculator, Zap, Trash2, Layers } from 'lucide-react';
 import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { formatDisplayDate, formatDisplayDateRange } from '@/utils/formatters';
 import type { SettlementRecord } from './types';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
-import { cn } from '@/utils/cn';
 
 interface SettlementActionBarProps {
   selectedSettlementId: string;
@@ -47,144 +49,115 @@ export function SettlementActionBar({
 }: SettlementActionBarProps) {
   const currentSettlement = settlementsList.find((s) => s.id === selectedSettlementId);
 
-  const formatDateStr = (dateStr: string) => formatDateToDDMMYY(dateStr);
-
   const closingRateDateOptions = closingRateDates.map((d, idx) => ({
     value: d,
-    label: formatDateToDDMMYY(d),
+    label: formatDisplayDate(d),
     sublabel: idx === 0 ? 'Latest available' : undefined,
   }));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {selectedSettlementId === 'LIVE' ? (
-        /* Live Settlements Action Form Card */
-        <div className="bg-white p-5 rounded-3xl shadow-xs border border-slate-200/90">
-          <form onSubmit={onGenerate} className="flex flex-col md:flex-row md:items-end justify-between gap-5">
-            <div className="flex-1 max-w-sm">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                Closing Rate Cutoff Date <span className="text-rose-500 font-bold">*</span>
-              </label>
-              <UniversalDropdown
-                value={reportDate}
-                options={closingRateDateOptions}
-                onChange={(d) => setReportDate(d)}
-                placeholder={closingRateDates.length === 0 ? 'No closing rate dates found' : 'Select Closing Rate Date'}
-                disabled={closingRateDates.length === 0}
-              />
-              <p className="text-[11px] text-slate-400 mt-1">
-                Select an existing closing rate date from DB. Settles expired contracts (ST) and evaluates MTM rates.
-              </p>
+        <div className="bg-white px-4 py-3.5 rounded-[12px] border border-[#E2E8F0]">
+          <form
+            onSubmit={onGenerate}
+            className="flex flex-col md:flex-row md:items-center justify-between gap-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+              <div className="w-full sm:w-72">
+                <UniversalDropdown
+                  prefix="Cutoff"
+                  value={reportDate}
+                  options={closingRateDateOptions}
+                  onChange={(d) => setReportDate(d)}
+                  placeholder={
+                    closingRateDates.length === 0 ? 'No closing rate dates' : 'Select date'
+                  }
+                  disabled={closingRateDates.length === 0}
+                />
+              </div>
+              <span className="text-[12px] text-[#64748B]">
+                Settles expired contracts (ST) and evaluates MTM rates.
+              </span>
             </div>
 
-            <div className="flex items-center gap-3">
-              <button
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <Button
                 type="submit"
+                variant="secondary"
+                size="md"
                 disabled={loading}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                isLoading={loading}
+                loadingText="Calculating…"
               >
-                {loading ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin text-slate-500" />
-                    <span>Calculating…</span>
-                  </>
-                ) : (
-                  <>
-                    <Calculator className="w-4 h-4 text-slate-600" />
-                    <span>Generate Summary</span>
-                  </>
-                )}
-              </button>
+                <Calculator className="w-3.5 h-3.5" />
+                <span>Generate Summary</span>
+              </Button>
 
               {canExecuteSettlement && (
-                <button
+                <Button
                   type="button"
+                  variant="primary"
+                  size="md"
                   onClick={onOpenPreview}
                   disabled={isExecutingSettlement || !hasGenerated}
-                  className="px-5 py-2.5 bg-[#2652C8] hover:bg-[#1E40AF] text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
-                  title="Preview and execute automated CF, BF, and Settlement cycle"
+                  isLoading={isExecutingSettlement}
+                  loadingText="Preparing…"
+                  disabledReason={!hasGenerated ? 'Generate summary first' : undefined}
                 >
-                  {isExecutingSettlement ? (
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Zap className="w-4 h-4" />
-                  )}
+                  <Zap className="w-3.5 h-3.5" />
                   <span>Generate CF / BF / Settlement</span>
-                </button>
+                </Button>
               )}
             </div>
           </form>
         </div>
       ) : (
-        /* Historical Settlement Banner */
-        <div className="p-4.5 bg-emerald-50/70 border border-emerald-200 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
-          <div className="flex items-center gap-3.5">
-            <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs uppercase tracking-wider border border-emerald-300/70 shadow-2xs">
-              FINALIZED
-            </span>
-            <div>
-              <h3 className="text-sm font-bold text-emerald-950 font-display">
+        <div className="px-4 py-3 bg-[#E8F6EE] border border-[#067647]/20 rounded-[12px] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Badge variant="success">Finalized</Badge>
+            <div className="min-w-0">
+              <h3 className="text-[13px] font-semibold text-[#0F172A] truncate">
                 {currentSettlement?.name || 'Historical Settlement'}
               </h3>
-              <p className="text-xs text-emerald-700 mt-0.5">
-                Period: <strong className="font-mono">{formatDateStr(currentSettlement?.fromDate || '')}</strong> to <strong className="font-mono">{formatDateStr(currentSettlement?.toDate || '')}</strong>
-                {' • '}
-                <strong className="font-mono">{settledTradesCount}</strong> trades settled
+              <p className="text-[12px] text-[#067647] tabular-nums">
+                {formatDisplayDateRange(currentSettlement?.fromDate, currentSettlement?.toDate)} ·{' '}
+                {settledTradesCount} settled trade{settledTradesCount === 1 ? '' : 's'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-emerald-800 bg-white px-3 py-1.5 rounded-xl border border-emerald-200 shadow-2xs">
-              Read-only Finalized Record
-            </span>
-
+          <div className="flex items-center gap-2 shrink-0">
             {isNewestSettlement(selectedSettlementId) && currentSettlement && canDeleteSettlement && (
-              <button
+              <Button
                 type="button"
+                variant="subtle-danger"
+                size="md"
                 onClick={() => onDeleteSettlement(currentSettlement)}
-                className="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 px-3.5 py-1.5 rounded-xl border border-rose-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                title="Roll back and delete this settlement (only the latest settlement can be reversed)"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete Settlement</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>
       )}
 
-      {/* Tabs Switcher for Historical Settlement */}
       {selectedSettlementId !== 'LIVE' && (
-        <div className="inline-flex rounded-2xl border border-slate-200 p-1 bg-slate-100/70 shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setActiveTab('SUMMARY')}
-            className={cn(
-              'flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-              activeTab === 'SUMMARY'
-                ? 'bg-white text-[#2652C8] shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            )}
-          >
-            <Calculator className="w-3.5 h-3.5" />
-            <span>Position Summary</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('TRADES')}
-            className={cn(
-              'flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-              activeTab === 'TRADES'
-                ? 'bg-white text-[#2652C8] shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            )}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Settled Trades ({settledTradesCount})</span>
-          </button>
-        </div>
+        <SegmentedControl
+          aria-label="Settlement view"
+          value={activeTab}
+          onChange={(tab) => setActiveTab(tab)}
+          options={[
+            { value: 'SUMMARY', label: 'Position Summary', icon: <Calculator className="w-3.5 h-3.5" /> },
+            {
+              value: 'TRADES',
+              label: 'Settled Trades',
+              count: settledTradesCount,
+              icon: <Layers className="w-3.5 h-3.5" />,
+            },
+          ]}
+        />
       )}
     </div>
   );

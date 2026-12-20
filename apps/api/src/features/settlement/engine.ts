@@ -1,6 +1,7 @@
 import { prisma } from '../../database';
 import { BadRequestException } from '../../errors';
 import { deriveSecurityName } from './utils';
+import { formatDateToDDMMMYYYY } from '../reports/utils';
 
 export interface SettlementTradePreview {
   tradeType: 'CARRY_FORWARD' | 'BACK_FORWARD' | 'SETTLEMENT';
@@ -659,6 +660,8 @@ export class SettlementEngine {
           referenceId: string;
         }> = [];
 
+        const formattedRange = `${formatDateToDDMMMYYYY(computed.settlementFromDate)} to ${formatDateToDDMMMYYYY(computed.settlementToDate)}`;
+
         // Prepare Ledger entries for clients
         for (const [clientId, amount] of Array.from(clientTotals.entries())) {
           if (Math.abs(amount) < 0.01) continue;
@@ -668,7 +671,7 @@ export class SettlementEngine {
             date: new Date(closingRateDateStr),
             amount: Number(amount.toFixed(2)),
             entryType: 'SETTLEMENT',
-            description: `${settlementName} (${computed.settlementFromDate} to ${computed.settlementToDate})`,
+            description: `${settlementName} (${formattedRange})`,
             referenceId: settlement.id,
           });
           ledgerEntriesCount++;
@@ -683,7 +686,7 @@ export class SettlementEngine {
             date: new Date(closingRateDateStr),
             amount: Number(amount.toFixed(2)),
             entryType: 'SETTLEMENT',
-            description: `${settlementName} (${computed.settlementFromDate} to ${computed.settlementToDate})`,
+            description: `${settlementName} (${formattedRange})`,
             referenceId: settlement.id,
           });
           ledgerEntriesCount++;

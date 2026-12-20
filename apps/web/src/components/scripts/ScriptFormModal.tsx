@@ -3,17 +3,28 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
-import { X, AlertTriangle, Coins, Plus, Loader2, FileSpreadsheet } from 'lucide-react';
-import { notify as toast } from '@/utils/toastNotify';
-import { UniversalDropdown } from '../ui/UniversalDropdown';
-import { ExchangeFormModal } from '../exchanges/ExchangeFormModal';
-import { CurrencyFormModal } from '../currencies/CurrencyFormModal';
-import { useScrollLock } from '../../hooks/useScrollLock';
-import { cn } from '@/utils/cn';
+import { Plus } from 'lucide-react';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { FormField } from '@/components/ui/FormField';
+import { ErrorSummary } from '@/components/ui/ErrorSummary';
+import { Alert } from '@/components/ui/Alert';
+import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
+import { ExchangeFormModal } from '@/components/exchanges/ExchangeFormModal';
+import { CurrencyFormModal } from '@/components/currencies/CurrencyFormModal';
+import { notify } from '@/utils/toastNotify';
 import { formatCurrencySymbol } from '@/utils/currency';
-import { validateScriptForm } from '@/utils/validators';
+import { validateScriptForm, maskCode } from '@/utils/validators';
 import { apiFetch } from '@/utils/apiClient';
+
+const FIELD_LABELS: Record<string, string> = {
+  shortName: 'Short code',
+  fullName: 'Full name',
+  lotSize: 'Market lot size',
+  exchangeId: 'Primary exchange',
+  currencyId: 'Settlement currency',
+};
 
 export function ScriptFormModal({
   initialData,
@@ -32,8 +43,6 @@ export function ScriptFormModal({
 }) {
   const router = useRouter();
   const shortNameInputRef = useRef<HTMLInputElement>(null);
-  useScrollLock(true);
-  const modalRef = useOutsideClickClose<HTMLDivElement>(onClose);
 
   const [exchanges, setExchanges] = useState<any[]>(initialExchanges);
   const [currencies, setCurrencies] = useState<any[]>(initialCurrencies);
@@ -45,7 +54,6 @@ export function ScriptFormModal({
   const [currencyModalInitialData, setCurrencyModalInitialData] = useState<any>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Target codes from import row (e.g. 'SGX', 'USD')
   const targetExchangeCode = (
     initialData?.targetExchangeCode ||
     (typeof initialData?.exchange === 'string' ? initialData.exchange : initialData?.exchange?.code) ||
@@ -58,20 +66,17 @@ export function ScriptFormModal({
     'USD'
   ).trim();
 
-  // Helper to find initial exchange ID
   const resolveInitialExchangeId = (exList: any[], initData?: any, targetCode?: string) => {
     if (initData?.exchangeId) return initData.exchangeId;
     if (initData?.exchange?.id) return initData.exchange.id;
     if (targetCode) {
       const match = exList.find((e) => e.code.toUpperCase() === targetCode.toUpperCase());
       if (match) return match.id;
-      // If targetCode was explicitly requested and not found, do NOT fallback to arbitrary first exchange!
       return '';
     }
     return exList[0]?.id || '';
   };
 
-  // Helper to find initial currency ID
   const resolveInitialCurrencyId = (curList: any[], initData?: any, targetCode?: string) => {
     if (initData?.currencyId) return initData.currencyId;
     if (initData?.currency?.id) return initData.currency.id;
@@ -80,35 +85,68 @@ export function ScriptFormModal({
       if (match) return match.id;
     }
     const usd = curList.find((c) => c.code.toUpperCase() === 'USD');
-    return usd ? usd.id : (curList[0]?.id || '');
+    return usd ? usd.id : curList[0]?.id || '';
   };
 
-  const [formData, setFormData] = useState({
+  const makeInitial = () => ({
     shortName: initialData?.shortName || '',
     fullName: initialData?.fullName || '',
     isin: initialData?.isin || '',
-    lotSize: String(initialData?.lotSize !== undefined && initialData?.lotSize !== null ? initialData.lotSize : '1'),
+    lotSize: String(
+      initialData?.lotSize !== undefined && initialData?.lotSize !== null
+        ? initialData.lotSize
+        : '1'
+    ),
     exchangeId: resolveInitialExchangeId(initialExchanges, initialData, targetExchangeCode),
     currencyId: resolveInitialCurrencyId(initialCurrencies, initialData, targetCurrencyCode),
-    isActive: initialData?.isActive ?? true,
   });
 
+  const [baseline, setBaseline] = useState(makeInitial);
+  const [formData, setFormData] = useState(makeInitial);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const errors = useMemo(() => validateScriptForm(formData), [formData]);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+
+  const isDirty = useMemo(
+    () => JSON.stringify(formData) !== JSON.stringify(baseline),
+    [formData, baseline]
+  );
+
+  const errors = useMemo(() => {
+    const base = validateScriptForm(formData);
+    if (!formData.currencyId) base.currencyId = 'Please select a settlement currency.';
+    return base;
+  }, [formData]);
+
+  const summaryErrors = useMemo(() => {
+    if (!hasSubmitted) return [];
+    return Object.entries(errors).map(([field, message]) => ({
+      field,
+      label: FIELD_LABELS[field] || field,
+      message,
+    }));
+  }, [hasSubmitted, errors]);
+
+  const getFieldError = (field: string) =>
+    hasSubmitted || touched[field] ? errors[field] || null : null;
 
   const lastInitialIdRef = useRef(initialData?.id);
   useEffect(() => {
     if (initialData && initialData.id !== lastInitialIdRef.current) {
       lastInitialIdRef.current = initialData.id;
-      setFormData({
+      const next = {
         shortName: initialData.shortName || '',
         fullName: initialData.fullName || '',
         isin: initialData.isin || '',
-        lotSize: String(initialData.lotSize !== undefined && initialData.lotSize !== null ? initialData.lotSize : '1'),
+        lotSize: String(
+          initialData.lotSize !== undefined && initialData.lotSize !== null
+            ? initialData.lotSize
+            : '1'
+        ),
         exchangeId: resolveInitialExchangeId(exchanges, initialData, targetExchangeCode),
         currencyId: resolveInitialCurrencyId(currencies, initialData, targetCurrencyCode),
-        isActive: initialData.isActive ?? true,
-      });
+      };
+      setFormData(next);
+      setBaseline(next);
     }
   }, [initialData, exchanges, currencies, targetExchangeCode, targetCurrencyCode]);
 
@@ -120,35 +158,11 @@ export function ScriptFormModal({
         setScriptList(data);
         return data;
       }
-    } catch (err) {
-      console.error('Failed to fetch scripts:', err);
+    } catch {
+      /* silent */
     }
     return [];
   };
-
-  useEffect(() => {
-    if (!initialScripts || initialScripts.length === 0) {
-      fetchScripts();
-    }
-  }, [initialScripts]);
-
-  const duplicateScript = useMemo(() => {
-    const sName = (formData.shortName || '').trim().toUpperCase();
-    const fName = (formData.fullName || '').trim().toUpperCase();
-    const exId = formData.exchangeId;
-    if (!sName || !exId) return null;
-
-    return scriptList.find((s) => {
-      if (initialData?.id && s.id === initialData.id) return false;
-      const sExId = s.exchangeId || s.exchange?.id;
-      if (sExId !== exId) return false;
-      const matchShort = (s.shortName || '').trim().toUpperCase() === sName;
-      const matchFull = fName && (s.fullName || '').trim().toUpperCase() === fName;
-      return matchShort || matchFull;
-    }) || null;
-  }, [formData.shortName, formData.fullName, formData.exchangeId, scriptList, initialData?.id]);
-
-  const isDuplicate = Boolean(duplicateScript);
 
   const fetchExchanges = async () => {
     try {
@@ -158,8 +172,8 @@ export function ScriptFormModal({
         setExchanges(data);
         return data;
       }
-    } catch (err) {
-      console.error('Failed to fetch exchanges:', err);
+    } catch {
+      /* silent */
     }
     return [];
   };
@@ -172,51 +186,59 @@ export function ScriptFormModal({
         setCurrencies(data);
         return data;
       }
-    } catch (err) {
-      console.error('Failed to fetch currencies:', err);
+    } catch {
+      /* silent */
     }
     return [];
   };
 
   useEffect(() => {
+    if (!initialScripts || initialScripts.length === 0) fetchScripts();
     if (!initialCurrencies || initialCurrencies.length === 0) {
       fetchCurrencies().then((data) => {
-        setFormData((prev) => {
-          if (!prev.currencyId && data.length > 0) {
-            const curId = resolveInitialCurrencyId(data, initialData, targetCurrencyCode);
-            return { ...prev, currencyId: curId };
-          }
-          return prev;
-        });
+        if (data.length > 0) {
+          const curId = resolveInitialCurrencyId(data, initialData, targetCurrencyCode);
+          setFormData((prev) => (!prev.currencyId ? { ...prev, currencyId: curId } : prev));
+          setBaseline((prev) => (!prev.currencyId ? { ...prev, currencyId: curId } : prev));
+        }
       });
     }
     if (!initialExchanges || initialExchanges.length === 0) {
       fetchExchanges().then((data) => {
-        setFormData((prev) => {
-          if (!prev.exchangeId && data.length > 0) {
-            const exId = resolveInitialExchangeId(data, initialData, targetExchangeCode);
-            return { ...prev, exchangeId: exId };
-          }
-          return prev;
-        });
+        if (data.length > 0) {
+          const exId = resolveInitialExchangeId(data, initialData, targetExchangeCode);
+          setFormData((prev) => (!prev.exchangeId ? { ...prev, exchangeId: exId } : prev));
+          setBaseline((prev) => (!prev.exchangeId ? { ...prev, exchangeId: exId } : prev));
+        }
       });
     }
-  }, [initialCurrencies, initialExchanges, initialData, targetCurrencyCode, targetExchangeCode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-  };
+  const duplicateScript = useMemo(() => {
+    const sName = formData.shortName.trim().toUpperCase();
+    const fName = formData.fullName.trim().toUpperCase();
+    const exId = formData.exchangeId;
+    if (!sName || !exId) return null;
 
-  const handleBlur = (field: string) => {
-    setTouched((prev) => ({ ...prev, [field]: true }));
-  };
+    return (
+      scriptList.find((s) => {
+        if (initialData?.id && s.id === initialData.id) return false;
+        const sExId = s.exchangeId || s.exchange?.id;
+        if (sExId !== exId) return false;
+        const matchShort = (s.shortName || '').trim().toUpperCase() === sName;
+        const matchFull = fName && (s.fullName || '').trim().toUpperCase() === fName;
+        return matchShort || matchFull;
+      }) || null
+    );
+  }, [formData.shortName, formData.fullName, formData.exchangeId, scriptList, initialData?.id]);
 
-  // Check if target exchange is missing
+  const isDuplicate = Boolean(duplicateScript);
+
   const isTargetExchangeMissing =
     Boolean(targetExchangeCode) &&
     !exchanges.some((e) => e.code.toUpperCase() === targetExchangeCode.toUpperCase());
 
-  // Check if target currency is missing
   const isTargetCurrencyMissing =
     Boolean(targetCurrencyCode) &&
     currencies.length > 0 &&
@@ -240,42 +262,21 @@ export function ScriptFormModal({
     setShowCurrencyModal(true);
   };
 
-  const handleSubmit = async (e?: React.FormEvent, saveAndAddMore = false) => {
-    if (e) e.preventDefault();
+  const handleSubmit = async (saveAndAddMore = false) => {
+    if (isSubmitting) return;
+    setHasSubmitted(true);
 
     const validationErrors = validateScriptForm(formData);
-    if (Object.keys(validationErrors).length > 0) {
-      setTouched({
-        shortName: true,
-        fullName: true,
-        lotSize: true,
-        exchangeId: true,
-      });
-      const firstError = Object.values(validationErrors)[0];
-      toast.error(firstError);
-      return;
-    }
-
-    if (!formData.exchangeId) {
-      toast.error(
-        targetExchangeCode
-          ? `Please add or select Exchange '${targetExchangeCode}' before saving the script.`
-          : 'Please select an Exchange for this script.'
-      );
-      return;
-    }
-
-    if (!formData.currencyId) {
-      toast.error('Please select a Trade Currency for this script.');
+    if (!formData.currencyId) validationErrors.currencyId = 'Please select a settlement currency.';
+    if (Object.keys(validationErrors).length > 0) return;
+    if (isDuplicate) {
+      notify.error(`Symbol "${formData.shortName.trim()}" already exists on this exchange.`);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const url = initialData?.id
-        ? `/scripts/${initialData.id}`
-        : `/scripts`;
-
+      const url = initialData?.id ? `/scripts/${initialData.id}` : '/scripts';
       const payload = {
         ...formData,
         lotSize: Number(formData.lotSize) || 1,
@@ -289,32 +290,37 @@ export function ScriptFormModal({
 
       if (res.ok) {
         const savedData = await res.json().catch(() => null);
-        if (onSuccess) {
-          onSuccess(savedData);
-        }
+        if (onSuccess) onSuccess(savedData);
         router.refresh();
 
         if (initialData?.id || !saveAndAddMore) {
-          toast.success(initialData?.id ? 'Script updated successfully' : `Script '${formData.shortName}' created successfully`);
+          notify.success(
+            initialData?.id
+              ? 'Script updated'
+              : `Script '${formData.shortName}' created`
+          );
           onClose();
         } else {
-          // Rapid entry persistence (Save & Add More): preserve exchangeId, currencyId, lotSize; reset name fields
-          toast.success(`Script '${formData.shortName}' created! Ready for next script.`);
-          setFormData((prev) => ({
-            ...prev,
+          notify.success(`Script '${formData.shortName}' created — ready for next entry`);
+          if (savedData) setScriptList((prev) => [...prev, savedData]);
+          const next = {
+            ...formData,
             shortName: '',
             fullName: '',
             isin: '',
-          }));
+          };
+          setFormData(next);
+          setBaseline(next);
           setTouched({});
-          setTimeout(() => shortNameInputRef.current?.focus(), 50);
+          setHasSubmitted(false);
+          setTimeout(() => shortNameInputRef.current?.focus(), 40);
         }
       } else {
-        const err = await res.json();
-        toast.error(err.message || 'Failed to save script');
+        const err = await res.json().catch(() => ({}));
+        notify.error(err.message || 'Failed to save script');
       }
     } catch {
-      toast.error('Save failed due to network error');
+      notify.error('Save failed due to network error');
     } finally {
       setIsSubmitting(false);
     }
@@ -330,349 +336,276 @@ export function ScriptFormModal({
     label: `${c.code} ${c.symbol ? `(${c.symbol})` : ''} - ${c.name || ''}`,
   }));
 
+  const isEditing = Boolean(initialData?.id);
+
   return (
     <>
-      <div
-        onMouseDown={(e) => {
-          if (e.target === e.currentTarget) onClose();
-        }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150"
-      >
-        <div
-          ref={modalRef}
-          className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
-        >
-          {/* Clean Modal Header — No redundant badges or cryptic SC boxes */}
-          <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#2652C8] flex items-center justify-center shrink-0 border border-blue-100/60 shadow-2xs">
-                <FileSpreadsheet className="w-4 h-4 stroke-[2]" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900 tracking-tight leading-tight">
-                  {initialData && initialData.id ? 'Edit Script Master' : 'Create New Script Master'}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Define security symbol, contract lot size, and trading exchange linkage
-                </p>
-              </div>
-            </div>
-            <button
+      <Modal
+        isOpen
+        onClose={onClose}
+        size="md"
+        isDirty={isDirty}
+        preventClose={isSubmitting || showExchangeModal || showCurrencyModal}
+        onSubmit={() => handleSubmit(false)}
+        onSubmitAndNew={!isEditing ? () => handleSubmit(true) : undefined}
+        initialFocusRef={shortNameInputRef}
+        title={isEditing ? 'Edit script' : 'New script'}
+        description="Security symbol, lot size, exchange, and settlement currency"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              type="button"
+              variant="secondary"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
-              title="Close"
+              disabled={isSubmitting}
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <form id="scriptForm" onSubmit={(e) => handleSubmit(e, false)} className="flex-1 flex flex-col">
-            <div className="p-5 space-y-3.5 bg-white">
-              {/* Warning Banner: Exchange Missing from Database */}
-              {isTargetExchangeMissing && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-rose-800 animate-in fade-in">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-bold text-rose-900">Exchange &apos;{targetExchangeCode}&apos; Not Found</div>
-                      <div className="text-[11px] text-rose-700">Add exchange before saving this script.</div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleOpenAddExchange}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition-colors shadow-xs shrink-0 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Exchange</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Warning Banner: Currency Missing from Database */}
-              {isTargetCurrencyMissing && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-800 animate-in fade-in">
-                  <div className="flex items-start gap-2">
-                    <Coins className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-bold text-amber-900">Currency &apos;{targetCurrencyCode}&apos; Not Found</div>
-                      <div className="text-[11px] text-amber-700">Add currency for proper trade valuation.</div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleOpenAddCurrency}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-amber-600 text-white hover:bg-amber-700 transition-colors shadow-xs shrink-0 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Currency</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Warning Banner: Duplicate Script in Database */}
-              {isDuplicate && (
-                <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg flex items-start gap-2 text-xs text-amber-900 animate-in fade-in">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div className="text-[11px]">
-                    <span className="font-bold">Script Already Exists: </span>
-                    Symbol &quot;{formData.shortName.trim()}&quot; already exists on this exchange. Duplicate entries are blocked.
-                  </div>
-                </div>
-              )}
-
-              {/* Intelligent Compact Form Layout — No Scrollbars */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {/* Symbol / Short Name */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    Short Code <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    ref={shortNameInputRef}
-                    required
-                    name="shortName"
-                    value={formData.shortName}
-                    onChange={handleChange}
-                    onBlur={() => handleBlur('shortName')}
-                    className={cn(
-                      "w-full h-9 px-3 text-xs font-mono font-bold uppercase rounded-lg border bg-white focus:outline-none transition-all",
-                      touched.shortName && errors.shortName
-                        ? "border-rose-400 ring-2 ring-rose-100 bg-rose-50/20 text-rose-950 focus:border-rose-500"
-                        : "border-slate-200 hover:border-slate-300 focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15"
-                    )}
-                    placeholder="e.g. GIN, GOLD"
-                  />
-                  {touched.shortName && errors.shortName && (
-                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{errors.shortName}</p>
-                  )}
-                </div>
-
-                {/* Market Lot Size */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    Market Lot Size <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    inputMode="numeric"
-                    name="lotSize"
-                    value={formData.lotSize}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/[^0-9]/g, '');
-                      setFormData((prev) => ({ ...prev, lotSize: val }));
-                    }}
-                    onBlur={() => {
-                      handleBlur('lotSize');
-                      if (!formData.lotSize || parseInt(formData.lotSize, 10) < 1) {
-                        setFormData((prev) => ({ ...prev, lotSize: '1' }));
-                      }
-                    }}
-                    className={cn(
-                      "w-full h-9 px-3 text-xs font-mono font-bold rounded-lg border bg-white focus:outline-none transition-all text-left",
-                      touched.lotSize && errors.lotSize
-                        ? "border-rose-400 ring-2 ring-rose-100 bg-rose-50/20 text-rose-950 focus:border-rose-500"
-                        : "border-slate-200 hover:border-slate-300 focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15"
-                    )}
-                    placeholder="1"
-                  />
-                  {touched.lotSize && errors.lotSize && (
-                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{errors.lotSize}</p>
-                  )}
-                </div>
-
-                {/* Full Security Name */}
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    Full Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    required
-                    name="fullName"
-                    value={formData.fullName}
-                    onChange={handleChange}
-                    onBlur={() => handleBlur('fullName')}
-                    className={cn(
-                      "w-full h-9 px-3 text-xs rounded-lg border bg-white focus:outline-none transition-all",
-                      touched.fullName && errors.fullName
-                        ? "border-rose-400 ring-2 ring-rose-100 bg-rose-50/20 text-rose-950 focus:border-rose-500"
-                        : "border-slate-200 hover:border-slate-300 focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15"
-                    )}
-                    placeholder="e.g. GIFT CONN NIFTY 50 INDEX"
-                  />
-                  {touched.fullName && errors.fullName && (
-                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{errors.fullName}</p>
-                  )}
-                </div>
-
-                {/* Exchange Dropdown */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    Primary Exchange <span className="text-rose-500">*</span>
-                  </label>
-                  <div className={isTargetExchangeMissing || (!formData.exchangeId && touched.exchangeId) ? 'rounded-lg border-2 border-rose-300' : ''}>
-                    <UniversalDropdown
-                      value={formData.exchangeId}
-                      options={exchangeOptions}
-                      onChange={(val) => {
-                        setFormData((prev) => ({ ...prev, exchangeId: val }));
-                        handleBlur('exchangeId');
-                      }}
-                      placeholder={
-                        isTargetExchangeMissing
-                          ? `⚠️ Add '${targetExchangeCode}' first`
-                          : 'Select Exchange'
-                      }
-                      onAddClick={handleOpenAddExchange}
-                      addLabel={targetExchangeCode ? `Add '${targetExchangeCode}'` : 'Add Exchange'}
-                    />
-                  </div>
-                  {touched.exchangeId && errors.exchangeId && (
-                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{errors.exchangeId}</p>
-                  )}
-                </div>
-
-                {/* Currency Dropdown */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    Settlement Currency <span className="text-rose-500">*</span>
-                  </label>
-                  <UniversalDropdown
-                    value={formData.currencyId}
-                    options={currencyOptions}
-                    onChange={(val) => setFormData((prev) => ({ ...prev, currencyId: val }))}
-                    placeholder="Select Currency (USD, INR)"
-                    onAddClick={handleOpenAddCurrency}
-                    addLabel={targetCurrencyCode ? `Add '${targetCurrencyCode}'` : 'Add Currency'}
-                  />
-                </div>
-
-                {/* ISIN Code (Optional) */}
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    ISIN Code <span className="text-slate-400 font-normal lowercase">(optional)</span>
-                  </label>
-                  <input
-                    name="isin"
-                    value={formData.isin}
-                    onChange={handleChange}
-                    className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15 outline-none transition-all"
-                    placeholder="e.g. INE123A01012"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Unified Modal Footer */}
-            <div className="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-end gap-2.5 shrink-0 rounded-b-2xl">
-              <button
+              Cancel
+            </Button>
+            {!isEditing && (
+              <Button
                 type="button"
-                onClick={onClose}
-                disabled={isSubmitting}
-                className="h-9 px-4 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 hover:text-slate-900 transition-all duration-150 shadow-2xs cursor-pointer active:scale-[0.98]"
+                variant="secondary"
+                onClick={() => handleSubmit(true)}
+                loading={isSubmitting}
+                disabled={isDuplicate}
+                disabledReason={isDuplicate ? 'Script already exists on this exchange' : undefined}
               >
-                Cancel
-              </button>
-              {(!initialData || !initialData.id) && (
-                <button
-                  type="button"
-                  onClick={() => handleSubmit(undefined, true)}
-                  disabled={isSubmitting || isDuplicate || !formData.exchangeId || !formData.currencyId || !formData.shortName.trim()}
-                  className="h-9 px-4 text-xs font-semibold rounded-lg text-[#2652C8] bg-blue-50 hover:bg-blue-100/80 border border-blue-200 hover:-translate-y-0.5 transition-all duration-150 shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none"
-                >
-                  {isSubmitting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                  ) : null}
-                  <span>Save &amp; Add More</span>
-                </button>
-              )}
-              <button
-                type="submit"
-                form="scriptForm"
-                disabled={isSubmitting || isDuplicate || !formData.exchangeId || !formData.currencyId || !formData.shortName.trim()}
-                className={cn(
-                  "h-9 px-5 text-xs font-semibold rounded-lg text-white shadow-xs transition-all duration-150 flex items-center gap-2 cursor-pointer active:scale-[0.98]",
-                  (isDuplicate || !formData.exchangeId)
-                    ? "bg-slate-400 cursor-not-allowed opacity-60"
-                    : "bg-[#2652C8] hover:bg-[#1E42A8] hover:-translate-y-0.5 hover:shadow-sm"
-                )}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>Saving...</span>
-                  </>
-                ) : isDuplicate ? (
-                  'Script Already Exists'
-                ) : initialData && initialData.id ? (
-                  'Update Script'
-                ) : (
-                  'Save Script'
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
+                Save &amp; Add Another
+              </Button>
+            )}
+            <Button
+              type="submit"
+              form="scriptModalForm"
+              variant="primary"
+              loading={isSubmitting}
+              loadingText="Saving…"
+              disabled={isDuplicate}
+              disabledReason={isDuplicate ? 'Script already exists on this exchange' : undefined}
+            >
+              {isEditing ? 'Update script' : 'Save script'}
+            </Button>
+          </div>
+        }
+      >
+        <form
+          id="scriptModalForm"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSubmit(false);
+          }}
+          className="space-y-4"
+        >
+          {isTargetExchangeMissing && (
+            <Alert
+              variant="danger"
+              title={`Exchange '${targetExchangeCode}' not found`}
+              action={
+                <Button size="sm" variant="danger" onClick={handleOpenAddExchange}>
+                  <Plus className="w-3.5 h-3.5" />
+                  Add exchange
+                </Button>
+              }
+            >
+              Add this exchange before saving the script.
+            </Alert>
+          )}
 
-      {/* Exchange Sub-modal */}
+          {isTargetCurrencyMissing && (
+            <Alert
+              variant="warning"
+              title={`Currency '${targetCurrencyCode}' not found`}
+              action={
+                <Button size="sm" variant="secondary" onClick={handleOpenAddCurrency}>
+                  <Plus className="w-3.5 h-3.5" />
+                  Add currency
+                </Button>
+              }
+            >
+              Add this currency for accurate trade valuation.
+            </Alert>
+          )}
+
+          {isDuplicate && (
+            <Alert variant="warning" title="Script already exists">
+              Symbol &quot;{formData.shortName.trim()}&quot; is already registered on this exchange.
+            </Alert>
+          )}
+
+          <ErrorSummary errors={summaryErrors} />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField
+              label="Short code"
+              htmlFor="sc-shortName"
+              required
+              error={getFieldError('shortName')}
+            >
+              <Input
+                ref={shortNameInputRef}
+                id="sc-shortName"
+                name="shortName"
+                mono
+                value={formData.shortName}
+                error={Boolean(getFieldError('shortName'))}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    shortName: maskCode(e.target.value, 15),
+                  }))
+                }
+                onBlur={() => setTouched((prev) => ({ ...prev, shortName: true }))}
+                placeholder="GIN, GOLD"
+              />
+            </FormField>
+
+            <FormField
+              label="Market lot size"
+              htmlFor="sc-lotSize"
+              required
+              error={getFieldError('lotSize')}
+            >
+              <Input
+                id="sc-lotSize"
+                name="lotSize"
+                type="text"
+                inputMode="numeric"
+                tabular
+                value={formData.lotSize}
+                error={Boolean(getFieldError('lotSize'))}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/[^0-9]/g, '');
+                  setFormData((prev) => ({ ...prev, lotSize: val }));
+                }}
+                onBlur={() => setTouched((prev) => ({ ...prev, lotSize: true }))}
+                placeholder="1"
+              />
+            </FormField>
+
+            <FormField
+              label="Full name"
+              htmlFor="sc-fullName"
+              required
+              error={getFieldError('fullName')}
+              className="sm:col-span-2"
+            >
+              <Input
+                id="sc-fullName"
+                name="fullName"
+                value={formData.fullName}
+                error={Boolean(getFieldError('fullName'))}
+                onChange={(e) => setFormData((prev) => ({ ...prev, fullName: e.target.value }))}
+                onBlur={() => setTouched((prev) => ({ ...prev, fullName: true }))}
+                placeholder="GIFT Nifty 50 Index"
+              />
+            </FormField>
+
+            <FormField
+              label="Primary exchange"
+              htmlFor="sc-exchangeId"
+              required
+              error={getFieldError('exchangeId')}
+            >
+              <UniversalDropdown
+                value={formData.exchangeId}
+                options={exchangeOptions}
+                onChange={(val) => {
+                  setFormData((prev) => ({ ...prev, exchangeId: val }));
+                  setTouched((prev) => ({ ...prev, exchangeId: true }));
+                }}
+                placeholder="Select exchange"
+                onAddClick={handleOpenAddExchange}
+                addLabel={targetExchangeCode ? `Add '${targetExchangeCode}'` : 'Add exchange'}
+              />
+            </FormField>
+
+            <FormField
+              label="Settlement currency"
+              htmlFor="sc-currencyId"
+              required
+              error={getFieldError('currencyId')}
+            >
+              <UniversalDropdown
+                value={formData.currencyId}
+                options={currencyOptions}
+                onChange={(val) => {
+                  setFormData((prev) => ({ ...prev, currencyId: val }));
+                  setTouched((prev) => ({ ...prev, currencyId: true }));
+                }}
+                placeholder="Select currency"
+                onAddClick={handleOpenAddCurrency}
+                addLabel={targetCurrencyCode ? `Add '${targetCurrencyCode}'` : 'Add currency'}
+              />
+            </FormField>
+
+            <FormField
+              label="ISIN code"
+              htmlFor="sc-isin"
+              helperText="Optional 12-character international identifier"
+              className="sm:col-span-2"
+            >
+              <Input
+                id="sc-isin"
+                name="isin"
+                mono
+                value={formData.isin}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, isin: e.target.value.toUpperCase() }))
+                }
+                placeholder="INE123A01012"
+              />
+            </FormField>
+          </div>
+        </form>
+      </Modal>
+
       {showExchangeModal &&
         createPortal(
-          <div onMouseDown={(e) => e.stopPropagation()}>
-            <ExchangeFormModal
-              initialData={exchangeModalInitialData}
-              onClose={() => setShowExchangeModal(false)}
-              onSuccess={async (created?: any) => {
-                setShowExchangeModal(false);
-                const fresh = await fetchExchanges();
-                if (created && created.id) {
-                  setFormData((prev) => ({ ...prev, exchangeId: created.id }));
-                  toast.success(`Exchange '${created.code}' linked and selected`);
-                } else if (targetExchangeCode) {
-                  const match = fresh.find(
-                    (ex: any) => ex.code.toUpperCase() === targetExchangeCode.toUpperCase()
-                  );
-                  if (match) {
-                    setFormData((prev) => ({ ...prev, exchangeId: match.id }));
-                    toast.success(`Exchange '${match.code}' linked and selected`);
-                  } else if (fresh.length > 0) {
-                    setFormData((prev) => ({ ...prev, exchangeId: fresh[fresh.length - 1].id }));
-                  }
+          <ExchangeFormModal
+            initialData={exchangeModalInitialData}
+            onClose={() => setShowExchangeModal(false)}
+            onSuccess={async (created?: any) => {
+              setShowExchangeModal(false);
+              const fresh = await fetchExchanges();
+              if (created?.id) {
+                setFormData((prev) => ({ ...prev, exchangeId: created.id }));
+                notify.success(`Exchange '${created.code}' linked`);
+              } else if (targetExchangeCode) {
+                const match = fresh.find(
+                  (ex: any) => ex.code.toUpperCase() === targetExchangeCode.toUpperCase()
+                );
+                if (match) {
+                  setFormData((prev) => ({ ...prev, exchangeId: match.id }));
+                  notify.success(`Exchange '${match.code}' linked`);
                 }
-              }}
-            />
-          </div>,
+              }
+            }}
+          />,
           document.body
         )}
 
-      {/* Currency Sub-modal */}
       {showCurrencyModal &&
         createPortal(
-          <div onMouseDown={(e) => e.stopPropagation()}>
-            <CurrencyFormModal
-              initialData={currencyModalInitialData}
-              onClose={() => setShowCurrencyModal(false)}
-              onSuccess={async (created?: any) => {
-                setShowCurrencyModal(false);
-                const fresh = await fetchCurrencies();
-                if (created && created.id) {
-                  setFormData((prev) => ({ ...prev, currencyId: created.id }));
-                  toast.success(`Currency '${created.code}' linked and selected`);
-                } else if (targetCurrencyCode) {
-                  const match = fresh.find(
-                    (c: any) => c.code.toUpperCase() === targetCurrencyCode.toUpperCase()
-                  );
-                  if (match) {
-                    setFormData((prev) => ({ ...prev, currencyId: match.id }));
-                    toast.success(`Currency '${match.code}' linked and selected`);
-                  } else if (fresh.length > 0) {
-                    setFormData((prev) => ({ ...prev, currencyId: fresh[fresh.length - 1].id }));
-                  }
+          <CurrencyFormModal
+            initialData={currencyModalInitialData}
+            onClose={() => setShowCurrencyModal(false)}
+            onSuccess={async (created?: any) => {
+              setShowCurrencyModal(false);
+              const fresh = await fetchCurrencies();
+              if (created?.id) {
+                setFormData((prev) => ({ ...prev, currencyId: created.id }));
+                notify.success(`Currency '${created.code}' linked`);
+              } else if (targetCurrencyCode) {
+                const match = fresh.find(
+                  (c: any) => c.code.toUpperCase() === targetCurrencyCode.toUpperCase()
+                );
+                if (match) {
+                  setFormData((prev) => ({ ...prev, currencyId: match.id }));
+                  notify.success(`Currency '${match.code}' linked`);
                 }
-              }}
-            />
-          </div>,
+              }
+            }}
+          />,
           document.body
         )}
     </>

@@ -6,6 +6,7 @@ import { cn } from '@/utils/cn';
 
 export interface UniversalTooltipProps {
   content: ReactNode;
+  shortcut?: string;
   children: ReactNode;
   side?: 'top' | 'bottom' | 'left' | 'right';
   delayMs?: number;
@@ -25,9 +26,10 @@ function setActiveTooltip(id: string | null) {
 
 export function UniversalTooltip({
   content,
+  shortcut,
   children,
   side = 'top',
-  delayMs = 250,
+  delayMs = 300,
   closeDelayMs = 0,
   className,
   disabled = false,
@@ -185,35 +187,42 @@ export function UniversalTooltip({
             }}
             role="tooltip"
             className={cn(
-              'pointer-events-none select-none bg-white text-slate-900 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg shadow-[0_10px_28px_rgba(15,23,42,0.16)] border border-slate-200/95 whitespace-nowrap',
+              'pointer-events-none select-none bg-white text-[#0F172A] text-[12px] font-medium px-2.5 py-1.5 rounded-[8px] shadow-[0_10px_28px_rgba(15,23,42,0.14)] border border-[#E2E8F0] whitespace-nowrap inline-flex items-center gap-2',
               className
             )}
           >
             {side === 'top' && pos?.ready && (
               <span
-                className="absolute -bottom-[5px] w-2 h-2 bg-white border-r border-b border-slate-200/95 rotate-45 pointer-events-none"
+                className="absolute -bottom-[5px] w-2 h-2 bg-white border-r border-b border-[#E2E8F0] rotate-45 pointer-events-none"
                 style={{ left: `${Math.max(10, Math.min(pos.arrowOffset - 4, 240))}px` }}
               />
             )}
             {side === 'bottom' && pos?.ready && (
               <span
-                className="absolute -top-[5px] w-2 h-2 bg-white border-l border-t border-slate-200/95 rotate-45 pointer-events-none"
+                className="absolute -top-[5px] w-2 h-2 bg-white border-l border-t border-[#E2E8F0] rotate-45 pointer-events-none"
                 style={{ left: `${Math.max(10, Math.min(pos.arrowOffset - 4, 240))}px` }}
               />
             )}
             {side === 'left' && pos?.ready && (
               <span
-                className="absolute -right-[5px] w-2 h-2 bg-white border-r border-t border-slate-200/95 rotate-45 pointer-events-none"
+                className="absolute -right-[5px] w-2 h-2 bg-white border-r border-t border-[#E2E8F0] rotate-45 pointer-events-none"
                 style={{ top: `${Math.max(8, pos.arrowOffset - 4)}px` }}
               />
             )}
             {side === 'right' && pos?.ready && (
               <span
-                className="absolute -left-[5px] w-2 h-2 bg-white border-l border-b border-slate-200/95 rotate-45 pointer-events-none"
+                className="absolute -left-[5px] w-2 h-2 bg-white border-l border-b border-[#E2E8F0] rotate-45 pointer-events-none"
                 style={{ top: `${Math.max(8, pos.arrowOffset - 4)}px` }}
               />
             )}
-            <span className="relative z-10">{content}</span>
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              <span>{content}</span>
+              {shortcut && (
+                <kbd className="text-[11px] leading-none font-mono font-medium px-1.5 py-0.5 rounded-[4px] bg-[#F3F5F9] border border-[#E2E8F0] text-[#475569]">
+                  {shortcut}
+                </kbd>
+              )}
+            </span>
           </div>,
           document.body
         )}

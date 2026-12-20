@@ -6,15 +6,18 @@ import { notify as toast } from '@/utils/toastNotify';
 import { CurrencyFormModal } from './CurrencyFormModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TableToolbar } from '@/components/ui/TableToolbar';
-import { FindAndReplace } from '@/components/ui/FindAndReplace';
+import { ActionMenu } from '@/components/ui/ActionMenu';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
+import { apiFetch } from '@/utils/apiClient';
 import {
   sortRecords,
   filterRecordsWithAdvanced,
-  replaceValueInRecords,
   type SortDirection,
   type AdvancedCondition,
 } from '@/utils/tableFilter';
-import { ChevronUp, ChevronDown, ChevronsUpDown, Pencil, Trash2 } from 'lucide-react';
+import { ChevronUp, ChevronDown, ChevronsUpDown, Pencil, Trash2, Coins } from 'lucide-react';
 
 const CURRENCY_COLUMNS = [
   { key: 'code', label: 'Code' },
@@ -24,7 +27,11 @@ const CURRENCY_COLUMNS = [
 
 export function CurrencyDataTable({ currencies: initialCurrencies }: { currencies: any[] }) {
   const router = useRouter();
-  const [currenciesList, setCurrenciesList] = useState<any[]>(initialCurrencies);
+  const {
+    items: currenciesList,
+    removeEntity,
+    syncWithServer,
+  } = useOptimisticEntityList<any>(initialCurrencies);
   const [editingCurrency, setEditingCurrency] = useState<any | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -33,29 +40,14 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
   const [searchQuery, setSearchQuery] = useState('');
   const [searchColumn, setSearchColumn] = useState('ALL');
   const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
-  const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false);
   const [sortKey, setSortKey] = useState<string | null>('name');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
-  useMemo(() => {
-    setCurrenciesList(initialCurrencies);
-  }, [initialCurrencies]);
-
-  /* Find & Replace disabled outside import flows
-  // Global Ctrl+F / Cmd+F keyboard shortcut to toggle Find & Replace
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
-        e.preventDefault();
-        setIsFindReplaceOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-  */
+    syncWithServer(initialCurrencies);
+  }, [initialCurrencies, syncWithServer]);
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -80,36 +72,20 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
     return sortedCurrencies.slice(start, start + pageSize);
   }, [sortedCurrencies, currentPage, pageSize]);
 
-  const handleReplaceOne = (rowIndex: number, columnKey: string, newValue: string) => {
-    const target = paginatedCurrencies[rowIndex];
-    if (!target) return;
-    setCurrenciesList((prev) =>
-      prev.map((c) => (c.id === target.id ? { ...c, [columnKey]: newValue } : c))
-    );
-    toast.success(`Updated ${columnKey}`);
-  };
-
-  const handleReplaceAll = (columnKey: string, findVal: string, replaceVal: string) => {
-    const { updatedRecords, count } = replaceValueInRecords(currenciesList, columnKey, findVal, replaceVal, true);
-    setCurrenciesList(updatedRecords);
-    toast.success(`Replaced ${count} occurrences in ${columnKey}`);
-  };
-
   const confirmDelete = async () => {
     if (!deleteTargetId) return;
     setIsDeleting(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/currencies/${deleteTargetId}`, { method: 'DELETE' });
+      const res = await apiFetch(`/currencies/${deleteTargetId}`, { method: 'DELETE' });
       if (res.ok) {
-        toast.success('Currency deleted successfully');
-        setCurrenciesList((prev) => prev.filter((c) => c.id !== deleteTargetId));
+        toast.success('Currency deleted');
+        removeEntity(deleteTargetId);
         setDeleteTargetId(null);
         router.refresh();
       } else {
         throw new Error('Failed to delete currency');
       }
-    } catch(e: any) {
-      console.error(e);
+    } catch (e: any) {
       toast.error(e.message || 'Failed to delete right now.');
     } finally {
       setIsDeleting(false);
@@ -118,7 +94,7 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
 
   return (
     <>
-    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
+    <div className="border border-[#E2E8F0] rounded-[12px] bg-white overflow-hidden relative">
       <TableToolbar
         tableName="Currencies"
         records={currenciesList}
@@ -127,7 +103,7 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
           setSearchQuery(q);
           setCurrentPage(1);
         }}
-        searchPlaceholder="Search currency code, name, or symbol..."
+        searchPlaceholder="Filter rows…"
         columns={CURRENCY_COLUMNS}
         searchColumn={searchColumn}
         onSearchColumnChange={(col) => {
@@ -139,79 +115,71 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
           setAdvancedConditions(conds);
           setCurrentPage(1);
         }}
-        /* showFindReplaceButton={true}
-        isFindReplaceOpen={isFindReplaceOpen}
-        onToggleFindReplace={() => setIsFindReplaceOpen(!isFindReplaceOpen)} */
         currentPage={currentPage}
         pageSize={pageSize}
         totalItems={sortedCurrencies.length}
         onPageChange={setCurrentPage}
         onPageSizeChange={setPageSize}
         pageSizeOptions={[25, 50, 100, 200, { value: 999999, label: 'All' }]}
+        className="border-0 rounded-t-[12px] border-b border-[#E2E8F0]"
       />
 
-      {/* Find & Replace disabled outside import flows
-      {isFindReplaceOpen && (
-        <FindAndReplace
-          data={paginatedCurrencies}
-          columns={CURRENCY_COLUMNS}
-          onReplaceOne={handleReplaceOne}
-          onReplaceAll={handleReplaceAll}
-          onClose={() => setIsFindReplaceOpen(false)}
-        />
-      )} */}
-
-      <div className="overflow-x-auto rounded-b-xl">
-        <table className="data-table data-table-dense w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs select-none">
+      <div className="overflow-x-auto max-h-[calc(100vh-230px)]">
+        <table className="data-table w-full text-[13px]">
+          <thead className="sticky top-0 z-10 bg-[#F8FAFC] border-b border-[#CBD5E1] select-none">
             <tr className="whitespace-nowrap">
               <th
                 onClick={() => handleSort('code')}
-                className="cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px]"
+                className="group cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-semibold uppercase tracking-wider text-[#475569] text-[11px]"
               >
-                <div className="flex items-center gap-1.5">
-                  <span>Currency Code</span>
+                <div className="flex items-center gap-1">
+                  <span>Code</span>
                   {sortKey === 'code' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
+                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
               <th
                 onClick={() => handleSort('name')}
-                className="cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px]"
+                className="group cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-semibold uppercase tracking-wider text-[#475569] text-[11px]"
               >
-                <div className="flex items-center gap-1.5">
-                  <span>Currency Name</span>
+                <div className="flex items-center gap-1">
+                  <span>Currency name</span>
                   {sortKey === 'name' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
+                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
               <th
                 onClick={() => handleSort('symbol')}
-                className="cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px]"
+                className="group cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-semibold uppercase tracking-wider text-[#475569] text-[11px]"
               >
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <span>Symbol</span>
                   {sortKey === 'symbol' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
+                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
-              <th className="text-right py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px] w-28">Actions</th>
+              <th className="text-right py-2.5 px-4 font-semibold uppercase tracking-wider text-[#475569] text-[11px] w-16">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 bg-white font-sans">
+          <tbody className="divide-y divide-[#E2E8F0] bg-white">
             {paginatedCurrencies.length === 0 ? (
               <tr>
-                <td colSpan={4} className="py-12 text-center text-slate-400 font-medium">
-                  No currencies match search criteria.
+                <td colSpan={4} className="p-0">
+                  <EmptyState
+                    compact
+                    icon={<Coins className="w-5 h-5" />}
+                    title="No currencies found"
+                    description={searchQuery ? 'Try adjusting your filter query.' : 'Add a currency to support multi-currency trade valuation.'}
+                  />
                 </td>
               </tr>
             ) : null}
@@ -219,51 +187,34 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
               <tr
                 key={cur.id}
                 onClick={() => setEditingCurrency(cur)}
-                className="hover:bg-slate-50 transition-colors cursor-pointer select-none whitespace-nowrap group"
+                className="hover:bg-[#F8FAFC] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <td className="py-2.5 px-4">
-                  <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200/80 shadow-2xs inline-block">
-                    {cur.code}
-                  </span>
+                  <Badge variant="category" uppercase>{cur.code}</Badge>
                 </td>
-                <td className="py-2.5 px-4">
-                  <span className="text-slate-800 font-medium text-xs">
-                    {cur.name || '—'}
-                  </span>
+                <td className="py-2.5 px-4 text-[#0F172A] font-medium">
+                  {cur.name || '—'}
                 </td>
-                <td className="py-2.5 px-4">
-                  <span className="font-semibold text-slate-700 bg-slate-50 px-2 py-0.5 rounded border border-slate-200/60 font-mono text-xs">
-                    {cur.symbol || '—'}
-                  </span>
+                <td className="py-2.5 px-4 text-[#475569] font-medium">
+                  {cur.symbol || '—'}
                 </td>
                 <td className="text-right py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center justify-end gap-1.5">
-                    <button 
-                      onClick={() => setEditingCurrency(cur)}
-                      className="p-1.5 text-slate-400 hover:text-[#2652C8] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                      title="Edit Currency"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button 
-                      onClick={() => setDeleteTargetId(cur.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                      title="Delete Currency"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <ActionMenu
+                    items={[
+                      { id: 'edit', label: 'Edit', icon: <Pencil className="w-4 h-4" />, onSelect: () => setEditingCurrency(cur) },
+                      { id: 'delete', label: 'Delete', icon: <Trash2 className="w-4 h-4" />, variant: 'danger', dividerBefore: true, onSelect: () => setDeleteTargetId(cur.id) },
+                    ]}
+                  />
                 </td>
               </tr>
             ))}
           </tbody>
-          {/* Summary / Total Footer */}
-          <tfoot className="border-t border-slate-200 bg-slate-50/80 font-medium text-xs text-slate-600">
+          <tfoot className="sticky bottom-0 border-t border-[#CBD5E1] bg-[#F8FAFC] text-[12px] text-[#475569]">
             <tr>
-              <td className="py-2.5 px-4 font-bold text-slate-700" colSpan={3}>
-                Total Currencies: <span className="font-mono font-bold text-slate-900">{sortedCurrencies.length}</span>
+              <td className="py-2 px-4 font-medium" colSpan={3}>
+                Total currencies: <span className="font-semibold text-[#0F172A] tabular-nums">{sortedCurrencies.length}</span>
               </td>
-              <td className="py-2.5 px-4 text-right text-slate-500 font-normal">
+              <td className="py-2 px-4 text-right text-[#64748B] tabular-nums">
                 Page {currentPage} of {Math.max(1, Math.ceil(sortedCurrencies.length / pageSize))}
               </td>
             </tr>

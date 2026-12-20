@@ -13,7 +13,7 @@ export default async function FileImportRulesPage() {
   const templates = await safeServerFetch('/file-import-templates', []);
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-3 sm:p-4 w-full space-y-4">
       <FileImportRulesManager initialTemplates={Array.isArray(templates) ? templates : []} />
     </div>
   );

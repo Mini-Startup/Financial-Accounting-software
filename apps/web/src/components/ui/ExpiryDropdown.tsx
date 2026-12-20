@@ -4,9 +4,18 @@ import { useState, useEffect, useMemo } from 'react';
 import { UniversalDropdown, DropdownOption } from './UniversalDropdown';
 import { UniversalDatePicker } from './UniversalDatePicker';
 import { Calendar, ListFilter } from 'lucide-react';
-import { formatDateForInput, formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDateForInput } from '@/utils/dateUtils';
 import { formatExpiryToDDMMMYY } from '@/utils/securityName';
 import { apiFetch } from '@/utils/apiClient';
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatDateDisplay(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  const mIdx = parseInt(m, 10) - 1;
+  if (!y || mIdx < 0 || mIdx > 11 || !d) return iso;
+  return `${d} ${SHORT_MONTHS[mIdx]} ${y}`;
+}
 
 export interface ExpiryDropdownProps {
   value: string;
@@ -105,7 +114,7 @@ export function ExpiryDropdown({
       })
       .sort((a: string, b: string) => b.localeCompare(a))
       .map((expNorm: string) => {
-        const formatted = formatDateToDDMMYY(expNorm);
+        const formatted = formatDateDisplay(expNorm);
         const code = formatExpiryToDDMMMYY(expNorm);
         return {
           value: expNorm,
@@ -127,7 +136,7 @@ export function ExpiryDropdown({
             }}
             disabled={disabled}
             variant={variant}
-            placeholder="DD-MM-YY"
+            placeholder="DD-MM-YYYY"
             className={className}
           />
         </div>
@@ -140,7 +149,7 @@ export function ExpiryDropdown({
             }
           }}
           title="Switch back to Master Expiry List"
-          className="h-10 px-2.5 shrink-0 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 text-[11px] font-semibold text-[#2652C8] inline-flex items-center gap-1 transition-colors cursor-pointer"
+          className="h-[36px] px-2.5 shrink-0 rounded-[8px] border border-[#CBD5E1] bg-white hover:bg-[#EAF0FD] hover:border-[#2358D5]/40 text-[12px] font-medium text-[#2358D5] inline-flex items-center gap-1 transition-colors cursor-pointer"
         >
           <ListFilter className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Master</span>

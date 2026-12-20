@@ -281,20 +281,20 @@ export function CustomSelect<T extends string | number = string>({
   // Sizing styles
   const sizeStyles = {
     xs: 'h-7 px-2 text-[11px] font-mono gap-1',
-    sm: 'h-8 px-2.5 text-xs font-medium gap-1.5',
-    md: 'h-10 px-3 text-sm font-medium gap-2',
+    sm: 'h-8 px-2.5 text-[12px] font-medium gap-1.5',
+    md: 'h-[36px] px-3 text-[13px] font-medium gap-2',
   }[size];
 
   // Variant styling
   const variantStyles = {
     default:
-      'bg-white border border-border-medium text-charcoal hover:border-(--color-border-focus) shadow-2xs',
+      'bg-white border border-[#CBD5E1] text-[#0F172A] hover:border-[#94A3B8]',
     subtle:
-      'bg-snow border border-border-light text-charcoal hover:bg-mist/50',
+      'bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9]',
     badge:
-      'bg-slate-100 border border-slate-200 text-slate-800 hover:bg-slate-200 font-semibold',
+      'bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] hover:bg-[#E2E8F0] font-semibold',
     'table-cell':
-      'bg-transparent border border-transparent hover:border-slate-300 hover:bg-white text-charcoal',
+      'bg-transparent border border-transparent hover:border-[#CBD5E1] hover:bg-white text-[#0F172A]',
   }[variant];
 
   // Helper for direction styling
@@ -343,11 +343,11 @@ export function CustomSelect<T extends string | number = string>({
         aria-expanded={isOpen}
         aria-label={ariaLabel || (typeof placeholder === 'string' ? placeholder : undefined)}
         className={cn(
-          'inline-flex items-center justify-between rounded-md transition-all duration-150 select-none outline-none cursor-pointer',
+          'inline-flex items-center justify-between rounded-[8px] transition-colors duration-150 select-none outline-none cursor-pointer',
           sizeStyles,
           variantStyles,
-          isOpen && 'border-(--color-border-focus) ring-2 ring-(--color-leaf)/20 shadow-xs',
-          disabled && 'opacity-50 cursor-not-allowed pointer-events-none bg-slate-100',
+          isOpen && 'border-[#2358D5] ring-2 ring-[#2358D5]/25',
+          disabled && 'opacity-50 cursor-not-allowed pointer-events-none bg-[#F1F5F9]',
           triggerClassName
         )}
       >
@@ -358,7 +358,7 @@ export function CustomSelect<T extends string | number = string>({
           className={cn(
             'shrink-0 text-slate transition-transform duration-200 pointer-events-none',
             size === 'xs' ? 'w-3 h-3' : 'w-3.5 h-3.5',
-            isOpen && 'rotate-180 text-(--color-forest)'
+            isOpen && 'rotate-180 text-[#2358D5]'
           )}
         />
       </button>
@@ -435,11 +435,11 @@ export function CustomSelect<T extends string | number = string>({
                       className={cn(
                         'px-2.5 py-1.5 text-xs flex items-center justify-between cursor-pointer select-none transition-colors duration-100',
                         isSelected &&
-                          'bg-mist text-(--color-forest) font-semibold',
+                          'bg-[#EAF0FD] text-[#2358D5] font-semibold',
                         !isSelected &&
                           isHighlighted &&
-                          'bg-snow text-charcoal',
-                        !isSelected && !isHighlighted && 'text-charcoal'
+                          'bg-[#F1F5F9] text-[#0F172A]',
+                        !isSelected && !isHighlighted && 'text-[#334155]'
                       )}
                     >
                       <div className="flex items-center gap-1.5 truncate mr-2">
@@ -465,7 +465,7 @@ export function CustomSelect<T extends string | number = string>({
                         </div>
                       </div>
                       {isSelected && (
-                        <Check className="w-3.5 h-3.5 text-(--color-leaf) shrink-0 font-bold" />
+                        <Check className="w-3.5 h-3.5 text-[#2358D5] shrink-0 font-bold" />
                       )}
                     </div>
                   );
@@ -482,7 +482,7 @@ export function CustomSelect<T extends string | number = string>({
                     closeDropdown();
                     onAddClick();
                   }}
-                  className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-semibold text-(--color-forest) hover:bg-mist rounded-sm transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-semibold text-[#2358D5] hover:bg-[#EAF0FD] rounded-[6px] transition-colors cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>{addLabel}</span>

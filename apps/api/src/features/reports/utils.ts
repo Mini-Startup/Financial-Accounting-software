@@ -38,6 +38,64 @@ export function formatDateToDDMMYY(dateVal: Date | string | number | null | unde
   return `${day}-${month}-${shortYear}`;
 }
 
+const MONTH_SHORT_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+] as const;
+
+/**
+ * Display date formatter producing `DD MMM YYYY` (e.g. "24 Nov 2026").
+ * Uses UTC components to prevent timezone day shifts on date-only values.
+ */
+export function formatDateToDDMMMYYYY(dateVal: Date | string | number | null | undefined): string {
+  if (!dateVal && dateVal !== 0) return '';
+
+  let d: Date;
+  if (dateVal instanceof Date) {
+    d = dateVal;
+  } else if (typeof dateVal === 'string') {
+    const trimmed = dateVal.trim();
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/);
+    const dmyMatch = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:[T\s].*)?$/);
+    if (isoMatch) {
+      d = new Date(Date.UTC(parseInt(isoMatch[1], 10), parseInt(isoMatch[2], 10) - 1, parseInt(isoMatch[3], 10)));
+    } else if (dmyMatch) {
+      let year = parseInt(dmyMatch[3], 10);
+      if (year < 100) year += 2000;
+      d = new Date(Date.UTC(year, parseInt(dmyMatch[2], 10) - 1, parseInt(dmyMatch[1], 10)));
+    } else {
+      d = new Date(trimmed);
+    }
+  } else {
+    d = new Date(dateVal);
+  }
+
+  if (isNaN(d.getTime())) {
+    return String(dateVal).trim();
+  }
+
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  const month = MONTH_SHORT_NAMES[d.getUTCMonth()];
+  const year = d.getUTCFullYear();
+
+  return `${day} ${month} ${year}`;
+}
+
+/**
+ * Converts embedded ISO `YYYY-MM-DD` date tokens inside display strings
+ * (e.g. historical ledger descriptions like "Settlement 2 (2026-11-20 to 2026-11-23)")
+ * into `DD MMM YYYY` ("Settlement 2 (20 Nov 2026 to 23 Nov 2026)").
+ */
+export function convertISODatesInText(text: string): string {
+  if (!text) return text;
+  return text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (match, y, m, d) => {
+    const monthIdx = parseInt(m, 10) - 1;
+    const dayNum = parseInt(d, 10);
+    if (monthIdx < 0 || monthIdx > 11 || dayNum < 1 || dayNum > 31) return match;
+    return `${String(dayNum).padStart(2, '0')} ${MONTH_SHORT_NAMES[monthIdx]} ${y}`;
+  });
+}
+
 /**
  * Parse an incoming date string into a UTC Date object representing
  * start of day (00:00:00.000) or end of day (23:59:59.999).

@@ -1,13 +1,18 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { notify as toast } from '@/utils/toastNotify';
-import { Trash2, AlertCircle, CheckCircle, Scale, FileText, Plus, Sparkles, Loader2 } from 'lucide-react';
+import { Trash2, AlertCircle, CheckCircle, FileText, Plus, Sparkles } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { apiFetch } from '@/utils/apiClient';
+import { useTopBar } from '@/context/TopBarContext';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { Button } from '../ui/button';
+import { Badge } from '../ui/badge';
+import { FormField } from '../ui/FormField';
 import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDisplayDate, formatMoney, getLocalISODate } from '@/utils/formatters';
 
 interface Account {
   id: string;
@@ -50,7 +55,7 @@ export function VoucherForm({
 }) {
   const [vouchers, setVouchers] = useState<Voucher[]>(initialVouchers);
   const [type, setType] = useState<'PAYMENT' | 'RECEIPT' | 'JOURNAL' | 'CONTRA'>('PAYMENT');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => getLocalISODate());
   const [remarks, setRemarks] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -192,7 +197,7 @@ export function VoucherForm({
 
     setSaving(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/vouchers`, {
+      const res = await apiFetch('/vouchers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -232,7 +237,7 @@ export function VoucherForm({
     if (!deleteTargetId) return;
     setIsDeleting(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/vouchers/${deleteTargetId}`, {
+      const res = await apiFetch(`/vouchers/${deleteTargetId}`, {
         method: 'DELETE',
       });
       if (res.ok) {
@@ -249,91 +254,83 @@ export function VoucherForm({
     }
   };
 
-  return (
-    <div className="space-y-8">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-h2 font-display flex items-center gap-2">
-            <Scale className="w-8 h-8 text-(--color-primary)" />
-            Voucher Entry
-          </h1>
-          <p className="text-sm text-slate mt-1">
-            Record multi-line payments, receipts, contra, or journal vouchers with real-time double-entry balancing and ledger integration.
-          </p>
-        </div>
-      </div>
+  const { setTopBar, resetTopBar } = useTopBar();
+  useEffect(() => {
+    setTopBar({
+      title: 'Vouchers',
+      description: 'Post multi-line payment, receipt, contra, and journal entries with double-entry balancing.',
+    });
+    return () => resetTopBar();
+  }, [setTopBar, resetTopBar]);
 
-      <div className="space-y-6">
+  return (
+    <div className="space-y-4">
+      <div className="space-y-4">
         {/* Voucher Form Panel */}
-        <div className="card shadow-md border border-border-light bg-white p-6">
-          <div className="flex items-center justify-between pb-4 mb-6 border-b border-border-light">
-            <h3 className="text-lg font-bold text-charcoal">
-              Create New Voucher
-            </h3>
-            <div className="flex items-center gap-3">
-              <button
+        <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-5">
+          <div className="flex items-center justify-between pb-3 mb-5 border-b border-[#E2E8F0]">
+            <h2 className="text-[15px] font-semibold text-[#0F172A]">
+              Create voucher
+            </h2>
+            <div className="flex items-center gap-2">
+              <Button
                 type="button"
+                size="sm"
+                variant="secondary"
                 onClick={handleAutoBalance}
                 disabled={Math.abs(difference) < 0.001 || saving}
-                className="btn btn--secondary text-xs py-1.5 px-3 flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 disabled:opacity-40"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Auto-Balance ({difference > 0 ? `+₹${Math.abs(difference)} Dr` : `-₹${Math.abs(difference)} Cr`})</span>
-              </button>
-              <button
+                <span>Auto-balance ({formatMoney(Math.abs(difference), 'INR')} {difference > 0 ? 'Dr' : 'Cr'})</span>
+              </Button>
+              <Button
                 type="button"
+                size="sm"
+                variant="secondary"
                 onClick={handleAddLine}
                 disabled={saving}
-                className="btn btn--secondary text-xs py-1.5 px-3 flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Row</span>
-              </button>
+                <span>Add row</span>
+              </Button>
             </div>
           </div>
 
-          <form onSubmit={handleSave} className="space-y-6">
+          <form onSubmit={handleSave} className="space-y-5">
             {/* Header Fields in 3-column grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {/* Voucher Type */}
-              <div className="form-field">
-                <label className="form-label form-label--required">Voucher Type</label>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <FormField label="Voucher type" required>
                 <UniversalDropdown
                   options={voucherTypeOptions}
                   value={type}
                   onChange={(val) => setType(val as any)}
                   disabled={saving}
-                  placeholder="Select Type"
+                  placeholder="Select type"
                 />
-              </div>
+              </FormField>
 
-              {/* Date */}
-              <div className="form-field">
-                <label className="form-label form-label--required">Date</label>
+              <FormField label="Date" required>
                 <UniversalDatePicker
                   value={date}
                   onChange={(d) => setDate(d)}
-                  placeholder="DD-MM-YY"
+                  placeholder="DD-MM-YYYY"
                   disabled={saving}
                 />
-              </div>
+              </FormField>
 
-              {/* Remarks */}
-              <div className="form-field">
-                <label className="form-label">Remarks / Narration</label>
+              <FormField label="Narration / remarks">
                 <div className="relative">
-                  <FileText className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <FileText className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
                   <input
                     type="text"
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
-                    placeholder="Enter transaction narrative..."
-                    className="input pl-10 w-full"
+                    placeholder="Transaction narration"
+                    className="h-[36px] pl-9 pr-3 w-full rounded-[8px] border border-[#CBD5E1] bg-white text-[13px] text-[#0F172A] focus:outline-none focus:border-[#2358D5] focus:ring-2 focus:ring-[#2358D5]/20"
                     disabled={saving}
                   />
                 </div>
-              </div>
+              </FormField>
             </div>
 
             {/* Dynamic Voucher Lines Table */}
@@ -501,20 +498,18 @@ export function VoucherForm({
                     </div>
                   )}
 
-                  <button
-                    type="submit"
-                    disabled={saving || !isBalanced}
-                    className="btn btn--primary py-2 px-6 font-bold shadow-sm flex items-center gap-2 cursor-pointer active:scale-[0.98] transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none"
-                  >
-                    {saving ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                        <span>Posting Voucher...</span>
-                      </>
-                    ) : (
-                      'Save & Post Voucher'
-                    )}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      loading={saving}
+                      loadingText="Posting…"
+                      disabled={!isBalanced}
+                      disabledReason={!isBalanced ? 'Debits and credits must match before posting' : undefined}
+                    >
+                      Save &amp; post voucher
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -554,44 +549,49 @@ export function VoucherForm({
 
                   return (
                     <tr key={v.id} className="hover:bg-slate-50/50">
-                      <td className="text-xs font-semibold text-charcoal">
-                        {formatDateToDDMMYY(v.date)}
+                      <td className="text-[13px] font-medium text-[#0F172A] tabular-nums whitespace-nowrap">
+                        {formatDisplayDate(v.date)}
                       </td>
                       <td>
-                        <span
-                          className={cn(
-                            "badge text-[10px] font-bold uppercase",
-                            v.type === 'PAYMENT' && "badge--warning",
-                            v.type === 'RECEIPT' && "badge--success",
-                            v.type === 'JOURNAL' && "badge--neutral",
-                            v.type === 'CONTRA' && "badge--secondary"
-                          )}
+                        <Badge
+                          variant={
+                            v.type === 'PAYMENT'
+                              ? 'warning'
+                              : v.type === 'RECEIPT'
+                              ? 'success'
+                              : v.type === 'JOURNAL'
+                              ? 'category'
+                              : 'info'
+                          }
+                          uppercase
                         >
                           {v.type}
-                        </span>
+                        </Badge>
                       </td>
-                      <td className="py-3 text-xs">
-                        <div className="space-y-1.5">
+                      <td className="py-3 text-[12.5px]">
+                        <div className="space-y-1">
                           {debits.map((d, i) => (
                             <div key={i} className="flex items-baseline gap-2">
-                              <span className="font-semibold text-slate-800">{d.account?.name}</span>
-                              <span className="font-mono text-red-600 font-bold">
-                                ₹{Math.abs(d.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              <span className="font-medium text-[#0F172A]">{d.account?.name}</span>
+                              <span className="tabular-nums font-medium text-[#0F172A]">
+                                {formatMoney(Math.abs(d.amount), 'INR')}
                               </span>
-                              <span className="text-[10px] text-slate-400 font-mono">({d.account?.code})</span>
+                              <span className="text-[11px] font-medium text-[#64748B]">Dr</span>
+                              <span className="text-[11px] text-[#64748B] code-mono">({d.account?.code})</span>
                             </div>
                           ))}
                         </div>
                       </td>
-                      <td className="py-3 text-xs">
-                        <div className="space-y-1.5">
+                      <td className="py-3 text-[12.5px]">
+                        <div className="space-y-1">
                           {credits.map((c, i) => (
                             <div key={i} className="flex items-baseline gap-2">
-                              <span className="font-semibold text-slate-800">{c.account?.name}</span>
-                              <span className="font-mono text-emerald-700 font-bold">
-                                ₹{c.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              <span className="font-medium text-[#0F172A]">{c.account?.name}</span>
+                              <span className="tabular-nums font-medium text-[#0F172A]">
+                                {formatMoney(c.amount, 'INR')}
                               </span>
-                              <span className="text-[10px] text-slate-400 font-mono">({c.account?.code})</span>
+                              <span className="text-[11px] font-medium text-[#64748B]">Cr</span>
+                              <span className="text-[11px] text-[#64748B] code-mono">({c.account?.code})</span>
                             </div>
                           ))}
                         </div>

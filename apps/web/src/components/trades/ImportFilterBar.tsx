@@ -34,10 +34,10 @@ export function ImportFilterBar({
   resetPage,
 }: ImportFilterBarProps) {
   return (
-    <div className="card p-4 bg-white border border-border-light shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="p-3 bg-white border border-[#E2E8F0] rounded-[12px] flex flex-col md:flex-row md:items-center justify-between gap-3">
       {/* Search Bar with Column Selector */}
       <div className="flex items-center gap-2 flex-1 max-w-xl">
-        <div className="flex items-center bg-white border border-border-medium rounded-lg shadow-2xs hover:border-(--color-border-focus) focus-within:border-(--color-border-focus) focus-within:ring-2 focus-within:ring-(--color-leaf)/15 transition-all w-full">
+        <div className="flex items-center bg-white border border-[#E2E8F0] rounded-[8px] focus-within:border-[#2358D5] focus-within:ring-2 focus-within:ring-[#2358D5]/20 transition-colors w-full">
           {/* Column Select Dropdown */}
           <div className="w-36.25 shrink-0 border-r border-border-light">
             <UniversalDropdown
@@ -67,9 +67,10 @@ export function ImportFilterBar({
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="text"
+              data-table-filter-input="true"
               placeholder={
                 searchColumn === 'ALL'
-                  ? 'Search all columns (OR via comma/space: e.g. TCS, INFY)...'
+                  ? 'Filter rows…'
                   : `Search in ${
                       searchColumn === 'clientCode'
                         ? 'Client'

@@ -5,7 +5,11 @@ import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { UniversalFileUploader } from '../ui/UniversalFileUploader';
 import { notify } from '../../utils/toastNotify';
-import { ArrowLeft, RefreshCw, FileSpreadsheet, AlertCircle, CheckCircle, AlertTriangle, UploadCloud } from 'lucide-react';
+import { ArrowLeft, RefreshCw, FileSpreadsheet, AlertCircle, CheckCircle, AlertTriangle, UploadCloud, Check } from 'lucide-react';
+import { KpiCard } from '../ui/KpiCard';
+import { Button } from '../ui/button';
+import { Badge } from '../ui/badge';
+import { cn } from '../../utils/cn';
 import {
   parseTradeFile,
   parseTradesWithDynamicTemplate,
@@ -276,7 +280,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     }
   };
 
-  const handleRevalidateAll = async () => {
+  const handleRevalidateAll = async (silent = false) => {
     setIsValidatingMasterData(true);
     try {
       const [exRes, brRes, clRes, scRes, curRes, brkRes] = await Promise.all([
@@ -296,12 +300,22 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
       if (brkRes.ok) setBrokerages(await brkRes.json());
 
       if (!isDubaiImport) {
-        handleRevalidate();
+        await handleRevalidate(silent);
       }
-      notify.success('Validation Updated', { description: 'Database validation checks updated.' });
+      if (!silent) {
+        notify.success('Validation updated', {
+          id: 'trade-import-revalidate',
+          description: 'Database validation checks refreshed.',
+        });
+      }
     } catch (err) {
       console.error('Failed to revalidate master data:', err);
-      notify.error('Validation Check Failed', { description: 'Failed to rerun checks.' });
+      if (!silent) {
+        notify.error('Validation check failed', {
+          id: 'trade-import-revalidate',
+          description: 'Failed to rerun checks.',
+        });
+      }
     } finally {
       setIsValidatingMasterData(false);
     }
@@ -456,22 +470,21 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     setFileName(name);
     setFileValidationError(null);
 
-    // ── Auto-Detect Template if in AUTO mode ──
+    // ── Auto-Detect Template if in AUTO mode (single toast strategy — no storm) ──
     let activeTemplate = tradeTemplates.find((t) => t.code === selectedTemplateCode);
     let activeCode = selectedTemplateCode;
+    let detectedName: string | null = null;
     if (selectedTemplateCode === 'AUTO') {
       const matched = detectFileTemplate(content, tradeTemplates);
       if (matched) {
         activeTemplate = matched;
         activeCode = matched.code;
+        detectedName = matched.name;
         setSelectedTemplateCode(matched.code);
         setDetectedTemplate(matched);
         if (matched.code === 'DUBAI_FNO_TRADE' || matched.code === 'ELEC_TRADE') {
           setSelectedImportType('dubai_trade_fno');
         }
-        notify.info('Template Auto-Detected', {
-          description: `Using template: ${matched.name}`,
-        });
       } else {
         activeTemplate = tradeTemplates[0];
         activeCode = tradeTemplates[0]?.code || 'DUBAI_FNO_TRADE';
@@ -483,7 +496,8 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     const validation = validateTradeImportFile(content, activeTemplate);
     if (!validation.isValid) {
       setFileValidationError(validation);
-      notify.error(validation.isCrossFileMismatch ? 'Wrong File Uploaded' : 'Invalid Trade File Format', {
+      notify.error(validation.isCrossFileMismatch ? 'Wrong file uploaded' : 'Invalid trade file format', {
+        id: 'trade-import-upload',
         description: validation.errors[0] || 'File format does not match Trade file schema.',
         duration: 8000,
       });
@@ -524,12 +538,16 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
         setDubaiDebugSample(tradeResult.debugSampleCsv || '');
         setDubaiCurrentPage(1);
         setStep('PREVIEW');
-        const skipMsg = tradeResult.skippedOptionsCount ? ` (${tradeResult.skippedOptionsCount.toLocaleString()} Options trades excluded)` : '';
-        notify.success('Trades Parsed', { description: `Successfully parsed ${tradeResult.trades.length.toLocaleString()} Futures trades.${skipMsg}` });
+        const skipMsg = tradeResult.skippedOptionsCount ? ` · ${tradeResult.skippedOptionsCount.toLocaleString()} options skipped` : '';
+        const tplMsg = detectedName ? ` · ${detectedName}` : '';
+        notify.success(`Parsed ${tradeResult.trades.length.toLocaleString()} trades`, {
+          id: 'trade-import-upload',
+          description: `Ready for review${tplMsg}${skipMsg}.`,
+        });
 
         setIsValidatingMasterData(true);
         setTimeout(async () => {
-          await handleRevalidateAll();
+          await handleRevalidateAll(true);
         }, 100);
 
         if (tradeResult.debugSampleCsv) {
@@ -580,7 +598,6 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
       setPreviewRows(instantPreview);
       setNormalizedRows(instantPreview);
       setStep('PREVIEW');
-      notify.success('Trades Parsed', { description: `Parsed ${parseResult.trades.length} rows. Validating against database…` });
 
       const previewRes = await apiFetch('/trade-import/preview', {
         method: 'POST',
@@ -597,7 +614,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
       const deselectedPreview = previewData.map((r: any) => ({ ...r, selected: false }));
       setPreviewRows(deselectedPreview);
       setNormalizedRows(deselectedPreview);
-      notify.success('Validation Complete', { description: 'All trade records checked against master data.' });
+      notify.success(`Parsed & validated ${parseResult.trades.length.toLocaleString()} trades`, {
+        id: 'trade-import-upload',
+        description: detectedName ? `Template: ${detectedName}.` : 'All records checked against master data.',
+      });
     } catch (err: any) {
       notify.error('Upload Error', { description: err.message || 'Error uploading file' });
       if (step === 'UPLOAD') {
@@ -608,7 +628,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     }
   };
 
-  const handleRevalidate = async () => {
+  const handleRevalidate = async (silent = false) => {
     if (previewRows.length === 0) return;
     setIsProcessing(true);
     try {
@@ -656,9 +676,19 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
           selected: selectionMap.get(r.uniqueTradeId || r.tradeNumber) || false,
         }));
       });
-      notify.success('Validation Updated', { description: 'Validation updated with latest database records.' });
+      if (!silent) {
+        notify.success('Validation updated', {
+          id: 'trade-import-revalidate',
+          description: 'Validation updated with latest database records.',
+        });
+      }
     } catch (err: any) {
-      notify.error('Re-validation Failed', { description: err.message || 'Error re-validating trades' });
+      if (!silent) {
+        notify.error('Re-validation failed', {
+          id: 'trade-import-revalidate',
+          description: err.message || 'Error re-validating trades',
+        });
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -873,11 +903,48 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
 
   const invalidDubaiRowsCount = activeDubaiRows.length - validDubaiRowsCount;
 
+  const currentStepIndex =
+    step === 'UPLOAD' ? 0 : step === 'PREVIEW' ? (isProcessing ? 3 : 2) : 4;
+  const STEPS = ['Upload', 'Map', 'Review', 'Commit'];
+
   return (
-    <div className="p-2 md:p-4 max-w-full mx-auto space-y-5">
-      {/* Action Bar for Preview Step: Compact Control Bar with File Pill, Inline Change File, Broker Switcher, and Actions */}
+    <div className="max-w-full mx-auto space-y-4">
+      {/* 4-Step Indicator */}
+      <ol className="flex items-center gap-2 px-3.5 py-2.5 bg-white border border-[#E2E8F0] rounded-[12px] text-[12px] select-none overflow-x-auto">
+        {STEPS.map((label, idx) => {
+          const isDone = idx < currentStepIndex;
+          const isActive = idx === currentStepIndex || (step === 'PREVIEW' && idx === 1 && isValidatingMasterData);
+          return (
+            <li key={label} className="flex items-center gap-2 shrink-0">
+              <span
+                className={cn(
+                  'w-5 h-5 rounded-full text-[11px] font-semibold inline-flex items-center justify-center tabular-nums',
+                  isDone
+                    ? 'bg-[#067647] text-white'
+                    : isActive
+                      ? 'bg-[#2358D5] text-white'
+                      : 'bg-[#F1F5F9] text-[#64748B]'
+                )}
+              >
+                {isDone ? <Check className="w-3 h-3" /> : idx + 1}
+              </span>
+              <span
+                className={cn(
+                  'font-medium',
+                  isActive ? 'text-[#0F172A] font-semibold' : isDone ? 'text-[#067647]' : 'text-[#64748B]'
+                )}
+              >
+                {label}
+              </span>
+              {idx < STEPS.length - 1 && <span className="w-6 h-px bg-[#E2E8F0] mx-1" />}
+            </li>
+          );
+        })}
+      </ol>
+
+      {/* File & Broker Context Bar for Preview Step (primary actions moved to sticky bottom bar) */}
       {step === 'PREVIEW' && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 bg-white rounded-[12px] border border-[#E2E8F0]">
           <input
             ref={reuploadInputRef}
             type="file"
@@ -889,114 +956,53 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
               e.target.value = '';
             }}
           />
-          {/* Left: Active File Pill + Inline Change File */}
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-slate-50 rounded-full border border-slate-200/80 text-xs">
-              <FileSpreadsheet className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />
-              <span className="font-mono font-bold text-slate-900 truncate max-w-[180px]" title={fileName}>
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[#F8FAFC] rounded-[8px] border border-[#E2E8F0] text-[12px]">
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#475569] shrink-0" />
+              <span className="font-mono font-medium text-[#0F172A] truncate max-w-[180px]" title={fileName}>
                 {fileName}
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-slate-600 font-semibold">
+              <span className="text-[#CBD5E1]">·</span>
+              <span className="text-[#64748B] tabular-nums">
                 {(isDubaiImport ? dubaiPreviewRows.length : parsedTrades.length).toLocaleString()} rows
               </span>
             </div>
-            <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 text-[11px]">
+            <Badge variant="category">
               {detectedTemplate?.name || tradeTemplates.find((t) => t.code === selectedTemplateCode)?.name || (isDubaiImport ? 'Dubai F&O' : 'Standard')}
-              {detectedTemplate && (
-                <span className="text-[9px] bg-emerald-200/70 text-emerald-800 font-semibold px-1.5 rounded-full">
-                  Auto
-                </span>
-              )}
-            </span>
-            <button
+            </Badge>
+            <Button
               type="button"
-              onClick={() => reuploadInputRef.current?.click()}
+              variant="secondary"
+              size="sm"
               disabled={isProcessing}
-              className="h-7 px-2.5 rounded-full text-[11px] font-semibold text-[#2652C8] bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1 cursor-pointer"
-              title="Upload a different file without canceling"
+              onClick={() => reuploadInputRef.current?.click()}
+              icon={<UploadCloud className="w-3.5 h-3.5" />}
             >
-              <UploadCloud className="w-3 h-3" />
-              <span>Change File</span>
-            </button>
+              Change file
+            </Button>
           </div>
 
-          {/* Center: Inline Broker Selector Dropdown for Processed Data */}
-          <div className="flex items-center gap-2 bg-slate-50/90 px-3 py-1.5 rounded-xl border border-slate-200/90 shadow-2xs">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+          <div className="flex items-center gap-2">
+            <span className="text-[12px] font-medium text-[#475569] whitespace-nowrap">
               Broker:
             </span>
-            <div className="w-48 sm:w-56">
+            <div className="w-52">
               <UniversalDropdown
                 value={selectedBrokerId}
                 loading={isLoadingBrokers}
                 options={brokers.map((b) => ({
                   value: b.id,
-                  label: `${b.name} (${b.code})`,
+                  label: b.name || b.code,
+                  sublabel: b.code,
                 }))}
-                onChange={(val) => {
-                  setSelectedBrokerId(val);
-                  notify.success('Broker Updated', { description: 'Target broker updated for this import.' });
-                }}
-                placeholder="Select Broker..."
+                onChange={(val) => setSelectedBrokerId(val)}
+                placeholder="Select broker…"
                 disabled={isProcessing || isLoadingBrokers}
                 onAddClick={() => setShowBrokerModal(true)}
-                addLabel="Add Broker"
+                addLabel="Add broker"
+                triggerClassName="h-[32px] min-h-[32px] text-[12px]"
               />
             </div>
-          </div>
-
-          {/* Right: Cancel & Import Action Buttons */}
-          <div className="flex items-center gap-2 self-end lg:self-auto shrink-0">
-            <button
-              onClick={handleReset}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer shadow-2xs active:scale-95"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-slate-400" />
-              <span>Cancel</span>
-            </button>
-            {isDubaiImport ? (
-              <button
-                onClick={handleConfirmDubaiImport}
-                disabled={isProcessing || selectedValidDubaiCount === 0}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#2652C8] hover:bg-[#1E40AF] text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isProcessing ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Importing…</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle className="w-4 h-4" />
-                    <span>Import {selectedValidDubaiCount.toLocaleString()} Selected Trades</span>
-                  </>
-                )}
-              </button>
-            ) : (
-              <button
-                onClick={handleConfirmImport}
-                disabled={validRowsCount === 0 || isProcessing || isValidating}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#2652C8] hover:bg-[#1E40AF] text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isProcessing ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Importing…</span>
-                  </>
-                ) : isValidating ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Validating…</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle className="w-4 h-4" />
-                    <span>Import {validRowsCount.toLocaleString()} Valid Trades</span>
-                  </>
-                )}
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -1085,104 +1091,58 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
         </div>
       )}
 
-      {/* Step = PREVIEW Executive KPI Stat Strip (Dashboard Double-Bezel Architecture) */}
+      {/* Step = PREVIEW Clickable KPI Stat Strip (acts as status filters) */}
       {step === 'PREVIEW' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Card 1: Total Trades in File */}
-          <div className="bg-slate-100/70 p-1.5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-xs transition-all">
-            <div className="bg-white p-4 rounded-[calc(1rem-0.375rem)] border border-slate-100 flex items-center justify-between h-full">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Total File Trades
-                </div>
-                <div className="text-2xl font-extrabold font-mono text-slate-900 mt-1">
-                  {(isDubaiImport ? dubaiPreviewRows.length : parsedTrades.length).toLocaleString()}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-1 font-medium">
-                  {isDubaiImport ? (
-                    <span>
-                      <strong className="text-slate-800 font-semibold">{activeDubaiRows.length}</strong> active •{' '}
-                      <strong className="text-rose-600 font-semibold">{dubaiPreviewRows.length - activeDubaiRows.length}</strong> excluded (X)
-                    </span>
-                  ) : (
-                    <span className="truncate max-w-[160px] inline-block font-mono">{fileName}</span>
-                  )}
-                </div>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200/70 flex items-center justify-center text-[#2652C8]">
-                <FileSpreadsheet className="w-5 h-5 stroke-[2]" />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Valid & Ready */}
-          <div className="bg-slate-100/70 p-1.5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-xs transition-all">
-            <div className="bg-white p-4 rounded-[calc(1rem-0.375rem)] border border-slate-100 flex items-center justify-between h-full">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
-                  Valid &amp; Ready
-                </div>
-                <div className="text-2xl font-extrabold font-mono text-emerald-700 mt-1">
-                  {(isDubaiImport ? validDubaiRowsCount : validFuturesCount).toLocaleString()}
-                </div>
-                <div className="text-[11px] text-emerald-600/90 mt-1 font-medium">
-                  Ready for ledger commit
-                </div>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-600">
-                <CheckCircle className="w-5 h-5 stroke-[2.2]" />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Unmapped Entities */}
-          <div className="bg-slate-100/70 p-1.5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-xs transition-all">
-            <div className="bg-white p-4 rounded-[calc(1rem-0.375rem)] border border-slate-100 flex items-center justify-between h-full">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600">
-                  Unmapped Entities
-                </div>
-                <div className="text-2xl font-extrabold font-mono text-amber-700 mt-1">
-                  {(isDubaiImport ? invalidDubaiRowsCount : invalidFuturesCount).toLocaleString()}
-                </div>
-                <div className="text-[11px] text-amber-700/80 mt-1 font-medium">
-                  Requires client / script mapping
-                </div>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-600">
-                <AlertTriangle className="w-5 h-5 stroke-[2.2]" />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 4: Database Validation Status */}
-          <div className="bg-slate-100/70 p-1.5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-xs transition-all">
-            <div className="bg-white p-4 rounded-[calc(1rem-0.375rem)] border border-slate-100 flex items-center justify-between h-full">
-              <div className="space-y-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Database Check
-                </div>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className={`w-2 h-2 rounded-full ${isValidatingMasterData ? 'bg-amber-400 animate-ping' : 'bg-emerald-500'}`} />
-                  <span className="text-sm font-bold text-slate-900">
-                    {isValidatingMasterData ? 'Verifying DB...' : 'Up to Date'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleRevalidateAll}
-                  disabled={isValidatingMasterData}
-                  className="text-[11px] font-semibold text-[#2652C8] hover:text-[#1F42A3] inline-flex items-center gap-1.5 cursor-pointer transition-colors mt-0.5"
-                >
-                  <RefreshCw className={`w-3 h-3 ${isValidatingMasterData ? 'animate-spin' : ''}`} />
-                  <span>Rerun Checks</span>
-                </button>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-500">
-                <RefreshCw className="w-5 h-5" />
-              </div>
-            </div>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <KpiCard
+            label="Total trades"
+            value={(isDubaiImport ? dubaiPreviewRows.length : parsedTrades.length).toLocaleString()}
+            active={statusFilter === 'ALL'}
+            onClick={() => {
+              setStatusFilter('ALL');
+              setShowValidOnly(false);
+              setDubaiCurrentPage(1);
+            }}
+            icon={<FileSpreadsheet className="w-4 h-4" />}
+            subtext={
+              isDubaiImport
+                ? `${activeDubaiRows.length} active · ${dubaiPreviewRows.length - activeDubaiRows.length} excluded`
+                : 'Click to show all rows'
+            }
+          />
+          <KpiCard
+            label="Valid & ready"
+            value={(isDubaiImport ? validDubaiRowsCount : validFuturesCount).toLocaleString()}
+            active={statusFilter === 'VALID'}
+            onClick={() => {
+              setStatusFilter('VALID');
+              setShowValidOnly(false);
+              setDubaiCurrentPage(1);
+            }}
+            icon={<CheckCircle className="w-4 h-4 text-[#067647]" />}
+            subtext="Click to filter valid rows"
+          />
+          <KpiCard
+            label="Unmapped / invalid"
+            value={(isDubaiImport ? invalidDubaiRowsCount : invalidFuturesCount).toLocaleString()}
+            active={statusFilter === 'INVALID'}
+            onClick={() => {
+              setStatusFilter('INVALID');
+              setShowValidOnly(false);
+              setDubaiCurrentPage(1);
+            }}
+            icon={<AlertTriangle className="w-4 h-4 text-[#93370D]" />}
+            subtext="Requires client or script mapping"
+          />
+          <KpiCard
+            label="Database check"
+            value={isValidatingMasterData ? 'Verifying…' : 'Up to date'}
+            onClick={() => {
+              if (!isValidatingMasterData) handleRevalidateAll(false);
+            }}
+            icon={<RefreshCw className={cn('w-4 h-4', isValidatingMasterData && 'animate-spin')} />}
+            subtext="Click to rerun checks"
+          />
         </div>
       )}
 
@@ -1287,6 +1247,72 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
           onReset={handleReset}
           onBack={onBack}
         />
+      )}
+
+      {/* Sticky Bottom Action Bar for Preview Step */}
+      {step === 'PREVIEW' && (
+        <div className="sticky bottom-0 z-20 -mx-1 px-4 py-3 bg-white border border-[#E2E8F0] rounded-[12px] shadow-[0_-4px_16px_rgba(15,23,42,0.06)] flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[12.5px] text-[#475569] tabular-nums">
+            {isDubaiImport ? (
+              <>
+                <strong className="font-semibold text-[#0F172A]">
+                  {selectedValidDubaiCount.toLocaleString()}
+                </strong>{' '}
+                of {activeDubaiRows.length.toLocaleString()} trades selected
+              </>
+            ) : (
+              <>
+                <strong className="font-semibold text-[#0F172A]">
+                  {validRowsCount.toLocaleString()}
+                </strong>{' '}
+                valid of {futureRows.length.toLocaleString()} futures rows
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={handleReset}
+              disabled={isProcessing}
+              icon={<ArrowLeft className="w-3.5 h-3.5" />}
+            >
+              Cancel
+            </Button>
+            {isDubaiImport ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                loading={isProcessing}
+                loadingText="Importing…"
+                disabled={selectedValidDubaiCount === 0}
+                disabledReason={
+                  selectedValidDubaiCount === 0 ? 'Select at least one valid trade' : undefined
+                }
+                onClick={handleConfirmDubaiImport}
+                icon={<CheckCircle className="w-4 h-4" />}
+              >
+                Import {selectedValidDubaiCount.toLocaleString()} of {activeDubaiRows.length.toLocaleString()}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                loading={isProcessing || isValidating}
+                loadingText={isValidating ? 'Validating…' : 'Importing…'}
+                disabled={validRowsCount === 0}
+                disabledReason={validRowsCount === 0 ? 'No valid trades to import' : undefined}
+                onClick={handleConfirmImport}
+                icon={<CheckCircle className="w-4 h-4" />}
+              >
+                Import {validRowsCount.toLocaleString()} valid trades
+              </Button>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Entity Creation Modals */}

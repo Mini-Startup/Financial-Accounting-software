@@ -23,12 +23,14 @@ import {
 } from './types';
 import {
   formatDateToDDMMYY,
+  formatDateToDDMMMYYYY,
   parseDateBoundary,
   getEffectiveMarketLot,
   resolveMarketLotWithFallback,
   roundTo,
   determineBalanceType,
 } from './utils';
+import type { ClosingRateFreshnessResponse } from './types';
 import { deriveSecurityName } from '../settlement/utils';
 
 /**
@@ -234,6 +236,9 @@ export class ReportsService {
       let grpTotalUnits = 0;
       let grpMarketValue = 0;
       let grpUnrealizedPnL = 0;
+      let grpMissingOpenRates = 0;
+      let grpPricedOpenCount = 0;
+      let grpFlatCount = 0;
 
       for (const [secKeyStr, pTrades] of Array.from(positionMap.entries())) {
         const sampleTrade = pTrades[0];
@@ -303,20 +308,26 @@ export class ReportsService {
 
         // Market Value (Exposure) & Total Profit/Loss
         // - Flat positions (netQty === 0) contribute 0 to Exposure/+Expo/-Expo,
-        //   but still realize Profit/Loss = sellValue - buyValue!
+        //   but still realize Profit/Loss = sellValue - buyValue.
         // - Open positions with closing rate use universal P&L: (sellValue - buyValue) + (netQty * marketLot * closingRate).
-        let marketValue = 0;
-        let unrealizedPnL = 0;
+        // - Open positions missing closing rate return null for marketValue/unrealizedPnL + isValuationPending: true.
+        const isValuationPending = isMissingRate && netQty !== 0;
+        let marketValue: number | null = null;
+        let unrealizedPnL: number | null = null;
 
         if (netQty === 0) {
           marketValue = 0;
           unrealizedPnL = roundTo(sellValue - buyValue, 2);
+          grpFlatCount++;
         } else if (!isMissingRate && closingRate !== null) {
           marketValue = roundTo(totalUnits * closingRate, 2);
           unrealizedPnL = roundTo(sellValue - buyValue + netQty * marketLot * closingRate, 2);
+          grpPricedOpenCount++;
+        } else {
+          grpMissingOpenRates++;
         }
 
-        const mtmDiff = closingRate !== null ? roundTo(closingRate - netAvgRate, 4) : 0;
+        const mtmDiff = closingRate !== null ? roundTo(closingRate - netAvgRate, 4) : null;
 
         positions.push({
           securityName: rawSecName,
@@ -344,6 +355,7 @@ export class ReportsService {
           marketValue,
           unrealizedPnL,
           isMissingRate,
+          isValuationPending,
           clientId: sampleTrade.accountId,
           clientCode: sampleAccount?.code || 'N/A',
           clientName: sampleAccount?.name || 'Unnamed Client',
@@ -353,8 +365,8 @@ export class ReportsService {
         grpSellQty += sellQty;
         grpNetQty += netQty;
         grpTotalUnits += totalUnits;
-        grpMarketValue += marketValue;
-        grpUnrealizedPnL += unrealizedPnL;
+        if (marketValue !== null) grpMarketValue += marketValue;
+        if (unrealizedPnL !== null) grpUnrealizedPnL += unrealizedPnL;
       }
 
       // Sort positions: primary name ascending, then expiry descending
@@ -386,12 +398,20 @@ export class ReportsService {
       const accountBal = grp.category === 'SCRIPT' ? 0 : roundTo(baseOpeningBal + ledgerNet, 2);
 
       const positiveExposure = positions
-        .filter((p) => p.netQty > 0)
-        .reduce((sum, p) => sum + p.marketValue, 0);
+        .filter((p) => p.netQty > 0 && p.marketValue !== null)
+        .reduce((sum, p) => sum + (p.marketValue ?? 0), 0);
       const negativeExposure = positions
-        .filter((p) => p.netQty < 0)
-        .reduce((sum, p) => sum + p.marketValue, 0);
-      const totalExposure = positiveExposure + negativeExposure;
+        .filter((p) => p.netQty < 0 && p.marketValue !== null)
+        .reduce((sum, p) => sum + (p.marketValue ?? 0), 0);
+      const isGrpValuationPending = grpMissingOpenRates > 0;
+      const grpTotalExposure: number | null =
+        grpMissingOpenRates > 0 && grpPricedOpenCount === 0
+          ? null
+          : roundTo(positiveExposure + negativeExposure, 2);
+      const grpTotalPnl: number | null =
+        grpMissingOpenRates > 0 && grpPricedOpenCount === 0 && grpFlatCount === 0
+          ? null
+          : roundTo(grpUnrealizedPnL, 2);
 
       const groupLotSize = grp.category === 'SCRIPT' ? (grp.trades[0]?.script?.lotSize || 1) : undefined;
 
@@ -407,21 +427,27 @@ export class ReportsService {
           netQty: roundTo(grpNetQty, 2),
           netLot: roundTo(grpNetQty, 2),
           totalUnits: roundTo(grpTotalUnits, 2),
-          marketValue: roundTo(totalExposure, 2),
-          unrealizedPnL: roundTo(grpUnrealizedPnL, 2),
+          marketValue: grpTotalExposure,
+          unrealizedPnL: grpTotalPnl,
+          missingClosingRatesCount: grpMissingOpenRates,
+          isValuationPending: isGrpValuationPending,
         },
         positions,
         financialSummary: {
-          exposure: roundTo(totalExposure, 2),
+          exposure: grpTotalExposure,
           positiveExposure: roundTo(positiveExposure, 2),
           negativeExposure: roundTo(negativeExposure, 2),
           netQ: roundTo(grpNetQty, 2),
-          totalMtm: roundTo(grpUnrealizedPnL, 2),
+          totalMtm: grpTotalPnl,
           totalMargin: 0,
           accountBalance: accountBal,
-          outstanding: grp.category === 'SCRIPT'
-            ? roundTo(grpUnrealizedPnL, 2)
-            : roundTo(accountBal + grpUnrealizedPnL, 2),
+          outstanding:
+            grpTotalPnl === null
+              ? null
+              : grp.category === 'SCRIPT'
+              ? grpTotalPnl
+              : roundTo(accountBal + grpTotalPnl, 2),
+          isValuationPending: isGrpValuationPending,
         },
       });
     }
@@ -441,16 +467,33 @@ export class ReportsService {
     let totalShortContracts = 0;
     let totalNotionalMarketValue = 0;
     let totalUnrealizedPnL = 0;
+    let pricedOpenPositionsCount = 0;
+    let flatPositionsCount = 0;
 
     for (const g of resultGroups) {
       for (const p of g.positions) {
         totalOpenContracts += Math.abs(p.netQty);
         if (p.netQty > 0) totalLongContracts += p.netQty;
         if (p.netQty < 0) totalShortContracts += Math.abs(p.netQty);
-        totalNotionalMarketValue += p.marketValue;
-        totalUnrealizedPnL += p.unrealizedPnL;
+        if (p.netQty === 0) {
+          flatPositionsCount++;
+        } else if (!p.isMissingRate) {
+          pricedOpenPositionsCount++;
+        }
+        if (p.marketValue !== null) totalNotionalMarketValue += p.marketValue;
+        if (p.unrealizedPnL !== null) totalUnrealizedPnL += p.unrealizedPnL;
       }
     }
+
+    const isSummaryValuationPending = missingClosingRatesCount > 0;
+    const summaryNotional: number | null =
+      missingClosingRatesCount > 0 && pricedOpenPositionsCount === 0
+        ? null
+        : roundTo(totalNotionalMarketValue, 2);
+    const summaryPnL: number | null =
+      missingClosingRatesCount > 0 && pricedOpenPositionsCount === 0 && flatPositionsCount === 0
+        ? null
+        : roundTo(totalUnrealizedPnL, 2);
 
     let openTradesMinDate: string | null = null;
     let openTradesMaxDate: string | null = null;
@@ -480,9 +523,11 @@ export class ReportsService {
         totalOpenContracts: roundTo(totalOpenContracts, 2),
         totalLongContracts: roundTo(totalLongContracts, 2),
         totalShortContracts: roundTo(totalShortContracts, 2),
-        totalNotionalMarketValue: roundTo(totalNotionalMarketValue, 2),
-        totalUnrealizedPnL: roundTo(totalUnrealizedPnL, 2),
+        totalNotionalMarketValue: summaryNotional,
+        totalUnrealizedPnL: summaryPnL,
         missingClosingRatesCount,
+        pricedOpenPositionsCount,
+        isValuationPending: isSummaryValuationPending,
       },
       groups: resultGroups,
       lotFallbackScripts: Array.from(lotFallbackScripts),
@@ -490,6 +535,104 @@ export class ReportsService {
       availableClosingRateDates,
       openTradesMinDate,
       openTradesMaxDate,
+    };
+  }
+
+  /**
+   * Lightweight closing-rate freshness check for Dashboard & Open Position status pills.
+   * Uses the same matching rule as getNetPosition (closing rates on or after asOfDate UTC start).
+   */
+  static async getClosingRateFreshness(asOfDate?: string): Promise<ClosingRateFreshnessResponse> {
+    const asOfBoundary = parseDateBoundary(asOfDate, true) || new Date();
+    const asOfStart = new Date(asOfBoundary);
+    asOfStart.setUTCHours(0, 0, 0, 0);
+
+    const [openTrades, totalClosingRates, latestRate, activeClosingRates] = await Promise.all([
+      prisma.trade.findMany({
+        where: {
+          settlementId: null,
+          isDeleted: false,
+          tradeType: { not: 'SETTLEMENT' },
+          tradeDate: { lte: asOfBoundary },
+        },
+        select: {
+          accountId: true,
+          exchangeId: true,
+          securityName: true,
+          expiry: true,
+          quantity: true,
+          transactionType: true,
+          script: { select: { shortName: true } },
+        },
+      }),
+      prisma.closingRate.count({ where: { isDeleted: false } }),
+      prisma.closingRate.findFirst({
+        where: { isDeleted: false },
+        orderBy: { rateDate: 'desc' },
+        select: { rateDate: true },
+      }),
+      prisma.closingRate.findMany({
+        where: { rateDate: { gte: asOfStart }, isDeleted: false },
+        select: { exchangeId: true, securityName: true },
+      }),
+    ]);
+
+    const rateKeySet = new Set<string>();
+    for (const cr of activeClosingRates) {
+      if (!cr.securityName) continue;
+      const secUpper = cr.securityName.trim().toUpperCase();
+      rateKeySet.add(`${cr.exchangeId}_${secUpper}`);
+      rateKeySet.add(secUpper);
+    }
+
+    // Aggregate net qty per (accountId, exchangeId, securityName)
+    const positionMap = new Map<string, { exchangeId: string; secUpper: string; netQty: number }>();
+    for (const t of openTrades) {
+      const rawSecName = (t.securityName || `${t.script?.shortName || 'SEC'}_${t.expiry || ''}`).trim();
+      const secUpper = rawSecName.toUpperCase();
+      const posKey = `${t.accountId}__${t.exchangeId}__${secUpper}`;
+      let entry = positionMap.get(posKey);
+      if (!entry) {
+        entry = { exchangeId: t.exchangeId, secUpper, netQty: 0 };
+        positionMap.set(posKey, entry);
+      }
+      entry.netQty += t.transactionType === 'BUY' ? Number(t.quantity) : -Number(t.quantity);
+    }
+
+    let openPositionsCount = 0;
+    let pricedOpenPositionsCount = 0;
+    let missingClosingRatesCount = 0;
+
+    for (const pos of Array.from(positionMap.values())) {
+      if (Math.abs(pos.netQty) < 0.0001) continue;
+      openPositionsCount++;
+      const hasRate =
+        rateKeySet.has(`${pos.exchangeId}_${pos.secUpper}`) || rateKeySet.has(pos.secUpper);
+      if (hasRate) pricedOpenPositionsCount++;
+      else missingClosingRatesCount++;
+    }
+
+    let status: ClosingRateFreshnessResponse['status'];
+    if (totalClosingRates === 0) {
+      status = 'NO_RATES';
+    } else if (openPositionsCount === 0) {
+      status = 'NO_OPEN_POSITIONS';
+    } else if (missingClosingRatesCount === 0) {
+      status = 'READY';
+    } else if (pricedOpenPositionsCount === 0) {
+      status = 'MISSING';
+    } else {
+      status = 'PARTIAL';
+    }
+
+    return {
+      totalClosingRates,
+      latestClosingRateDate: latestRate?.rateDate ? formatDateToDDMMMYYYY(latestRate.rateDate) : null,
+      latestClosingRateDateISO: latestRate?.rateDate ? latestRate.rateDate.toISOString().split('T')[0] : null,
+      openPositionsCount,
+      pricedOpenPositionsCount,
+      missingClosingRatesCount,
+      status,
     };
   }
 
@@ -741,10 +884,11 @@ export class ReportsService {
     const brokerRows: SettlementSummaryBrokerRow[] = [];
 
     for (const ba of Array.from(brokerAcc.values())) {
-      // Exchange clearing position: BUY is positive (Firm owes broker), SELL is negative
+      // Exchange clearing position: BUY is positive (Firm owes broker), SELL is negative.
+      // Broker charges are owed BY the firm TO the broker, so they add to broker's Credit balance.
       const netTradingAmount = roundTo(ba.buyValue - ba.sellValue, 2);
       const charges = roundTo(ba.charges, 2);
-      const netAmount = roundTo(netTradingAmount - charges, 2);
+      const netAmount = roundTo(netTradingAmount + charges, 2);
       const type = determineBalanceType(netAmount);
 
       brokerTotalBuyVal += ba.buyValue;
@@ -808,16 +952,10 @@ export class ReportsService {
 
     // Equilibrium Verification Check:
     // Client Net + Broker Net + Firm Net Profit ≡ 0.00
-    // Because:
-    // Client Net = Client Gross PnL - Client Brokerage
-    // Broker Net = Broker Net Trading - Broker Charges
-    // Firm Net   = (Client Brokerage - Broker Charges) + -(Client Gross PnL + Broker Net Trading)
-    // Sum = Client Gross PnL - Client Brokerage + Broker Net Trading - Broker Charges
-    //     + Client Brokerage - Broker Charges - Client Gross PnL - Broker Net Trading
-    //     = -2 * Broker Charges ... wait! Let's check sign consistency:
-    // If Broker Net is Cr (firm owes broker netTrading + charges, or netTrading - charges?):
-    // If firm pays charges to broker, firm net expense is Broker Charges.
-    // So Client Net + Broker Net + Firm Profit must balance to 0.00!
+    // Client Net  = Client Gross PnL - Client Brokerage
+    // Broker Net  = Broker Net Trading + Broker Charges
+    // Firm Profit = (Client Brokerage - Broker Charges) - (Client Gross PnL + Broker Net Trading)
+    // Sum         ≡ 0.00
     const imbalanceDelta = roundTo(clientNetTotal + brokerNetTotal + firmNetRealizedProfit, 2);
     const isBalanced = Math.abs(imbalanceDelta) < 0.01;
 

@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
+import Link from 'next/link';
+import { RefreshCw, ArrowRight } from 'lucide-react';
+import { notify } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDisplayDate, getLocalISODate } from '@/utils/formatters';
 import { ReportHeader } from '@/components/reports/ReportHeader';
 import { MarketLotFallbackAlert } from '@/components/reports/MarketLotFallbackAlert';
+import { Alert } from '@/components/ui/Alert';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ReportControlsBar } from '@/components/reports/ReportControlsBar';
 import { NetPositionCards } from '@/components/reports/NetPositionCards';
@@ -14,7 +16,6 @@ import { NetPositionTable } from '@/components/reports/NetPositionTable';
 import {
   downloadOpenPositionPdf,
   downloadOpenPositionCsv,
-  sortOpenPositionGroups,
 } from '@/lib/reports/openPositionExport';
 import { NetPositionReportResponse, GroupByDimension } from '@/components/reports/types';
 import { DropdownOption } from '@/components/ui/UniversalDropdown';
@@ -27,10 +28,7 @@ export default function NetPositionReportPage() {
   const [isTradeImportOpen, setIsTradeImportOpen] = useState(false);
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const [groupBy, setGroupBy] = useState<GroupByDimension>('CLIENT');
-  const [asOfDate, setAsOfDate] = useState<string>(() => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
-  });
+  const [asOfDate, setAsOfDate] = useState<string>(() => getLocalISODate());
   const [accountId, setAccountId] = useState<string>('');
   const [brokerId, setBrokerId] = useState<string>('');
   const [scriptId, setScriptId] = useState<string>('');
@@ -39,12 +37,10 @@ export default function NetPositionReportPage() {
   const [reportData, setReportData] = useState<NetPositionReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Filter options for dropdowns
   const [clientOptions, setClientOptions] = useState<DropdownOption[]>([]);
   const [brokerOptions, setBrokerOptions] = useState<DropdownOption[]>([]);
   const [scriptOptions, setScriptOptions] = useState<DropdownOption[]>([]);
 
-  // Fetch reference dropdown data on mount
   useEffect(() => {
     async function loadDropdowns() {
       try {
@@ -56,21 +52,26 @@ export default function NetPositionReportPage() {
         if (accRes.ok) {
           const accs = await accRes.json();
           if (Array.isArray(accs)) {
+            const isBrokerGroup = (a: any) => {
+              const g = String(a.group?.name || '').toUpperCase();
+              return g.includes('BROKER') || g.includes('CREDITOR');
+            };
+            // Fix B3: properly exclude broker accounts from client dropdown (removed `|| true`)
             const clients = accs
-              .filter((a: any) => a.group?.name?.toUpperCase()?.includes('CLIENT') || true)
+              .filter((a: any) => !isBrokerGroup(a))
               .map((a: any) => ({
                 value: a.id,
-                label: `${a.code} - ${a.name}`,
+                label: `${a.code} — ${a.name}`,
               }));
             setClientOptions(clients);
 
             const brokers = accs
-              .filter((a: any) => a.group?.name?.toUpperCase()?.includes('BROKER'))
+              .filter((a: any) => isBrokerGroup(a))
               .map((a: any) => ({
                 value: a.id,
-                label: `${a.code} - ${a.name}`,
+                label: `${a.code} — ${a.name}`,
               }));
-            setBrokerOptions(brokers.length > 0 ? brokers : clients);
+            setBrokerOptions(brokers);
           }
         }
 
@@ -94,7 +95,6 @@ export default function NetPositionReportPage() {
 
   const abortRef = useRef<AbortController | null>(null);
 
-  // Fetch report data
   const fetchReport = useCallback(async () => {
     if (abortRef.current) {
       abortRef.current.abort();
@@ -102,7 +102,6 @@ export default function NetPositionReportPage() {
     const controller = new AbortController();
     abortRef.current = controller;
 
-    setReportData(null);
     setIsLoading(true);
     try {
       const params = new URLSearchParams();
@@ -124,7 +123,7 @@ export default function NetPositionReportPage() {
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
-      toast.error('Failed to load Open Position Report', {
+      notify.error('Failed to load Open Position Report', {
         description: (err as Error).message,
       });
     } finally {
@@ -141,7 +140,6 @@ export default function NetPositionReportPage() {
     };
   }, [fetchReport]);
 
-  // Client-side search filtering across groups and positions
   const filteredGroups = useMemo(() => {
     if (!reportData?.groups) return [];
     if (!searchTerm.trim()) return reportData.groups;
@@ -162,20 +160,16 @@ export default function NetPositionReportPage() {
         );
 
         if (matchingPositions.length > 0) {
-          return {
-            ...g,
-            positions: matchingPositions,
-          };
+          return { ...g, positions: matchingPositions };
         }
         return null;
       })
       .filter((g): g is typeof reportData.groups[0] => g !== null);
   }, [reportData, searchTerm]);
 
-  // Excel Export Handler
-  const handleExportCsv = async () => {
+  const handleExportExcel = async () => {
     if (!reportData || !reportData.groups) {
-      toast.error('No data available to export');
+      notify.error('No data available to export');
       return;
     }
 
@@ -184,7 +178,7 @@ export default function NetPositionReportPage() {
       groupBy,
       asOfDate,
     });
-    toast.success('Open Position Report exported to Excel (.xlsx)');
+    notify.success('Open Position Report exported to Excel');
   };
 
   const handlePreviewReport = () => {
@@ -200,7 +194,7 @@ export default function NetPositionReportPage() {
 
   const handleExportPdf = () => {
     if (!reportData?.groups || reportData.groups.length === 0) {
-      toast.error('No position data available to export');
+      notify.error('No position data available to export');
       return;
     }
     downloadOpenPositionPdf({
@@ -209,11 +203,11 @@ export default function NetPositionReportPage() {
       asOfDate,
       grandTotals: {
         netQty: reportData.groups.reduce((s, g) => s + (g.totals.netQty || 0), 0),
-        totalMarketValue: reportData.summary?.totalNotionalMarketValue ?? 0,
-        totalUnrealizedPnL: reportData.summary?.totalUnrealizedPnL ?? 0,
+        totalMarketValue: reportData.summary?.totalNotionalMarketValue ?? null,
+        totalUnrealizedPnL: reportData.summary?.totalUnrealizedPnL ?? null,
       },
     });
-    toast.success('Open Position Report downloaded as PDF');
+    notify.success('Open Position Report downloaded as PDF');
   };
 
   const handleResetFilters = () => {
@@ -221,13 +215,13 @@ export default function NetPositionReportPage() {
     setBrokerId('');
     setScriptId('');
     setSearchTerm('');
-    setAsOfDate(new Date().toISOString().split('T')[0]);
+    setAsOfDate(getLocalISODate());
   };
 
   const handlePageFileDrop = (file: File) => {
     const lower = file.name.toLowerCase();
     if (lower.includes('position') || lower.includes('closing') || lower.includes('open_pos')) {
-      toast.info('Redirecting to Closing Rates & Position Verification...', {
+      notify.info('Redirecting to Closing Rates…', {
         description: `Importing ${file.name} for position reconciliation.`,
       });
       router.push('/closing-rates?import=true');
@@ -237,32 +231,38 @@ export default function NetPositionReportPage() {
     }
   };
 
+  const primaryCurrency = reportData?.groups?.[0]?.positions?.[0]?.currencyCode || 'USD';
+  const missingRatesCount = reportData?.summary?.missingClosingRatesCount ?? 0;
+  const formattedRateDatesUsed = (reportData?.closingRateDatesUsed || [])
+    .map((d) => formatDisplayDate(d))
+    .filter(Boolean);
+  const formattedAvailDates = (reportData?.availableClosingRateDates || [])
+    .map((d) => formatDisplayDate(d))
+    .filter(Boolean);
+
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto">
-      {/* Universal Drag & Drop File Listener on Open Position page */}
+    <div className="space-y-4 max-w-[1600px] mx-auto w-full">
       <UniversalPageDropzone
         onFileDrop={handlePageFileDrop}
-        title="Drop File to Import"
-        subtitle="Drop trade file or open position CSV anywhere to start import & validation"
+        title="Drop file to import"
+        subtitle="Drop trade file or closing rates CSV anywhere to start import"
       />
 
-      {/* ─── HEADER ────────────────────────────────────────────────────────── */}
       <ReportHeader
-        title="Open Position Report (Net Position)"
-        subtitle="Live open positions, contract exposures, and mark-to-market valuations"
-        periodLabel="As of Date"
+        title="Open Position Report"
+        subtitle="Live open positions, exposures, and mark-to-market valuations"
+        periodLabel="As of"
         asOfDate={reportData?.asOfDate || asOfDate}
         isLoading={isLoading}
         onRefresh={fetchReport}
         onPreviewReport={handlePreviewReport}
         onExportPdf={handleExportPdf}
-        onExportCsv={handleExportCsv}
-        csvLabel="Export as Excel (.xlsx)"
+        onExportCsv={handleExportExcel}
+        csvLabel="Export Excel (.xlsx)"
       />
 
       <MarketLotFallbackAlert scripts={reportData?.lotFallbackScripts} />
 
-      {/* ─── CONTROLS BAR ──────────────────────────────────────────────────── */}
       <ReportControlsBar
         groupBy={groupBy}
         onGroupByChange={(dim) => setGroupBy(dim)}
@@ -279,95 +279,80 @@ export default function NetPositionReportPage() {
         scriptOptions={scriptOptions}
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
-        searchPlaceholder="Filter entities or securities..."
+        searchPlaceholder="Filter rows…"
         onResetFilters={handleResetFilters}
       />
 
-      {/* ─── STATUS & CLOSING RATE INDICATOR ───────────────────────────────── */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        {reportData && (
-          <div className="flex items-center gap-2 text-xs text-slate-600 flex-wrap">
-            {reportData.closingRateDatesUsed && reportData.closingRateDatesUsed.length > 0 ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#2652C8] border border-blue-200/80 font-semibold whitespace-nowrap">
-                Closing Rate Date Used: {reportData.closingRateDatesUsed.join(', ')}
-              </span>
-            ) : reportData.availableClosingRateDates && reportData.availableClosingRateDates.length > 0 ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#2652C8] border border-blue-200/80 font-semibold whitespace-nowrap">
-                Closing Rates Available: {reportData.availableClosingRateDates.join(', ')}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 font-semibold whitespace-nowrap">
-                Closing Rate Date Used: None (no closing rate on or after {reportData.asOfDate})
-              </span>
-            )}
-          </div>
-        )}
+      {/* Closing rate status / missing rate warning banner */}
+      {reportData && missingRatesCount > 0 ? (
+        <Alert
+          variant="warning"
+          title={`${missingRatesCount} open position${missingRatesCount === 1 ? '' : 's'} missing closing rate${missingRatesCount === 1 ? '' : 's'}`}
+          action={
+            <Link
+              href="/closing-rates"
+              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#93370D] hover:underline whitespace-nowrap"
+            >
+              <span>Add closing rates</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          }
+        >
+          No closing rate found on or after {formatDisplayDate(reportData.asOfDate)} for{' '}
+          <span className="tabular-nums font-medium">{missingRatesCount}</span> open contract
+          {missingRatesCount === 1 ? '' : 's'}. Affected exposure and P&amp;L show{' '}
+          <span className="font-medium">— Pending</span>.
+        </Alert>
+      ) : reportData && formattedRateDatesUsed.length > 0 ? (
+        <div className="flex items-center justify-between gap-3 text-[12px] text-[#475569] flex-wrap">
+          <span>
+            Closing rate date used:{' '}
+            <strong className="text-[#0F172A] tabular-nums">
+              {formattedRateDatesUsed.join(', ')}
+            </strong>
+          </span>
+          {isLoading && (
+            <span className="inline-flex items-center gap-1.5 text-[#2358D5] font-medium">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              <span>Updating…</span>
+            </span>
+          )}
+        </div>
+      ) : reportData && formattedAvailDates.length > 0 ? (
+        <div className="text-[12px] text-[#475569]">
+          Closing rates available:{' '}
+          <strong className="text-[#0F172A] tabular-nums">
+            {formattedAvailDates.join(', ')}
+          </strong>
+        </div>
+      ) : null}
 
-        {isLoading && (
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-[#2652C8] border border-blue-200 text-xs font-semibold">
-            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            <span>Updating Open Position Report…</span>
-          </div>
-        )}
-      </div>
-
-      {/* ─── KPI METRIC CARDS ──────────────────────────────────────────────── */}
-      {isLoading || !reportData ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* KPI cards */}
+      {isLoading && !reportData ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-24 bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
+            <div key={i} className="h-[104px] bg-white border border-[#E2E8F0] rounded-[12px] p-4 space-y-2.5">
               <Skeleton className="h-3 w-24" />
               <Skeleton className="h-6 w-32" />
               <Skeleton className="h-2.5 w-20" />
             </div>
           ))}
         </div>
-      ) : (
-        <NetPositionCards summary={reportData.summary} />
-      )}
+      ) : reportData ? (
+        <NetPositionCards summary={reportData.summary} currencyCode={primaryCurrency} />
+      ) : null}
 
-      {/* ─── POSITION TREE TABLE ───────────────────────────────────────────── */}
-      {isLoading ? (
-        <div className="space-y-4">
-          <div className="h-10 bg-white border border-slate-200/90 rounded-xl px-4 flex items-center justify-between">
-            <Skeleton className="h-3.5 w-36" />
-            <Skeleton className="h-3.5 w-28" />
-          </div>
-          {[0, 1].map((cardIdx) => (
-            <div key={cardIdx} className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
-              <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <Skeleton className="h-4 w-56" />
-                <Skeleton className="h-4 w-32" />
-              </div>
-              <div className="p-4 space-y-2.5">
-                {[0, 1, 2, 3].map((rowIdx) => (
-                  <div key={rowIdx} className="grid grid-cols-6 gap-4">
-                    <Skeleton className="h-4 col-span-2" />
-                    <Skeleton className="h-4" />
-                    <Skeleton className="h-4" />
-                    <Skeleton className="h-4" />
-                    <Skeleton className="h-4" />
-                  </div>
-                ))}
-              </div>
-              <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between">
-                <Skeleton className="h-3.5 w-64" />
-                <Skeleton className="h-3.5 w-48" />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
+      {/* Table with subtle refetch dimming */}
+      <div className={isLoading && reportData ? 'opacity-60 transition-opacity' : undefined}>
         <NetPositionTable
           groups={filteredGroups}
           asOfDate={reportData?.asOfDate}
           openTradesMinDate={reportData?.openTradesMinDate}
           openTradesMaxDate={reportData?.openTradesMaxDate}
-          isLoading={false}
+          isLoading={isLoading && !reportData}
         />
-      )}
+      </div>
 
-      {/* Trade Import Modal (Mounted if trades file dropped on open position report) */}
       <TradeImportModal
         isOpen={isTradeImportOpen}
         onClose={() => {

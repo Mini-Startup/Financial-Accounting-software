@@ -6,6 +6,7 @@ import { FormModal } from './FormModal';
 import { usePermissions } from '../../context/AuthPermissionsContext';
 import { useTopBar } from '@/context/TopBarContext';
 import { Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 export function EntityPageManager({
   title,
@@ -65,15 +66,16 @@ export function EntityPageManager({
   useEffect(() => {
     setTopBar({
       title,
+      description: `Manage ${entityLabel.toLowerCase()} accounts, contact details, and opening balances.`,
       actions: canCreate ? (
-        <button
+        <Button
           type="button"
+          variant="primary"
           onClick={() => setIsAdding(true)}
-          className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
         >
-          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+          <Plus className="w-4 h-4" />
           <span>Add {entityLabel}</span>
-        </button>
+        </Button>
       ) : null,
     });
 

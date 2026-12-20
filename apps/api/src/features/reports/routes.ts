@@ -11,6 +11,26 @@ ensureReportPermissions().catch((err) => {
 });
 
 /**
+ * GET /reports/closing-rate-freshness
+ * Lightweight check comparing open positions against available closing rates (for Dashboard & alerts).
+ */
+router.get(
+  '/closing-rate-freshness',
+  requirePermission('REPORTS', 'VIEW'),
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { asOfDate } = req.query;
+      const result = await ReportsService.getClosingRateFreshness(
+        typeof asOfDate === 'string' ? asOfDate : undefined
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * GET /reports/net-position
  * Open positions exposure report grouped by Client, Broker, or Script.
  */

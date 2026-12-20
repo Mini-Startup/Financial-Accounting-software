@@ -24,7 +24,13 @@ import { cn } from '@/utils/cn';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { UniversalDatePicker } from '../ui/UniversalDatePicker';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { apiFetch } from '@/utils/apiClient';
+import { formatDisplayDate, formatMoney, getLocalISODate } from '@/utils/formatters';
+import { Button } from '../ui/button';
+import { KpiCard } from '../ui/KpiCard';
+import { Badge } from '../ui/badge';
+import { useTopBar } from '@/context/TopBarContext';
+import { useEffect } from 'react';
 
 export interface TrialBalanceAccountRow {
   id: string;
@@ -124,7 +130,7 @@ export function TrialBalanceManager({
       const params = new URLSearchParams();
       if (asOfDate) params.set('toDate', asOfDate);
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/trial-balance?${params.toString()}`);
+      const res = await apiFetch(`/trial-balance?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
         setReport(data);
@@ -312,7 +318,7 @@ export function TrialBalanceManager({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Trial_Balance_${toDate || new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `Trial_Balance_${toDate || getLocalISODate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -336,162 +342,71 @@ export function TrialBalanceManager({
     isBalanced: true,
   };
 
-  return (
-    <div className="space-y-6 trial-balance-container">
-      {/* ── Header Section ────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border-light pb-5 no-print">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-emerald-100/70 text-emerald-800 rounded-lg">
-              <Scale className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-h2 font-display text-charcoal">Trial Balance</h1>
-              <p className="text-xs text-slate mt-0.5">
-                Consolidated balance sheet of all clients, brokers, and account master closing rates up to date.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => fetchReport(toDate || undefined)}
-            disabled={loading}
-            className="btn btn--secondary flex items-center gap-1.5 text-xs py-2 px-3"
-            title="Refresh trial balance data"
-          >
+  const { setTopBar, resetTopBar } = useTopBar();
+  useEffect(() => {
+    setTopBar({
+      title: 'Trial Balance',
+      description: 'Consolidated debit and credit balances across all clients, brokers, and ledger accounts.',
+      actions: (
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => fetchReport(toDate || undefined)} disabled={loading}>
             <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
             Refresh
-          </button>
-
-          <button
-            onClick={handleExportCSV}
-            className="btn btn--secondary flex items-center gap-1.5 text-xs py-2 px-3 text-emerald-700 hover:text-emerald-800"
-            title="Download CSV report"
-          >
+          </Button>
+          <Button variant="secondary" onClick={handleExportCSV}>
             <Download className="w-3.5 h-3.5" />
             Export CSV
-          </button>
-
-          <button
-            onClick={handlePrint}
-            className="btn btn--primary flex items-center gap-1.5 text-xs py-2 px-3.5 shadow-xs"
-            title="Print Trial Balance"
-          >
+          </Button>
+          <Button variant="primary" onClick={handlePrint}>
             <Printer className="w-3.5 h-3.5" />
-            Print Report
-          </button>
+            Print
+          </Button>
         </div>
-      </div>
+      ),
+    });
+    return () => resetTopBar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setTopBar, resetTopBar, loading, toDate, filteredRows.length]);
 
-      {/* ── Print Header (Only visible on paper / PDF print) ─────── */}
+  return (
+    <div className="space-y-4 trial-balance-container">
+      {/* Print Header */}
       <div className="hidden print:block mb-6 border-b pb-4">
         <div className="text-center">
-          <h1 className="text-2xl font-bold font-serif text-black">FINANCIAL ACCOUNTING SOFTWARE</h1>
-          <h2 className="text-lg font-bold text-gray-800 uppercase tracking-widest mt-1">Trial Balance Statement</h2>
-          <p className="text-xs text-gray-600 mt-1">
-            As on Date: <strong>{formatDateToDDMMYY(toDate || new Date())}</strong> | Generated on: {new Date().toLocaleString()}
+          <h1 className="text-xl font-semibold text-[#0F172A]">FinTrack</h1>
+          <h2 className="text-sm font-semibold text-[#475569] uppercase tracking-wider mt-1">Trial Balance Statement</h2>
+          <p className="text-xs text-[#64748B] mt-1 tabular-nums">
+            As of: <strong>{formatDisplayDate(toDate || new Date())}</strong> · Generated: {formatDisplayDate(new Date())}
           </p>
         </div>
       </div>
 
-      {/* ── Top KPI Cards ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
-        {/* Total Debit Balance */}
-        <div className="group relative overflow-hidden bg-white p-5 rounded-2xl border border-border-light shadow-xs hover:shadow-md transition-all duration-300">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate uppercase tracking-wider">Total Debit (Dr)</span>
-            <span className="p-2.5 rounded-xl bg-linear-to-br from-[#ecfdf5] to-[#d1fae5] text-(--color-forest) transition-all group-hover:scale-105">
-              <ArrowDownRight className="w-5 h-5 stroke-[1.75]" />
-            </span>
-          </div>
-          <div className="mt-3">
-            <h3 className="font-mono text-2xl font-bold text-charcoal leading-tight tracking-tight">
-              ₹{summary.grandTotalClosingDebit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </h3>
-            <div className="flex items-center justify-between mt-2 text-xs font-medium text-slate">
-              <span>Debit Balances Across Accounts</span>
-              <span className="font-bold text-(--color-forest) bg-mist px-2 py-0.5 rounded-md text-[10px]">Dr Side</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Total Credit Balance */}
-        <div className="group relative overflow-hidden bg-white p-5 rounded-2xl border border-border-light shadow-xs hover:shadow-md transition-all duration-300">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate uppercase tracking-wider">Total Credit (Cr)</span>
-            <span className="p-2.5 rounded-xl bg-linear-to-br from-emerald-50 to-emerald-100 text-emerald-700 transition-all group-hover:scale-105">
-              <ArrowUpRight className="w-5 h-5 stroke-[1.75]" />
-            </span>
-          </div>
-          <div className="mt-3">
-            <h3 className="font-mono text-2xl font-bold text-emerald-800 leading-tight tracking-tight">
-              ₹{summary.grandTotalClosingCredit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </h3>
-            <div className="flex items-center justify-between mt-2 text-xs font-medium text-slate">
-              <span>Credit Balances Across Accounts</span>
-              <span className="font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-md text-[10px]">Cr Side</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Trial Balance Status (Balanced or Diff) */}
-        <div className={cn(
-          'group relative overflow-hidden bg-white p-5 rounded-2xl border shadow-xs hover:shadow-md transition-all duration-300',
-          summary.isBalanced ? 'border-emerald-200/80 bg-linear-to-br from-white to-emerald-50/20' : 'border-rose-200 bg-rose-50/20'
-        )}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate uppercase tracking-wider">Balance Validation</span>
-            <span className={cn(
-              'p-2.5 rounded-xl bg-linear-to-br transition-all group-hover:scale-105',
-              summary.isBalanced ? 'from-emerald-50 to-emerald-100 text-emerald-600' : 'from-rose-50 to-rose-100 text-rose-600'
-            )}>
-              {summary.isBalanced ? (
-                <CheckCircle2 className="w-5 h-5 stroke-[1.75]" />
-              ) : (
-                <AlertTriangle className="w-5 h-5 stroke-[1.75]" />
-              )}
-            </span>
-          </div>
-          <div className="mt-3">
-            <h3 className={cn(
-              'font-mono text-2xl font-bold leading-tight tracking-tight',
-              summary.isBalanced ? 'text-emerald-700' : 'text-rose-700'
-            )}>
-              {summary.isBalanced ? 'TALLY BALANCED' : `DIFF: ₹${summary.difference.toFixed(2)}`}
-            </h3>
-            <div className="flex items-center justify-between mt-2 text-xs font-medium text-slate">
-              <span>Dr Total - Cr Total Match</span>
-              <span className={cn(
-                'px-2 py-0.5 rounded-md font-bold text-[10px]',
-                summary.isBalanced ? 'bg-emerald-100/80 text-emerald-800' : 'bg-rose-100 text-rose-800'
-              )}>
-                {summary.isBalanced ? '✓ 0.00 Diff' : `Discrepancy ₹${summary.difference.toFixed(2)}`}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Total Accounts & Active Count */}
-        <div className="group relative overflow-hidden bg-white p-5 rounded-2xl border border-border-light shadow-xs hover:shadow-md transition-all duration-300">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate uppercase tracking-wider">Total Accounts</span>
-            <span className="p-2.5 rounded-xl bg-linear-to-br from-indigo-50 to-indigo-100 text-indigo-700 transition-all group-hover:scale-105">
-              <Users className="w-5 h-5 stroke-[1.75]" />
-            </span>
-          </div>
-          <div className="mt-3">
-            <div className="flex items-baseline gap-2">
-              <h3 className="font-mono text-2xl font-bold text-slate-900 leading-tight tracking-tight">{summary.totalAccounts}</h3>
-              <span className="text-xs text-slate-500 font-medium">accounts</span>
-            </div>
-            <div className="flex items-center justify-between mt-2 text-xs font-medium text-slate">
-              <span>Active Accounts</span>
-              <span className="font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/60 px-2 py-0.5 rounded-md text-[10px]">{summary.activeAccounts} active</span>
-            </div>
-          </div>
-        </div>
+      {/* Top KPI Cards (flat, neutral icon tint, #2358D5 accent) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 no-print">
+        <KpiCard
+          label="Total debit (Dr)"
+          value={formatMoney(summary.grandTotalClosingDebit, 'INR')}
+          subtext="Sum of closing debit balances"
+          icon={<ArrowDownRight className="w-4 h-4" />}
+        />
+        <KpiCard
+          label="Total credit (Cr)"
+          value={formatMoney(summary.grandTotalClosingCredit, 'INR')}
+          subtext="Sum of closing credit balances"
+          icon={<ArrowUpRight className="w-4 h-4" />}
+        />
+        <KpiCard
+          label="Validation"
+          value={summary.isBalanced ? 'Balanced' : `Diff ${formatMoney(summary.difference, 'INR')}`}
+          subtext={summary.isBalanced ? 'Debit equals credit (0.00 diff)' : 'Trial balance discrepancy'}
+          icon={summary.isBalanced ? <CheckCircle2 className="w-4 h-4 text-[#067647]" /> : <AlertTriangle className="w-4 h-4 text-[#B42318]" />}
+        />
+        <KpiCard
+          label="Total accounts"
+          value={String(summary.totalAccounts)}
+          subtext={`${summary.activeAccounts} active`}
+          icon={<Users className="w-4 h-4" />}
+        />
       </div>
 
       {/* ── Category Quick Filter Cards ──────────────────────────── */}
@@ -929,10 +844,10 @@ function RenderAccountRow({
   return (
     <tr className={cn('hover:bg-slate-50/80 transition-colors whitespace-nowrap', !hasBalance && 'opacity-60 bg-slate-50/30')}>
       {/* Code */}
-      <td className="py-2.5 px-3.5 font-mono font-bold text-slate-800">
+      <td className="py-2.5 px-3.5 code-mono text-[#475569]">
         <Link
           href={`/ledger?accountId=${row.id}`}
-          className="hover:text-(--color-forest) transition-colors hover:underline"
+          className="hover:text-[#2358D5] transition-colors hover:underline"
           title="Open ledger statement for this account"
         >
           {row.code}
@@ -940,10 +855,10 @@ function RenderAccountRow({
       </td>
 
       {/* Name */}
-      <td className="py-2.5 px-3.5 font-medium text-slate-900 max-w-70 truncate" title={row.name}>
+      <td className="py-2.5 px-3.5 font-medium text-[#0F172A] max-w-70 truncate" title={row.name}>
         <Link
           href={`/ledger?accountId=${row.id}`}
-          className="hover:text-(--color-forest) transition-colors"
+          className="hover:text-[#2358D5] transition-colors"
         >
           {row.name}
         </Link>
@@ -951,44 +866,33 @@ function RenderAccountRow({
 
       {/* Group */}
       <td className="py-2.5 px-3.5">
-        <span
-          className={cn(
-            'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border',
-            row.category === 'CLIENT' && 'bg-emerald-50 text-emerald-800 border-emerald-200',
-            row.category === 'BROKER' && 'bg-indigo-50 text-indigo-800 border-indigo-200',
-            row.category === 'ACCOUNT_MASTER' && 'bg-slate-100 text-slate-700 border-slate-200'
-          )}
-        >
-          {row.groupName}
-        </span>
+        <Badge variant="category">{row.groupName}</Badge>
       </td>
 
       {/* Detailed Columns */}
       {viewMode === 'detailed' && (
         <>
-          {/* Opening Balance */}
-          <td className="py-2.5 px-3.5 text-right font-mono text-xs">
+          <td className="py-2.5 px-3.5 text-right tabular-nums text-[12.5px]">
             {row.openingBalance === 0 ? (
-              <span className="text-slate-400">0.00</span>
-            ) : row.openingBalance < 0 ? (
-              <span className="text-rose-600">
-                ₹{Math.abs(row.openingBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Dr)
-              </span>
+              <span className="text-[#94A3B8]">—</span>
             ) : (
-              <span className="text-emerald-600">
-                ₹{row.openingBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Cr)
+              <span className="inline-flex items-baseline gap-1">
+                <span className={row.openingBalance < 0 ? 'text-[#B42318]' : 'text-[#0F172A]'}>
+                  {formatMoney(Math.abs(row.openingBalance), 'INR')}
+                </span>
+                <span className="text-[11px] font-medium text-[#64748B]">
+                  {row.openingBalance < 0 ? 'Dr' : 'Cr'}
+                </span>
               </span>
             )}
           </td>
 
-          {/* Period Debit */}
-          <td className="py-2.5 px-3.5 text-right font-mono text-xs text-slate-600">
-            {row.periodDebit > 0 ? `₹${row.periodDebit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
+          <td className="py-2.5 px-3.5 text-right tabular-nums text-[12.5px] text-[#475569]">
+            {row.periodDebit > 0 ? formatMoney(row.periodDebit, 'INR') : '—'}
           </td>
 
-          {/* Period Credit */}
-          <td className="py-2.5 px-3.5 text-right font-mono text-xs text-slate-600">
-            {row.periodCredit > 0 ? `₹${row.periodCredit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
+          <td className="py-2.5 px-3.5 text-right tabular-nums text-[12.5px] text-[#475569]">
+            {row.periodCredit > 0 ? formatMoney(row.periodCredit, 'INR') : '—'}
           </td>
         </>
       )}
@@ -996,32 +900,32 @@ function RenderAccountRow({
       {/* Closing Debit (Dr) */}
       <td
         className={cn(
-          'py-2.5 px-3.5 text-right font-mono text-xs font-bold border-l border-slate-100',
-          row.closingDebit > 0 ? 'text-slate-900 bg-slate-100/40' : 'text-slate-300'
+          'py-2.5 px-3.5 text-right tabular-nums text-[12.5px] font-medium border-l border-[#E2E8F0]',
+          row.closingDebit > 0 ? 'text-[#0F172A]' : 'text-[#94A3B8]'
         )}
       >
-        {row.closingDebit > 0 ? `₹${row.closingDebit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
+        {row.closingDebit > 0 ? formatMoney(row.closingDebit, 'INR') : '—'}
       </td>
 
       {/* Closing Credit (Cr) */}
       <td
         className={cn(
-          'py-2.5 px-3.5 text-right font-mono text-xs font-bold border-r border-slate-100',
-          row.closingCredit > 0 ? 'text-emerald-700 bg-emerald-50/20' : 'text-slate-300'
+          'py-2.5 px-3.5 text-right tabular-nums text-[12.5px] font-medium border-r border-[#E2E8F0]',
+          row.closingCredit > 0 ? 'text-[#0F172A]' : 'text-[#94A3B8]'
         )}
       >
-        {row.closingCredit > 0 ? `₹${row.closingCredit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
+        {row.closingCredit > 0 ? formatMoney(row.closingCredit, 'INR') : '—'}
       </td>
 
       {/* Row Action: View Ledger */}
       <td className="py-2.5 px-3 text-center no-print" onClick={(e) => e.stopPropagation()}>
         <Link
           href={`/ledger?accountId=${row.id}`}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold text-slate-600 hover:text-(--color-forest) hover:bg-mist transition-colors"
-          title="Open Ledger Passbook for this account"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-[12px] font-medium text-[#475569] hover:text-[#2358D5] hover:bg-[#EAF0FD] transition-colors"
+          title="Open ledger for this account"
         >
           <span>Ledger</span>
-          <ExternalLink className="w-3 h-3 text-slate-400" />
+          <ExternalLink className="w-3 h-3" />
         </Link>
       </td>
     </tr>

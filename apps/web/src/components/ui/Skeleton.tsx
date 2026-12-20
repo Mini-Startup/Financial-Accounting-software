@@ -8,13 +8,15 @@ export interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * Base shimmer element with smooth directional GPU shimmer
+ * Base shimmer element (uses .ft-skeleton token from globals.css:
+ * #EEF2F7 -> #F8FAFC, 100deg, 1.4s linear infinite).
  */
 export function Skeleton({ className, ...props }: SkeletonProps) {
   return (
     <div
+      aria-hidden="true"
       className={cn(
-        'ft-skeleton rounded-md select-none pointer-events-none',
+        'ft-skeleton rounded-[6px] border-0 shadow-none select-none pointer-events-none',
         className
       )}
       {...props}
@@ -33,36 +35,40 @@ export function PageHeaderSkeleton({
   hasAction?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2">
+    <div className="flex items-center justify-between gap-4 py-1">
       <div className="space-y-1.5">
-        <Skeleton className={cn('h-7', titleWidth)} />
+        <Skeleton className={cn('h-6', titleWidth)} />
         <Skeleton className="h-3.5 w-64" />
       </div>
-      {hasAction && <Skeleton className="h-9 w-32 rounded-lg" />}
+      {hasAction && <Skeleton className="h-9 w-32 rounded-[8px]" />}
     </div>
   );
 }
 
 /**
- * KPI Stat Cards Skeleton Grid
+ * KPI Stat Cards Skeleton Grid (flat, zero shadow)
  */
 export function StatCardsSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <div className={cn('grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4')}>
+    <div
+      className={cn(
+        'grid gap-4',
+        count === 3
+          ? 'grid-cols-1 sm:grid-cols-3'
+          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+      )}
+    >
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={i}
-          className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3"
+          className="p-4 rounded-[12px] bg-white border border-[#E2E8F0] space-y-2.5"
         >
           <div className="flex items-center justify-between">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-9 w-9 rounded-xl" />
+            <Skeleton className="h-3.5 w-24" />
+            <Skeleton className="h-8 w-8 rounded-[8px]" />
           </div>
-          <Skeleton className="h-7 w-36" />
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-3 w-16" />
-            <Skeleton className="h-3 w-28" />
-          </div>
+          <Skeleton className="h-6 w-32" />
+          <Skeleton className="h-3 w-28" />
         </div>
       ))}
     </div>
@@ -74,21 +80,19 @@ export function StatCardsSkeleton({ count = 4 }: { count?: number }) {
  */
 export function TableToolbarSkeleton() {
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-xl shadow-2xs">
-      <div className="flex items-center gap-2 w-full sm:w-80">
-        <Skeleton className="h-9 w-full rounded-lg" />
-      </div>
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 py-1">
+      <Skeleton className="h-9 w-full sm:w-80 rounded-[8px]" />
       <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-        <Skeleton className="h-9 w-24 rounded-lg" />
-        <Skeleton className="h-9 w-28 rounded-lg" />
-        <Skeleton className="h-9 w-9 rounded-lg" />
+        <Skeleton className="h-9 w-24 rounded-[8px]" />
+        <Skeleton className="h-9 w-28 rounded-[8px]" />
+        <Skeleton className="h-9 w-9 rounded-[8px]" />
       </div>
     </div>
   );
 }
 
 /**
- * Full Realistic Data Table Skeleton
+ * Full Realistic Data Table Skeleton (flat, no shadows)
  */
 export function TableSkeleton({
   columns = 7,
@@ -105,46 +109,42 @@ export function TableSkeleton({
     <div className="space-y-3 w-full">
       {showToolbar && <TableToolbarSkeleton />}
 
-      {/* Table Container */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+      <div className="rounded-[12px] border border-[#E2E8F0] bg-white overflow-hidden">
         {/* Table Header */}
-        <div className="border-b border-slate-200 bg-slate-50/70 p-3.5 flex items-center justify-between gap-4">
+        <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 flex items-center justify-between gap-4">
           {Array.from({ length: columns }).map((_, i) => (
             <Skeleton
               key={i}
               className={cn(
-                'h-3.5',
-                i === 0 ? 'w-20' : i === 1 ? 'w-36' : i === columns - 1 ? 'w-16' : 'w-24'
+                'h-3',
+                i === 0 ? 'w-20' : i === 1 ? 'w-36' : i === columns - 1 ? 'w-14' : 'w-24'
               )}
             />
           ))}
         </div>
 
         {/* Table Rows */}
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-[#F1F5F9]">
           {Array.from({ length: rows }).map((_, rowIdx) => (
             <div
               key={rowIdx}
-              className="p-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/40"
+              className="px-4 py-3 flex items-center justify-between gap-4"
             >
               {Array.from({ length: columns }).map((_, colIdx) => {
-                // Vary width slightly for realistic text appearance
                 const widths = ['w-16', 'w-32', 'w-24', 'w-20', 'w-28', 'w-14', 'w-16'];
-                const w = widths[colIdx % widths.length];
-                return <Skeleton key={colIdx} className={cn('h-4', w)} />;
+                return <Skeleton key={colIdx} className={cn('h-3.5', widths[colIdx % widths.length])} />;
               })}
             </div>
           ))}
         </div>
 
-        {/* Table Pagination */}
         {showPagination && (
-          <div className="p-3 border-t border-slate-100 bg-slate-50/40 flex items-center justify-between">
-            <Skeleton className="h-3.5 w-36" />
+          <div className="px-4 py-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
+            <Skeleton className="h-3 w-36" />
             <div className="flex items-center gap-1.5">
-              <Skeleton className="h-8 w-8 rounded-lg" />
-              <Skeleton className="h-8 w-8 rounded-lg" />
-              <Skeleton className="h-8 w-8 rounded-lg" />
+              <Skeleton className="h-7 w-7 rounded-[6px]" />
+              <Skeleton className="h-7 w-7 rounded-[6px]" />
+              <Skeleton className="h-7 w-7 rounded-[6px]" />
             </div>
           </div>
         )}
@@ -154,22 +154,24 @@ export function TableSkeleton({
 }
 
 /**
- * Full Page Skeleton View
+ * Full Page Skeleton View (defaults to table-only without spurious KPI cards)
  */
 export function FullPageSkeleton({
   titleWidth = 'w-48',
+  showHeader = false,
   showStats = false,
   columns = 7,
   rows = 10,
 }: {
   titleWidth?: string;
+  showHeader?: boolean;
   showStats?: boolean;
   columns?: number;
   rows?: number;
 }) {
   return (
-    <div className="space-y-6 animate-in fade-in duration-150">
-      <PageHeaderSkeleton titleWidth={titleWidth} />
+    <div className="space-y-4 animate-in fade-in duration-150">
+      {showHeader && <PageHeaderSkeleton titleWidth={titleWidth} />}
       {showStats && <StatCardsSkeleton count={4} />}
       <TableSkeleton columns={columns} rows={rows} />
     </div>

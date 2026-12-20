@@ -85,7 +85,7 @@ export function UniversalSearchBar({
   return (
     <div className={cn('relative flex flex-col gap-2', className)}>
       {/* Simple Search Bar */}
-      <div className="flex items-center bg-white border border-border-medium rounded-md shadow-xs transition-all focus-within:border-(--color-border-focus) focus-within:ring-2 focus-within:ring-(--color-leaf)/20">
+      <div className="flex items-center bg-white border border-[#E2E8F0] rounded-[8px] transition-colors focus-within:border-[#2358D5] focus-within:ring-2 focus-within:ring-[#2358D5]/20">
         {/* Column Selector */}
         <div className="w-32.5 shrink-0 border-r border-border-light">
           <UniversalDropdown
@@ -105,10 +105,11 @@ export function UniversalSearchBar({
           <Search className="w-4 h-4 text-fog ml-3 shrink-0" />
           <input
             type="text"
+            data-table-filter-input="true"
             value={simpleQuery}
             onChange={(e) => handleSimpleSearch(e.target.value, selectedColumn)}
             placeholder={placeholder}
-            className="w-full h-9 px-3 text-xs bg-transparent text-charcoal placeholder:text-fog outline-none"
+            className="w-full h-[36px] px-3 text-[13px] bg-transparent text-[#0F172A] placeholder:text-[#64748B] outline-none"
           />
           {simpleQuery && (
             <button
@@ -127,16 +128,16 @@ export function UniversalSearchBar({
           onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
           title="Advanced Search (AND/OR conditions)"
           className={cn(
-            'h-9 px-3.5 flex items-center gap-1.5 text-xs font-medium border-l border-border-light rounded-r-md transition-colors cursor-pointer select-none',
+            'h-[36px] px-3 flex items-center gap-1.5 text-[12px] font-medium border-l border-[#E2E8F0] rounded-r-[8px] transition-colors cursor-pointer select-none',
             activeAdvancedCount > 0
-              ? 'bg-mist text-(--color-forest) font-semibold'
-              : 'text-slate hover:bg-snow hover:text-charcoal'
+              ? 'bg-[#EAF0FD] text-[#2358D5] font-semibold'
+              : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
           )}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Advanced</span>
           {activeAdvancedCount > 0 && (
-            <span className="px-1.5 py-0.2 bg-(--color-forest) text-white text-[10px] rounded-md font-mono">
+            <span className="px-1.5 py-0.5 bg-[#2358D5] text-white text-[10px] rounded-[4px] tabular-nums">
               {activeAdvancedCount}
             </span>
           )}
@@ -145,12 +146,12 @@ export function UniversalSearchBar({
 
       {/* Advanced Search Drawer / Expanded Panel */}
       {isAdvancedOpen && (
-        <div className="p-3.5 bg-white border border-border-light rounded-lg shadow-(--shadow-md) animate-in fade-in duration-150 flex flex-col gap-3">
-          <div className="flex items-center justify-between border-b border-border-light pb-2">
+        <div className="p-3.5 bg-white border border-[#E2E8F0] rounded-[12px] shadow-[0_8px_24px_rgba(15,23,42,0.08)] flex flex-col gap-3">
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
             <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-(--color-forest)" />
-              <h4 className="text-xs font-semibold text-charcoal uppercase tracking-wider">
-                Advanced Multi-Column Filter
+              <SlidersHorizontal className="w-4 h-4 text-[#2358D5]" />
+              <h4 className="text-[12px] font-semibold text-[#0F172A] uppercase tracking-[0.04em]">
+                Advanced multi-column filter
               </h4>
             </div>
             <button
@@ -241,10 +242,10 @@ export function UniversalSearchBar({
             <button
               type="button"
               onClick={handleAddCondition}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-(--color-forest) bg-snow hover:bg-mist border border-border-light rounded-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#2358D5] bg-[#EAF0FD] hover:bg-[#D4E3FC] border border-[#C8DCFC] rounded-[8px] transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Condition</span>
+              <span>Add condition</span>
             </button>
 
             <div className="flex items-center gap-2">
@@ -252,7 +253,7 @@ export function UniversalSearchBar({
                 <button
                   type="button"
                   onClick={handleClearAdvanced}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate hover:text-negative transition-colors"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#475569] hover:text-[#B42318] transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Clear</span>
@@ -261,9 +262,9 @@ export function UniversalSearchBar({
               <button
                 type="button"
                 onClick={handleApplyAdvanced}
-                className="px-4 py-1.5 text-xs font-semibold bg-(--color-forest) hover:bg-emerald text-white rounded-sm shadow-xs transition-colors cursor-pointer"
+                className="px-4 py-1.5 text-[12px] font-semibold bg-[#2358D5] hover:bg-[#1B46B0] text-white rounded-[8px] transition-colors cursor-pointer"
               >
-                Apply Rules
+                Apply rules
               </button>
             </div>
           </div>

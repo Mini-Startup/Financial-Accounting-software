@@ -10,6 +10,78 @@ export const SCRIPT_CODE_REGEX = /^[A-Za-z0-9_-]{1,15}$/;
 export const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 export const PHONE_REGEX = /^(\+?[1-9]\d{7,14}|[6-9]\d{9})$/;
 export const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+export const MICR_REGEX = /^\d{9}$/;
+export const UPI_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
+export const BANK_ACCOUNT_REGEX = /^[A-Za-z0-9]{6,22}$/;
+
+// ─── Input Masking & Auto-Uppercase Helpers ──────────────────
+
+/**
+ * Normalizes a code identifier (account/exchange/currency/script code):
+ * removes invalid characters, uppercases, and enforces max length.
+ */
+export function maskCode(value: string, maxLength = 20): string {
+  return value.replace(/[^A-Za-z0-9_-]/g, '').toUpperCase().slice(0, maxLength);
+}
+
+/**
+ * Uppercases free-text identifiers without stripping spaces.
+ */
+export function toUpperClean(value: string): string {
+  return value.toUpperCase();
+}
+
+/**
+ * Masks phone input: allows optional leading '+', digits, spaces, and '-',
+ * capped at 15 digits.
+ */
+export function maskPhone(value: string): string {
+  let cleaned = value.replace(/[^\d+\s-]/g, '');
+  // Keep '+' only as the very first character
+  const hasLeadingPlus = cleaned.startsWith('+');
+  cleaned = cleaned.replace(/\+/g, '');
+  if (hasLeadingPlus) cleaned = '+' + cleaned;
+
+  // Enforce max 15 digits while preserving formatting chars
+  let digitsSeen = 0;
+  let result = '';
+  for (const ch of cleaned) {
+    if (/\d/.test(ch)) {
+      if (digitsSeen >= 15) continue;
+      digitsSeen++;
+    }
+    result += ch;
+  }
+  return result;
+}
+
+/**
+ * Masks Indian IFSC code: alphanumeric only, auto-uppercase, max 11 characters.
+ */
+export function maskIFSC(value: string): string {
+  return value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 11);
+}
+
+/**
+ * Masks Indian MICR code: digits only, max 9 digits.
+ */
+export function maskMICR(value: string): string {
+  return value.replace(/\D/g, '').slice(0, 9);
+}
+
+/**
+ * Masks Bank Account Number: alphanumeric only, auto-uppercase, max 22 characters.
+ */
+export function maskBankAccount(value: string): string {
+  return value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 22);
+}
+
+/**
+ * Masks UPI ID / VPA: strips whitespace and characters invalid in UPI handles.
+ */
+export function maskUPI(value: string): string {
+  return value.replace(/[^a-zA-Z0-9._@-]/g, '').toLowerCase();
+}
 
 // ─── Field Validation Functions ──────────────────────────────
 
@@ -69,13 +141,50 @@ export function validateEmail(email?: string | null, isRequired = false): { isVa
   return { isValid: true };
 }
 
-export function validateIFSC(ifsc?: string | null): { isValid: boolean; error?: string } {
+export function validateIFSC(ifsc?: string | null, isRequired = false): { isValid: boolean; error?: string } {
   if (!ifsc || !ifsc.trim()) {
-    return { isValid: true }; // IFSC is optional
+    if (isRequired) return { isValid: false, error: 'IFSC code is required.' };
+    return { isValid: true };
   }
   const upper = ifsc.trim().toUpperCase();
   if (!IFSC_REGEX.test(upper)) {
     return { isValid: false, error: 'IFSC must be 11 characters (e.g. HDFC0001234, 5th char must be 0).' };
+  }
+  return { isValid: true };
+}
+
+export function validateMICR(micr?: string | null, isRequired = false): { isValid: boolean; error?: string } {
+  if (!micr || !micr.trim()) {
+    if (isRequired) return { isValid: false, error: 'MICR code is required.' };
+    return { isValid: true };
+  }
+  const trimmed = micr.trim();
+  if (!MICR_REGEX.test(trimmed)) {
+    return { isValid: false, error: 'MICR code must be exactly 9 digits (e.g. 400240002).' };
+  }
+  return { isValid: true };
+}
+
+export function validateUPI(upi?: string | null, isRequired = false): { isValid: boolean; error?: string } {
+  if (!upi || !upi.trim()) {
+    if (isRequired) return { isValid: false, error: 'UPI ID is required.' };
+    return { isValid: true };
+  }
+  const trimmed = upi.trim();
+  if (!UPI_REGEX.test(trimmed)) {
+    return { isValid: false, error: 'Enter a valid UPI ID (e.g. name@bank).' };
+  }
+  return { isValid: true };
+}
+
+export function validateBankAccount(accountNumber?: string | null, isRequired = false): { isValid: boolean; error?: string } {
+  if (!accountNumber || !accountNumber.trim()) {
+    if (isRequired) return { isValid: false, error: 'Bank account number is required.' };
+    return { isValid: true };
+  }
+  const trimmed = accountNumber.trim();
+  if (!BANK_ACCOUNT_REGEX.test(trimmed)) {
+    return { isValid: false, error: 'Account number must be 6-22 alphanumeric characters.' };
   }
   return { isValid: true };
 }
@@ -161,8 +270,23 @@ export function validateAccountForm(data: Record<string, any>): Record<string, s
   const emailCheck = validateEmail(data.email, false);
   if (!emailCheck.isValid) errors.email = emailCheck.error!;
 
-  const ifscCheck = validateIFSC(data.ifscCode);
+  const requireBank = Boolean(data.requireBankDetails) || data.groupName === 'Bank Accounts';
+
+  if (requireBank && (!data.bankName || !String(data.bankName).trim())) {
+    errors.bankName = 'Bank name is required for bank accounts.';
+  }
+
+  const bankAccCheck = validateBankAccount(data.bankAccountNumber, requireBank);
+  if (!bankAccCheck.isValid) errors.bankAccountNumber = bankAccCheck.error!;
+
+  const ifscCheck = validateIFSC(data.ifscCode, requireBank);
   if (!ifscCheck.isValid) errors.ifscCode = ifscCheck.error!;
+
+  const micrCheck = validateMICR(data.micrCode, false);
+  if (!micrCheck.isValid) errors.micrCode = micrCheck.error!;
+
+  const upiCheck = validateUPI(data.upiId, false);
+  if (!upiCheck.isValid) errors.upiId = upiCheck.error!;
 
   if (data.contactPersonMobile) {
     const cpMobileCheck = validatePhone(data.contactPersonMobile, false);

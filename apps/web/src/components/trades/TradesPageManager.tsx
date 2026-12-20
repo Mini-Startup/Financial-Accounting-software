@@ -1,38 +1,60 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
 import { TradeFormModal } from './TradeFormModal';
 import { TradeImportModal } from './TradeImportModal';
 import { UniversalPageDropzone } from '../ui/UniversalPageDropzone';
-import { TableToolbar } from '../ui/TableToolbar';
+import { TableToolbar, type TableDensity } from '../ui/TableToolbar';
+import { FilterBar, type ActiveFilterChip } from '../ui/FilterBar';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { LoadingOverlay } from '../ui/LoadingOverlay';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
-import { UniversalDatePicker } from '../ui/UniversalDatePicker';
 import { UniversalDateRangePicker } from '../ui/UniversalDateRangePicker';
 import { UniversalTooltip } from '../ui/UniversalTooltip';
+import { SegmentedControl } from '../ui/SegmentedControl';
+import { KpiCard } from '../ui/KpiCard';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { ActionMenu, type ActionMenuItem } from '../ui/ActionMenu';
+import { EmptyState } from '../ui/EmptyState';
+import { Modal } from '../ui/Modal';
 import { apiFetch } from '@/utils/apiClient';
 import { useTopBar } from '@/context/TopBarContext';
-import { FindAndReplace, type FindReplaceMatchState } from '../ui/FindAndReplace';
 import {
   sortRecords,
   filterRecordsWithAdvanced,
-  replaceValueInRecords,
   type SortDirection,
   type AdvancedCondition,
 } from '@/utils/tableFilter';
-import { Trash2, Plus, UploadCloud, Pencil, Lock, ChevronUp, ChevronDown, ChevronsUpDown, X, Calculator, RefreshCw } from 'lucide-react';
+import {
+  Trash2,
+  Plus,
+  UploadCloud,
+  Pencil,
+  Lock,
+  ChevronUp,
+  ChevronDown,
+  ChevronsUpDown,
+  Calculator,
+  Copy,
+  Check,
+  ArrowUpDown,
+} from 'lucide-react';
 import { notify } from '@/utils/toastNotify';
 import { cn } from '@/utils/cn';
-import { formatDateToDDMMYY, formatDateForInput } from '@/utils/dateUtils';
-import { formatCurrencySymbol } from '@/utils/currency';
+import {
+  formatDisplayDate,
+  formatDateForInput,
+  formatMoney,
+  formatQty,
+  formatRate,
+} from '@/utils/formatters';
 import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
 import { formatExpiryToDDMMMYY } from '@/utils/securityName';
 import type { ColumnDefinition } from '../ui/ColumnSettingsPopover';
-
-type DateFilterMode = 'ALL' | 'DATE' | 'MONTH' | 'RANGE';
 
 function parseTradeDateString(dateVal: any): { yyyyMmDd: string; yyyyMm: string; time: number } | null {
   if (!dateVal) return null;
@@ -58,21 +80,28 @@ function parseTradeDateString(dateVal: any): { yyyyMmDd: string; yyyyMm: string;
   };
 }
 
+function shortenTradeId(id?: string | null): string {
+  if (!id) return '—';
+  const s = String(id).trim();
+  if (s.length <= 14) return s;
+  return `${s.slice(0, 4)}…${s.slice(-6)}`;
+}
+
 const TRADE_COLUMNS: ColumnDefinition[] = [
-  { key: 'tradeDate', label: 'Date & Trade No', isDefault: true, required: true },
-  { key: 'securityName', label: 'Security & Symbol', isDefault: true, required: true },
-  { key: 'expiry', label: 'Expiry', isDefault: true, required: true },
-  { key: 'transactionType', label: 'Side / Type', isDefault: true, required: true },
-  { key: 'quantity', label: 'Quantity', isDefault: true, required: true },
-  { key: 'client', label: 'Client & Rate', isDefault: true, required: true },
-  { key: 'broker', label: 'Broker & Rate', isDefault: true, required: true },
-  { key: 'price', label: 'Market Rate', isDefault: true },
-  { key: 'exchange.code', label: 'Exchange', isDefault: false },
-  { key: 'clientRate', label: 'Client Rate', isDefault: false },
-  { key: 'brokerRate', label: 'Broker Rate', isDefault: false },
-  { key: 'clientBrokerage', label: 'Client Brk', isDefault: false },
-  { key: 'brokerBrokerage', label: 'Broker Brk', isDefault: false },
-  { key: 'tradeType', label: 'Trade Type', isDefault: false },
+  { key: 'tradeDate', label: 'Date & Trade ID', isDefault: true, required: true, preset: 'compact' },
+  { key: 'securityName', label: 'Security', isDefault: true, required: true, preset: 'compact' },
+  { key: 'expiry', label: 'Expiry', isDefault: true, preset: 'default' },
+  { key: 'transactionType', label: 'Side / Flag', isDefault: true, required: true, preset: 'compact' },
+  { key: 'quantity', label: 'Qty', isDefault: true, required: true, preset: 'compact' },
+  { key: 'client', label: 'Client', isDefault: true, required: true, preset: 'compact' },
+  { key: 'broker', label: 'Broker', isDefault: true, preset: 'default' },
+  { key: 'price', label: 'Market Rate', isDefault: true, preset: 'compact' },
+  { key: 'exchange.code', label: 'Exchange', isDefault: false, preset: 'all' },
+  { key: 'clientRate', label: 'Client Rate', isDefault: false, preset: 'all' },
+  { key: 'brokerRate', label: 'Broker Rate', isDefault: false, preset: 'all' },
+  { key: 'clientBrokerage', label: 'Client Brk', isDefault: false, preset: 'all' },
+  { key: 'brokerBrokerage', label: 'Broker Brk', isDefault: false, preset: 'all' },
+  { key: 'tradeType', label: 'Trade Type', isDefault: false, preset: 'all' },
 ];
 
 const DEFAULT_VISIBLE_COLUMNS = [
@@ -85,6 +114,75 @@ const DEFAULT_VISIBLE_COLUMNS = [
   'broker',
   'price',
 ];
+
+const DENSITY_PAD: Record<TableDensity, string> = {
+  compact: 'py-1 px-3',
+  default: 'py-2 px-3',
+  comfortable: 'py-3 px-3',
+};
+
+function exportTradesCsv(rows: any[], filename = 'trades-export.csv') {
+  if (!rows.length) return;
+  const esc = (v: unknown) => {
+    const s = v == null ? '' : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = [
+    'Trade Date',
+    'Trade ID',
+    'Security',
+    'Script',
+    'Exchange',
+    'Expiry',
+    'Side',
+    'Trade Type',
+    'Qty',
+    'Client Name',
+    'Client Code',
+    'Broker Name',
+    'Broker Code',
+    'Market Rate',
+    'Client Rate',
+    'Broker Rate',
+    'Client Brk',
+    'Broker Brk',
+  ];
+  const lines = rows.map((t) =>
+    [
+      formatDisplayDate(t.tradeDate, ''),
+      t.tradeNumber || '',
+      t.securityName || t.script?.fullName || t.script?.shortName || '',
+      t.script?.shortName || '',
+      t.exchange?.code || '',
+      formatDisplayDate(t.expiry, ''),
+      t.transactionType || '',
+      t.tradeType || 'REGULAR',
+      t.quantity ?? '',
+      t.account?.name || '',
+      t.account?.code || '',
+      t.broker?.name || '',
+      t.broker?.code || '',
+      t.rate ?? '',
+      t.clientRate ?? '',
+      t.brokerRate ?? '',
+      t.clientBrokerage ?? '',
+      t.brokerBrokerage ?? '',
+    ]
+      .map(esc)
+      .join(',')
+  );
+  const blob = new Blob([[header.join(','), ...lines].join('\n')], {
+    type: 'text/csv;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
 export function TradesPageManager({
   exchanges,
@@ -109,16 +207,24 @@ export function TradesPageManager({
   const [isImportModalOpen, setIsImportModalOpen] = useState(isImportParam);
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const [isAdding, setIsAdding] = useState(isAddParam);
-  const [editingTrade, setEditingTrade] = useState<any | null>(null);
   const [viewingTrade, setViewingTrade] = useState<any | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [density, setDensity] = useState<TableDensity>('default');
+  const [focusedIndex, setFocusedIndex] = useState<number>(-1);
+  const [contextMenu, setContextMenu] = useState<{
+    trade: any;
+    x: number;
+    y: number;
+  } | null>(null);
+  const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
+  const pendingDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const removeQueryParam = useCallback((paramKey: string) => {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     if (url.searchParams.has(paramKey)) {
       url.searchParams.delete(paramKey);
-      const cleanUrl = url.pathname + (url.search ? url.search : '');
-      window.history.pushState({}, '', cleanUrl);
+      window.history.pushState({}, '', url.pathname + url.search);
     }
   }, []);
 
@@ -133,23 +239,41 @@ export function TradesPageManager({
     removeQueryParam('import');
   }, [removeQueryParam]);
 
-  // Synchronize when searchParams change or custom event is received
   useEffect(() => {
-    if (isAddParam) {
-      setIsAdding(true);
-    }
-    if (isImportParam) {
-      setIsImportModalOpen(true);
-    }
+    if (isAddParam) setIsAdding(true);
+    if (isImportParam) setIsImportModalOpen(true);
   }, [isAddParam, isImportParam]);
 
   useEffect(() => {
-    const handleOpenAdd = () => {
-      setIsAdding(true);
-    };
+    const handleOpenAdd = () => setIsAdding(true);
     window.addEventListener('fintrack-open-add-trade', handleOpenAdd);
     return () => window.removeEventListener('fintrack-open-add-trade', handleOpenAdd);
   }, []);
+
+  // Cleanup pending delete timers on unmount
+  useEffect(() => {
+    const timers = pendingDeletesRef.current;
+    return () => {
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('mousedown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenu]);
 
   const {
     items: trades,
@@ -164,13 +288,19 @@ export function TradesPageManager({
   const [expiryList, setExpiryList] = useState<any[]>(initialExpiries || []);
   const [expiryFilter, setExpiryFilter] = useState('');
 
-  // Primary business filters
   const [settlementFilter, setSettlementFilter] = useState<string>('OPEN');
   const [clientFilter, setClientFilter] = useState<string>(() => searchParams.get('clientId') || '');
   const [brokerFilter, setBrokerFilter] = useState<string>(() => searchParams.get('brokerId') || '');
   const [scriptFilter, setScriptFilter] = useState<string>(() => searchParams.get('scriptId') || '');
+  const [exchangeFilter, setExchangeFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [tradeTypeFilter, setTradeTypeFilter] = useState('');
 
-  const [selectedTrade, setSelectedTrade] = useState<any | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchColumn, setSearchColumn] = useState('ALL');
+  const [selectedColumns, setSelectedColumns] = useState<string[]>(['ALL']);
+  const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
+
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -187,20 +317,10 @@ export function TradesPageManager({
   });
   const [isRecalculating, setIsRecalculating] = useState(false);
 
-  // Search and filter states
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchColumn, setSearchColumn] = useState('ALL');
-  const [selectedColumns, setSelectedColumns] = useState<string[]>(['ALL']);
-  const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
-  const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false);
-  const [exchangeFilter, setExchangeFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [tradeTypeFilter, setTradeTypeFilter] = useState('');
-  const [findReplaceMatch, setFindReplaceMatch] = useState<FindReplaceMatchState | null>(null);
-
-  // Date filter state: defaults from earliest open trade to latest open trade in data
   const [fromDate, setFromDate] = useState<string>(() => {
-    const openTrades = (initialTrades || []).filter((t: any) => !t.settlementId && t.tradeType !== 'SETTLEMENT' && t.tradeDate);
+    const openTrades = (initialTrades || []).filter(
+      (t: any) => !t.settlementId && t.tradeType !== 'SETTLEMENT' && t.tradeDate
+    );
     if (openTrades.length === 0) return '';
     return openTrades.reduce((min: string, t: any) => {
       const parts = parseTradeDateString(t.tradeDate);
@@ -209,7 +329,9 @@ export function TradesPageManager({
     }, '');
   });
   const [toDate, setToDate] = useState<string>(() => {
-    const openTrades = (initialTrades || []).filter((t: any) => !t.settlementId && t.tradeType !== 'SETTLEMENT' && t.tradeDate);
+    const openTrades = (initialTrades || []).filter(
+      (t: any) => !t.settlementId && t.tradeType !== 'SETTLEMENT' && t.tradeDate
+    );
     if (openTrades.length === 0) return '';
     return openTrades.reduce((max: string, t: any) => {
       const parts = parseTradeDateString(t.tradeDate);
@@ -218,7 +340,6 @@ export function TradesPageManager({
     }, '');
   });
 
-  // Sorting & Pagination
   const [sortKey, setSortKey] = useState<string | null>('tradeDate');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -238,17 +359,15 @@ export function TradesPageManager({
   const handleRecalculateBrokerage = useCallback(() => {
     setConfirmDialog({
       isOpen: true,
-      title: 'Recalculate Open Positions Brokerage',
+      title: 'Recalculate open positions brokerage',
       message:
-        'Recalculate client brokerage, client net rate, and profit total for all unsettled Open Position trades using your latest Brokerage Rules? Carry Forward, Backforward, and settled trades will remain untouched.',
-      confirmLabel: 'Recalculate Now',
+        'Recalculate client brokerage, net rate, and profit total for all unsettled Open Position trades using your latest Brokerage Rules? Carry Forward, Backforward, and settled trades will remain untouched.',
+      confirmLabel: 'Recalculate',
       variant: 'info',
       onConfirm: async () => {
         setIsRecalculating(true);
         try {
-          const res = await apiFetch('/trades/recalculate-brokerage', {
-            method: 'POST',
-          });
+          const res = await apiFetch('/trades/recalculate-brokerage', { method: 'POST' });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
             throw new Error(data.message || data.error || 'Failed to recalculate brokerage');
@@ -256,13 +375,11 @@ export function TradesPageManager({
           const tradesRes = await apiFetch('/trades');
           if (tradesRes.ok) {
             const freshTrades = await tradesRes.json();
-            if (Array.isArray(freshTrades)) {
-              syncWithServer(freshTrades);
-            }
+            if (Array.isArray(freshTrades)) syncWithServer(freshTrades);
           }
           router.refresh();
           notify.success(
-            `Recalculated brokerage across ${data.totalProcessed || 0} open trades (${data.updatedCount || 0} updated).`
+            `Recalculated ${data.totalProcessed || 0} open trades (${data.updatedCount || 0} updated).`
           );
         } catch (err: any) {
           notify.error(err.message || 'Failed to recalculate brokerage');
@@ -273,76 +390,68 @@ export function TradesPageManager({
     });
   }, [router, syncWithServer]);
 
-  // Push clean simple title & page action buttons to unified TopBar
+  // Unified TopBar (demoted Recalculate Brk to neutral secondary)
   useEffect(() => {
     setTopBar({
       title: 'Trades',
       actions: (
         <div className="flex items-center gap-2">
-          <UniversalTooltip content="Add a new trade entry (Alt+N)">
-            <button
+          <UniversalTooltip content="Recalculate client brokerage on open positions">
+            <Button
               type="button"
-              onClick={() => setIsAdding(true)}
-              className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+              variant="secondary"
+              size="md"
+              loading={isRecalculating}
+              loadingText="Recalculating…"
+              onClick={handleRecalculateBrokerage}
+              icon={<Calculator className="w-3.5 h-3.5 text-[#475569]" />}
             >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Add Trade</span>
-            </button>
+              Recalculate Brk
+            </Button>
           </UniversalTooltip>
-          <UniversalTooltip content="Bulk import trades from Excel or CSV file">
-            <button
+          <UniversalTooltip content="Bulk import trades from Excel or CSV">
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={() => {
                 const url = new URL(window.location.href);
                 url.searchParams.set('import', 'true');
                 window.history.pushState({}, '', url.toString());
                 setIsImportModalOpen(true);
               }}
-              className="h-9 px-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+              icon={<UploadCloud className="w-3.5 h-3.5 text-[#475569]" />}
             >
-              <UploadCloud className="w-3.5 h-3.5 text-blue-600" />
-              <span>Import File</span>
-            </button>
+              Import file
+            </Button>
           </UniversalTooltip>
-          <UniversalTooltip content="Recalculate client brokerage on all Open Position trades">
-            <button
+          <UniversalTooltip content="Add a new manual trade" shortcut="Alt+N">
+            <Button
               type="button"
-              onClick={handleRecalculateBrokerage}
-              disabled={isRecalculating}
-              className="h-9 px-3.5 bg-white hover:bg-blue-50/70 text-[#2652C8] border border-blue-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0 disabled:opacity-60"
+              variant="primary"
+              size="md"
+              onClick={() => setIsAdding(true)}
+              icon={<Plus className="w-3.5 h-3.5" />}
             >
-              <Calculator className={cn('w-3.5 h-3.5 text-[#2652C8]', isRecalculating && 'animate-spin')} />
-              <span>{isRecalculating ? 'Recalculating...' : 'Recalculate Brk'}</span>
-            </button>
+              Add trade
+            </Button>
           </UniversalTooltip>
         </div>
       ),
     });
-
     return () => resetTopBar();
   }, [setTopBar, resetTopBar, handleRecalculateBrokerage, isRecalculating]);
 
-  // Sync state with query parameters (e.g. sidebar links)
-  useEffect(() => {
-    if (isImportParam) {
-      setIsImportModalOpen(true);
-    }
-  }, [isImportParam]);
-
-  // Update local trades list when initialTrades changes
   useEffect(() => {
     syncWithServer(initialTrades);
   }, [initialTrades, syncWithServer]);
 
-  // Load active contract expiries from ExpiryDate master
   const fetchExpiries = useCallback(async () => {
     try {
       const res = await apiFetch('/expiry-dates?activeOnly=true');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data)) {
-          setExpiryList(data);
-        }
+        if (Array.isArray(data)) setExpiryList(data);
       }
     } catch (err) {
       console.error('Failed to load active expiry dates:', err);
@@ -351,80 +460,98 @@ export function TradesPageManager({
 
   useEffect(() => {
     fetchExpiries();
-    const handleExpiriesUpdated = () => {
-      fetchExpiries();
-    };
+    const handleExpiriesUpdated = () => fetchExpiries();
     window.addEventListener('expiry-dates-updated', handleExpiriesUpdated);
     return () => window.removeEventListener('expiry-dates-updated', handleExpiriesUpdated);
   }, [fetchExpiries]);
 
-  /* Find & Replace disabled outside import flows
-  // Global Ctrl+F / Cmd+F keyboard shortcut to toggle Find & Replace
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
-        e.preventDefault();
-        setIsFindReplaceOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-  */
-
   const clients = useMemo(
     () =>
       (accounts || []).filter((a) => {
-        const name = (a.group?.name || a.groupName || (typeof a.group === 'string' ? a.group : '') || '').toLowerCase().trim();
+        const name = (
+          a.group?.name ||
+          a.groupName ||
+          (typeof a.group === 'string' ? a.group : '') ||
+          ''
+        )
+          .toLowerCase()
+          .trim();
         return name === 'sundry debtors';
       }),
     [accounts]
   );
+
   const brokers = useMemo(
     () =>
       (accounts || []).filter((a) => {
-        const name = (a.group?.name || a.groupName || (typeof a.group === 'string' ? a.group : '') || '').toLowerCase().trim();
+        const name = (
+          a.group?.name ||
+          a.groupName ||
+          (typeof a.group === 'string' ? a.group : '') ||
+          ''
+        )
+          .toLowerCase()
+          .trim();
         return name === 'sundry creditors';
       }),
     [accounts]
   );
 
-  const exchangeOptions = useMemo(() => [
-    { value: '', label: 'All Exchanges' },
-    ...exchanges.map((ex) => ({ value: ex.code, label: ex.code })),
-  ], [exchanges]);
+  const exchangeOptions = useMemo(
+    () => [
+      { value: '', label: 'All exchanges' },
+      ...exchanges.map((ex) => ({ value: ex.code, label: ex.code })),
+    ],
+    [exchanges]
+  );
 
-  const settlementOptions = useMemo(() => [
-    { value: 'OPEN', label: 'Open Positions' },
-    ...(settlements || []).map((s: any) => ({
-      value: s.id,
-      label: s.name || `Settlement (${formatDateToDDMMYY(s.toDate)})`,
-    })),
-  ], [settlements]);
+  const settlementOptions = useMemo(
+    () => [
+      { value: 'OPEN', label: 'Open positions' },
+      { value: 'ALL', label: 'All trades' },
+      ...(settlements || []).map((s: any) => ({
+        value: s.id,
+        label: s.name || `Settlement (${formatDisplayDate(s.toDate)})`,
+      })),
+    ],
+    [settlements]
+  );
 
-  const scriptOptions = useMemo(() => [
-    { value: '', label: 'All Scripts' },
-    ...(scripts || []).map((s: any) => ({
-      value: s.id,
-      label: `${s.fullName || s.shortName} (${s.shortName})`,
-    })),
-  ], [scripts]);
+  const scriptOptions = useMemo(
+    () => [
+      { value: '', label: 'All scripts' },
+      ...(scripts || []).map((s: any) => ({
+        value: s.id,
+        label: s.fullName || s.shortName,
+        sublabel: s.shortName,
+      })),
+    ],
+    [scripts]
+  );
 
-  const clientOptions = useMemo(() => [
-    { value: '', label: 'All Clients' },
-    ...clients.map((c: any) => ({
-      value: c.id,
-      label: `${c.name} (${c.code})`,
-    })),
-  ], [clients]);
+  const clientOptions = useMemo(
+    () => [
+      { value: '', label: 'All clients' },
+      ...clients.map((c: any) => ({
+        value: c.id,
+        label: c.name || c.code,
+        sublabel: c.code,
+      })),
+    ],
+    [clients]
+  );
 
-  const brokerOptions = useMemo(() => [
-    { value: '', label: 'All Brokers' },
-    ...brokers.map((b: any) => ({
-      value: b.id,
-      label: `${b.name} (${b.code})`,
-    })),
-  ], [brokers]);
+  const brokerOptions = useMemo(
+    () => [
+      { value: '', label: 'All brokers' },
+      ...brokers.map((b: any) => ({
+        value: b.id,
+        label: b.name || b.code,
+        sublabel: b.code,
+      })),
+    ],
+    [brokers]
+  );
 
   const expiryFilterOptions = useMemo(() => {
     const byIso = new Map<string, string>();
@@ -440,76 +567,58 @@ export function TradesPageManager({
     }
     const sortedIsos = Array.from(byIso.keys()).sort((a, b) => b.localeCompare(a));
     return [
-      { value: '', label: 'All Expiries' },
-      ...sortedIsos.map((iso) => {
-        const formatted = formatDateToDDMMYY(iso);
-        const code = formatExpiryToDDMMMYY(iso);
-        return {
-          value: formatted,
-          label: `${formatted} (${code})`,
-        };
-      }),
+      { value: '', label: 'All expiries' },
+      ...sortedIsos.map((iso) => ({
+        value: iso,
+        label: formatDisplayDate(iso),
+        sublabel: formatExpiryToDDMMMYY(iso) || undefined,
+      })),
     ];
   }, [expiryList, trades]);
 
-  const typeOptions = useMemo(() => [
-    { value: '', label: 'All' },
-    { value: 'BUY', label: 'BUY' },
-    { value: 'SELL', label: 'SELL' },
-  ], []);
-
-  const tradeTypeOptions = useMemo(() => [
-    { value: '', label: 'All Trade Types' },
-    { value: 'INTERNAL', label: 'Internal Trade' },
-    { value: 'CARRY_FORWARD', label: 'Carry Forward' },
-    { value: 'BACK_FORWARD', label: 'Backforward' },
-    { value: 'SETTLEMENT', label: 'Settlement' },
-    { value: 'REGULAR', label: 'Regular / Import' },
-  ], []);
+  const tradeTypeOptions = useMemo(
+    () => [
+      { value: '', label: 'All flags' },
+      { value: 'REGULAR', label: 'Regular' },
+      { value: 'INTERNAL', label: 'Internal' },
+      { value: 'CARRY_FORWARD', label: 'Carry forward (CF)' },
+      { value: 'BACK_FORWARD', label: 'Back forward (BF)' },
+      { value: 'SETTLEMENT', label: 'Settlement' },
+    ],
+    []
+  );
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
-      setSortDir(sortDir === 'asc' ? 'desc' : sortDir === 'desc' ? null : 'asc');
-      if (sortDir === 'desc') setSortKey(null);
+      const next = sortDir === 'asc' ? 'desc' : sortDir === 'desc' ? null : 'asc';
+      setSortDir(next);
+      if (next === null) setSortKey(null);
     } else {
       setSortKey(key);
       setSortDir('asc');
     }
   };
 
-  // Filter trades list with column targeting + advanced conditions + business filters
   const filteredTrades = useMemo(() => {
-    let list = filterRecordsWithAdvanced(trades, searchQuery, searchColumn, advancedConditions, selectedColumns);
+    let list = filterRecordsWithAdvanced(
+      trades,
+      searchQuery,
+      searchColumn,
+      advancedConditions,
+      selectedColumns
+    );
 
-    // 1. Settlement filter (default 'OPEN' shows only open/unsettled positions; specific settlement ID shows all trades settled in that cycle)
     if (settlementFilter === 'OPEN') {
       list = list.filter((t) => !t.settlementId && t.tradeType !== 'SETTLEMENT');
-    } else if (settlementFilter) {
+    } else if (settlementFilter && settlementFilter !== 'ALL') {
       list = list.filter((t) => t.settlementId === settlementFilter);
     }
 
-    // 2. Client filter
-    if (clientFilter) {
-      list = list.filter((t) => t.accountId === clientFilter);
-    }
-
-    // 3. Broker filter
-    if (brokerFilter) {
-      list = list.filter((t) => t.brokerId === brokerFilter);
-    }
-
-    // 4. Script filter
-    if (scriptFilter) {
-      list = list.filter((t) => t.scriptId === scriptFilter);
-    }
-
-    // 5. Exchange filter
+    if (clientFilter) list = list.filter((t) => t.accountId === clientFilter);
+    if (brokerFilter) list = list.filter((t) => t.brokerId === brokerFilter);
+    if (scriptFilter) list = list.filter((t) => t.scriptId === scriptFilter);
     if (exchangeFilter) list = list.filter((t) => t.exchange?.code === exchangeFilter);
-
-    // 6. Buy/Sell Type filter
     if (typeFilter) list = list.filter((t) => t.transactionType === typeFilter);
-
-    // 7. Trade Type filter
     if (tradeTypeFilter) {
       list = list.filter((t) =>
         tradeTypeFilter === 'REGULAR'
@@ -517,34 +626,20 @@ export function TradesPageManager({
           : t.tradeType === tradeTypeFilter
       );
     }
-
-    // 8. Expiry filter
     if (expiryFilter) {
-      list = list.filter((t) => {
-        const formattedExp = formatDateToDDMMYY(t.expiry);
-        return (
-          formattedExp === expiryFilter ||
-          String(t.expiry || '').toUpperCase().includes(expiryFilter.toUpperCase())
-        );
-      });
+      list = list.filter((t) => formatDateForInput(t.expiry) === expiryFilter);
     }
-
-    // 9. Date Range filter
     if (fromDate || toDate) {
       const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : null;
       const to = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : null;
-      if (from !== null || to !== null) {
-        list = list.filter((t) => {
-          const parts = parseTradeDateString(t.tradeDate);
-          if (!parts) return false;
-          const tradeTime = parts.time;
-          if (from !== null && tradeTime < from) return false;
-          if (to !== null && tradeTime > to) return false;
-          return true;
-        });
-      }
+      list = list.filter((t) => {
+        const parts = parseTradeDateString(t.tradeDate);
+        if (!parts) return false;
+        if (from !== null && parts.time < from) return false;
+        if (to !== null && parts.time > to) return false;
+        return true;
+      });
     }
-
     return list;
   }, [
     trades,
@@ -564,10 +659,10 @@ export function TradesPageManager({
     expiryFilter,
   ]);
 
-  // Sorted and Paginated trades
-  const sortedTrades = useMemo(() => {
-    return sortRecords(filteredTrades, sortKey, sortDir);
-  }, [filteredTrades, sortKey, sortDir]);
+  const sortedTrades = useMemo(
+    () => sortRecords(filteredTrades, sortKey, sortDir),
+    [filteredTrades, sortKey, sortDir]
+  );
 
   const totalItems = sortedTrades.length;
   const paginatedTrades = useMemo(() => {
@@ -575,60 +670,320 @@ export function TradesPageManager({
     return sortedTrades.slice(start, start + pageSize);
   }, [sortedTrades, currentPage, pageSize]);
 
-  // Statistics calculated strictly on currently visible / paginated rows
-  const visibleStats = useMemo(() => {
+  // Summary totals strictly over ALL filteredTrades (fixes B7)
+  const summaryStats = useMemo(() => {
     let buyQty = 0;
     let sellQty = 0;
-    let totalProfit = 0;
+    let buyVal = 0;
+    let sellVal = 0;
+    let openCount = 0;
+    const currencyCounts: Record<string, number> = {};
 
-    for (const t of paginatedTrades) {
+    for (const t of filteredTrades) {
       const qty = Math.abs(Number(t.quantity) || 0);
+      const rate = Number(t.rate) || 0;
+      const val = qty * rate;
+      const cCode = t.script?.currency?.code || t.currencyCode || 'USD';
+      currencyCounts[cCode] = (currencyCounts[cCode] || 0) + 1;
       if (t.transactionType === 'BUY') {
         buyQty += qty;
+        buyVal += val;
       } else {
         sellQty += qty;
+        sellVal += val;
       }
-      totalProfit += Number(t.profitTotal) || 0;
+      if (!t.settlementId && t.tradeType !== 'SETTLEMENT') openCount += 1;
     }
 
+    const primaryCurrency =
+      Object.entries(currencyCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'USD';
+
     return {
+      totalCount: filteredTrades.length,
       buyQty,
       sellQty,
       netQty: buyQty - sellQty,
-      totalProfit,
-      count: paginatedTrades.length,
+      buyVal,
+      sellVal,
+      openCount,
+      primaryCurrency,
     };
-  }, [paginatedTrades]);
+  }, [filteredTrades]);
 
-  // Find & Replace handlers
-  const handleReplaceOne = (rowIndex: number, columnKey: string, newValue: string) => {
-    const target = paginatedTrades[rowIndex];
-    if (!target) return;
-    setTrades((prev) =>
-      prev.map((t) => (t.id === target.id ? { ...t, [columnKey]: newValue } : t))
+  const handleResetFilters = () => {
+    setSettlementFilter('OPEN');
+    setClientFilter('');
+    setBrokerFilter('');
+    setScriptFilter('');
+    setExchangeFilter('');
+    setTypeFilter('');
+    setTradeTypeFilter('');
+    setExpiryFilter('');
+    setFromDate('');
+    setToDate('');
+    setSearchQuery('');
+    setCurrentPage(1);
+  };
+
+  const activeFilters: ActiveFilterChip[] = useMemo(() => {
+    const chips: ActiveFilterChip[] = [];
+    if (settlementFilter !== 'OPEN') {
+      const label =
+        settlementFilter === 'ALL'
+          ? 'All trades'
+          : settlements.find((s: any) => s.id === settlementFilter)?.name || 'Settled cycle';
+      chips.push({
+        key: 'settlement',
+        label: 'Settlement',
+        value: label,
+        onRemove: () => {
+          setSettlementFilter('OPEN');
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (typeFilter) {
+      chips.push({
+        key: 'side',
+        label: 'Side',
+        value: typeFilter,
+        onRemove: () => {
+          setTypeFilter('');
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (tradeTypeFilter) {
+      chips.push({
+        key: 'tradeType',
+        label: 'Flag',
+        value: tradeTypeOptions.find((o) => o.value === tradeTypeFilter)?.label || tradeTypeFilter,
+        onRemove: () => {
+          setTradeTypeFilter('');
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (exchangeFilter) {
+      chips.push({
+        key: 'exchange',
+        label: 'Exchange',
+        value: exchangeFilter,
+        onRemove: () => {
+          setExchangeFilter('');
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (expiryFilter) {
+      chips.push({
+        key: 'expiry',
+        label: 'Expiry',
+        value: formatDisplayDate(expiryFilter),
+        onRemove: () => {
+          setExpiryFilter('');
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (scriptFilter) {
+      const s = scripts.find((x: any) => x.id === scriptFilter);
+      chips.push({
+        key: 'script',
+        label: 'Script',
+        value: s?.shortName || s?.fullName || scriptFilter,
+        onRemove: () => {
+          setScriptFilter('');
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (clientFilter) {
+      const c = clients.find((x: any) => x.id === clientFilter);
+      chips.push({
+        key: 'client',
+        label: 'Client',
+        value: c?.name || c?.code || clientFilter,
+        onRemove: () => {
+          setClientFilter('');
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (brokerFilter) {
+      const b = brokers.find((x: any) => x.id === brokerFilter);
+      chips.push({
+        key: 'broker',
+        label: 'Broker',
+        value: b?.name || b?.code || brokerFilter,
+        onRemove: () => {
+          setBrokerFilter('');
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (fromDate || toDate) {
+      chips.push({
+        key: 'dateRange',
+        label: 'Dates',
+        value: `${fromDate ? formatDisplayDate(fromDate) : 'Start'} – ${toDate ? formatDisplayDate(toDate) : 'End'}`,
+        onRemove: () => {
+          setFromDate('');
+          setToDate('');
+          setCurrentPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [
+    settlementFilter,
+    settlements,
+    typeFilter,
+    tradeTypeFilter,
+    tradeTypeOptions,
+    exchangeFilter,
+    expiryFilter,
+    scriptFilter,
+    scripts,
+    clientFilter,
+    clients,
+    brokerFilter,
+    brokers,
+    fromDate,
+    toDate,
+  ]);
+
+  const isLockedTrade = (t: any) =>
+    Boolean(
+      t?.settlementId != null ||
+        (t?.source === 'SYSTEM' &&
+          ['CARRY_FORWARD', 'BACK_FORWARD', 'SETTLEMENT'].includes(t?.tradeType))
     );
-    notify.success(`Updated ${columnKey}`);
+
+  // Soft-delete with immediate optimistic removal + 4.5s Undo window
+  const handleDeleteWithUndo = useCallback(
+    (trade: any) => {
+      if (isLockedTrade(trade)) {
+        notify.error('Locked trade', {
+          description: 'Settlement-generated trades cannot be deleted.',
+        });
+        return;
+      }
+      const id = trade.id;
+      const idx = trades.findIndex((x) => x.id === id);
+      removeEntity(id);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+
+      const existingTimer = pendingDeletesRef.current.get(id);
+      if (existingTimer) clearTimeout(existingTimer);
+
+      const toastId = `delete-trade-${id}`;
+      const timer = setTimeout(async () => {
+        pendingDeletesRef.current.delete(id);
+        try {
+          const res = await apiFetch(`/trades/${id}`, { method: 'DELETE' });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.message || 'Server failed to delete trade');
+          }
+        } catch (e: any) {
+          setTrades((prev) => {
+            if (prev.some((x) => x.id === id)) return prev;
+            const copy = [...prev];
+            copy.splice(Math.max(0, idx), 0, trade);
+            return copy;
+          });
+          notify.error(e.message || 'Failed to delete trade');
+        }
+      }, 4500);
+
+      pendingDeletesRef.current.set(id, timer);
+
+      notify.info(`Deleted trade ${shortenTradeId(trade.tradeNumber)}`, {
+        id: toastId,
+        duration: 4500,
+        actionLabel: 'Undo',
+        onAction: () => {
+          const pending = pendingDeletesRef.current.get(id);
+          if (pending) {
+            clearTimeout(pending);
+            pendingDeletesRef.current.delete(id);
+          }
+          setTrades((prev) => {
+            if (prev.some((x) => x.id === id)) return prev;
+            const copy = [...prev];
+            copy.splice(Math.max(0, idx), 0, trade);
+            return copy;
+          });
+          notify.dismiss(toastId);
+        },
+      });
+    },
+    [trades, removeEntity, setTrades]
+  );
+
+  const handleCopyId = async (tradeNo: string) => {
+    if (!tradeNo) return;
+    try {
+      await navigator.clipboard.writeText(tradeNo);
+      setCopiedId(tradeNo);
+      setTimeout(() => setCopiedId((prev) => (prev === tradeNo ? null : prev)), 1500);
+      notify.success('Copied trade ID');
+    } catch {
+      notify.error('Could not copy trade ID');
+    }
   };
 
-  const handleReplaceAll = (columnKey: string, findVal: string, replaceVal: string) => {
-    const { updatedRecords, count } = replaceValueInRecords(trades, columnKey, findVal, replaceVal, true);
-    setTrades(updatedRecords);
-    notify.success(`Replaced ${count} occurrences in ${columnKey}`);
-  };
+  const getRowActions = useCallback(
+    (t: any): ActionMenuItem[] => {
+      const locked = isLockedTrade(t);
+      return [
+        {
+          id: 'edit',
+          label: locked ? 'View details' : 'Edit trade',
+          icon: <Pencil className="w-3.5 h-3.5" />,
+          shortcut: 'Enter',
+          onSelect: () => setViewingTrade(t),
+        },
+        ...(t.tradeNumber
+          ? [
+              {
+                id: 'copy',
+                label: 'Copy trade ID',
+                icon: <Copy className="w-3.5 h-3.5" />,
+                onSelect: () => handleCopyId(t.tradeNumber),
+              },
+            ]
+          : []),
+        {
+          id: 'delete',
+          label: 'Delete trade',
+          icon: <Trash2 className="w-3.5 h-3.5" />,
+          variant: 'danger' as const,
+          dividerBefore: true,
+          disabled: locked,
+          disabledReason: locked ? 'Settled trades are locked' : undefined,
+          onSelect: () => handleDeleteWithUndo(t),
+        },
+      ];
+    },
+    [handleDeleteWithUndo]
+  );
 
-  // Selection handlers
   const isAllVisibleSelected =
-    paginatedTrades.length > 0 &&
-    paginatedTrades.every((t) => selectedIds.has(t.id));
+    paginatedTrades.length > 0 && paginatedTrades.every((t) => selectedIds.has(t.id));
+  const selectedVisibleCount = paginatedTrades.filter((t) => selectedIds.has(t.id)).length;
+  const isSomeVisibleSelected = selectedVisibleCount > 0 && !isAllVisibleSelected;
 
   const handleToggleSelectAll = () => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (isAllVisibleSelected) {
-        paginatedTrades.forEach((t) => next.delete(t.id));
-      } else {
-        paginatedTrades.forEach((t) => next.add(t.id));
-      }
+      if (isAllVisibleSelected) paginatedTrades.forEach((t) => next.delete(t.id));
+      else paginatedTrades.forEach((t) => next.add(t.id));
       return next;
     });
   };
@@ -636,94 +991,30 @@ export function TradesPageManager({
   const handleToggleRow = (id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
-    });
-  };
-
-  const handleDelete = (id: string) => {
-    const tradeToDelete = trades.find((t) => t.id === id);
-    const isLocked = Boolean(
-      tradeToDelete?.settlementId != null ||
-      (tradeToDelete?.source === 'SYSTEM' && (
-        tradeToDelete?.tradeType === 'CARRY_FORWARD' ||
-        tradeToDelete?.tradeType === 'BACK_FORWARD' ||
-        tradeToDelete?.tradeType === 'SETTLEMENT'
-      ))
-    );
-    if (isLocked) {
-      notify.error('Locked Trade', {
-        description: 'Settlement-generated trades are locked and cannot be deleted.',
-      });
-      return;
-    }
-
-    setConfirmDialog({
-      isOpen: true,
-      title: 'Delete Trade',
-      message: 'Are you sure you want to delete this trade?',
-      confirmLabel: 'Delete',
-      onConfirm: async () => {
-        try {
-          const res = await apiFetch(`/trades/${id}`, {
-            method: 'DELETE',
-          });
-          if (res.ok) {
-            removeEntity(id);
-            notify.success('Trade deleted successfully');
-          } else {
-            const err = await res.json().catch(() => ({}));
-            notify.error(err.message || 'Server failed to delete trade');
-          }
-        } catch (e: any) {
-          notify.error(e.message || 'Failed to sync deletion with server');
-        }
-      },
     });
   };
 
   const handleBulkDelete = () => {
     const count = selectedIds.size;
     if (count === 0) return;
-
-    // Check if any selected trade is locked
-    const lockedCount = trades.filter(
-      (t) =>
-        selectedIds.has(t.id) &&
-        (t.settlementId != null || (t.source === 'SYSTEM' && ['CARRY_FORWARD', 'BACK_FORWARD', 'SETTLEMENT'].includes(t.tradeType)))
-    ).length;
-
+    const lockedCount = trades.filter((t) => selectedIds.has(t.id) && isLockedTrade(t)).length;
     if (lockedCount > 0) {
-      notify.error('Locked Trades Selected', {
-        description: `Cannot delete selection: ${lockedCount} settlement trade(s) are locked.`,
+      notify.error('Locked trades selected', {
+        description: `Cannot delete: ${lockedCount} settlement trade(s) are locked.`,
       });
       return;
     }
-
-    setBatchDeleteModal({
-      isOpen: true,
-      total: count,
-      deleted: 0,
-      phase: 'CONFIRM',
-    });
+    setBatchDeleteModal({ isOpen: true, total: count, deleted: 0, phase: 'CONFIRM' });
   };
 
   const executeBatchDelete = async () => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
-
     setIsDeleting(true);
-    setBatchDeleteModal({
-      isOpen: true,
-      total: ids.length,
-      deleted: 0,
-      phase: 'DELETING',
-    });
-
+    setBatchDeleteModal({ isOpen: true, total: ids.length, deleted: 0, phase: 'DELETING' });
     const CHUNK_SIZE = 100;
     const deletedSet = new Set<string>();
     let totalDeleted = 0;
@@ -736,17 +1027,14 @@ export function TradesPageManager({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ids: chunk }),
         });
-
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.message || 'Batch delete failed');
         }
-
         const data = await res.json();
         const chunkDeletedIds: string[] = Array.isArray(data.deletedIds) ? data.deletedIds : chunk;
         chunkDeletedIds.forEach((id) => deletedSet.add(id));
         totalDeleted += data.deletedCount ?? chunkDeletedIds.length;
-
         setBatchDeleteModal({
           isOpen: true,
           total: ids.length,
@@ -754,26 +1042,16 @@ export function TradesPageManager({
           phase: 'DELETING',
         });
       }
-
       if (deletedSet.size > 0) {
         setTrades((prev) => prev.filter((t) => !deletedSet.has(t.id)));
       }
       setSelectedIds(new Set());
-      setBatchDeleteModal({
-        isOpen: true,
-        total: ids.length,
-        deleted: totalDeleted,
-        phase: 'DONE',
-      });
-      notify.success(`${totalDeleted} trades deleted successfully`);
-      setTimeout(() => {
-        setBatchDeleteModal(null);
-      }, 900);
+      setBatchDeleteModal({ isOpen: true, total: ids.length, deleted: totalDeleted, phase: 'DONE' });
+      notify.success(`Deleted ${totalDeleted} trades`);
+      setTimeout(() => setBatchDeleteModal(null), 800);
     } catch (err: any) {
       setBatchDeleteModal((prev) =>
-        prev
-          ? { ...prev, phase: 'CONFIRM', error: err.message || 'Failed to delete some trades on server' }
-          : null
+        prev ? { ...prev, phase: 'CONFIRM', error: err.message || 'Batch delete failed' } : null
       );
       if (deletedSet.size > 0) {
         setTrades((prev) => prev.filter((t) => !deletedSet.has(t.id)));
@@ -791,57 +1069,117 @@ export function TradesPageManager({
 
   const handleSave = (savedTrade?: any) => {
     if (savedTrade && savedTrade.id) {
-      if (editingTrade || viewingTrade) {
-        updateEntity(savedTrade);
-      } else {
-        addEntity(savedTrade);
+      if (viewingTrade) updateEntity(savedTrade);
+      else addEntity(savedTrade);
+    }
+  };
+
+  const handleTableKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable) return;
+    if (paginatedTrades.length === 0) return;
+
+    if (e.key === 'j' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = Math.min(paginatedTrades.length - 1, focusedIndex < 0 ? 0 : focusedIndex + 1);
+      setFocusedIndex(next);
+      rowRefs.current[next]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'k' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = Math.max(0, focusedIndex < 0 ? 0 : focusedIndex - 1);
+      setFocusedIndex(next);
+      rowRefs.current[next]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === ' ' && focusedIndex >= 0) {
+      e.preventDefault();
+      handleToggleRow(paginatedTrades[focusedIndex].id);
+    } else if ((e.key === 'Enter' || e.key === 'F2') && focusedIndex >= 0) {
+      e.preventDefault();
+      setViewingTrade(paginatedTrades[focusedIndex]);
+    } else if (e.key === 'F10' && e.shiftKey && focusedIndex >= 0) {
+      e.preventDefault();
+      const rect = rowRefs.current[focusedIndex]?.getBoundingClientRect();
+      if (rect) {
+        setContextMenu({
+          trade: paginatedTrades[focusedIndex],
+          x: Math.min(window.innerWidth - 210, rect.left + 120),
+          y: Math.min(window.innerHeight - 200, rect.bottom),
+        });
       }
     }
   };
 
-  const renderWithDiff = (colKey: string, currentVal: any, isActiveMatch: boolean) => {
-    const rawText = String(currentVal ?? '');
-    if (!isActiveMatch || findReplaceMatch?.targetColumn !== colKey || !findReplaceMatch?.findText.trim()) {
-      return currentVal;
-    }
-    const isReplaceActive = Boolean(findReplaceMatch.replaceText && findReplaceMatch.replaceText.trim().length > 0);
-    if (!isReplaceActive) {
-      return (
-        <span className="bg-amber-200 text-amber-950 font-bold px-1.5 py-0.5 rounded shadow-2xs">
-          {rawText || '—'}
-        </span>
-      );
-    }
-    let preview = rawText;
-    try {
-      const regex = new RegExp(findReplaceMatch.findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      preview = rawText.replace(regex, findReplaceMatch.replaceText);
-    } catch {
-      preview = findReplaceMatch.replaceText;
-    }
+  const renderSortIcon = (key: string) => {
+    const isSorted = sortKey === key;
     return (
-      <span className="inline-flex items-center gap-1 font-mono text-xs">
-        <span className="line-through text-red-600 bg-red-50 px-1 py-0.5 rounded opacity-75">{rawText || '—'}</span>
-        <span className="text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-bold shadow-2xs">→ {preview}</span>
+      <span
+        className={cn(
+          'shrink-0 transition-opacity duration-100',
+          isSorted ? 'opacity-100 text-[#2358D5]' : 'opacity-0 group-hover:opacity-60 text-[#64748B]'
+        )}
+      >
+        {isSorted ? (
+          sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />
+        ) : (
+          <ChevronsUpDown className="w-3 h-3" />
+        )}
       </span>
     );
   };
 
-  return (
-    <div className="space-y-4 relative">
-      {isDeleting && <LoadingOverlay message="Deleting selected trades..." />}
+  // Exact total table columns (checkbox + visibleColumns + actions) — fixes B7 off-by-1 colSpan
+  const totalColCount = visibleColumns.length + 2;
 
-      {/* Table Container Card (Clean unified card: Toolbar -> Secondary Filters -> Data Table) */}
-      <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
+  return (
+    <div className="p-4 sm:p-5 space-y-4 relative">
+      {isDeleting && <LoadingOverlay message="Deleting selected trades…" />}
+
+      {/* Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <KpiCard
+          label="Total trades"
+          value={formatQty(summaryStats.totalCount)}
+          subtext={
+            settlementFilter === 'OPEN'
+              ? 'Filtered open positions'
+              : `Page ${currentPage} of ${Math.max(1, Math.ceil(totalItems / pageSize))}`
+          }
+        />
+        <KpiCard
+          label="Net qty"
+          value={
+            <span className={summaryStats.netQty < 0 ? 'text-[#B42318]' : undefined}>
+              {formatQty(summaryStats.netQty, { showPlus: summaryStats.netQty > 0 })}
+            </span>
+          }
+          subtext={`Buy ${formatQty(summaryStats.buyQty)} · Sell ${formatQty(summaryStats.sellQty)}`}
+        />
+        <KpiCard
+          label="Buy / Sell value"
+          value={formatMoney(summaryStats.buyVal + summaryStats.sellVal, summaryStats.primaryCurrency, { decimals: 0 })}
+          subtext={`Buy ${formatMoney(summaryStats.buyVal, summaryStats.primaryCurrency, { decimals: 0 })} · Sell ${formatMoney(summaryStats.sellVal, summaryStats.primaryCurrency, { decimals: 0 })}`}
+        />
+        <KpiCard
+          label="Open positions"
+          value={formatQty(summaryStats.openCount)}
+          subtext="Unsettled trades in view"
+        />
+      </div>
+
+      {/* Unified Card: Toolbar + 2-Row FilterBar + Bounded Sticky Table */}
+      <div
+        tabIndex={0}
+        onKeyDown={handleTableKeyDown}
+        className="border border-[#E2E8F0] rounded-[12px] bg-white overflow-clip outline-none focus-visible:ring-2 focus-visible:ring-[#2358D5]/20"
+      >
         <TableToolbar
           tableName="Trades"
-          records={trades}
+          records={sortedTrades}
           searchQuery={searchQuery}
           onSearchChange={(q) => {
             setSearchQuery(q);
             setCurrentPage(1);
           }}
-          searchPlaceholder="Search trades (supports OR via comma/space: e.g. TCS, INFY)..."
+          searchPlaceholder="Filter rows…"
           columns={TRADE_COLUMNS}
           searchColumn={searchColumn}
           onSearchColumnChange={(col) => {
@@ -858,771 +1196,748 @@ export function TradesPageManager({
             setAdvancedConditions(conds);
             setCurrentPage(1);
           }}
+          density={density}
+          onDensityChange={setDensity}
+          densityStorageKey="fintrack_trades_density"
+          onExportCsv={() => exportTradesCsv(sortedTrades)}
           columnSettings={{
             columns: TRADE_COLUMNS,
             visibleColumns,
             onChange: setVisibleColumns,
             storageKey: 'fintrack_trades_visible_columns',
+            allowReorder: false,
           }}
-          /* showFindReplaceButton={true}
-          isFindReplaceOpen={isFindReplaceOpen}
-          onToggleFindReplace={() => setIsFindReplaceOpen(!isFindReplaceOpen)} */
           selectedCount={selectedIds.size}
+          onBulkExport={() =>
+            exportTradesCsv(
+              sortedTrades.filter((t) => selectedIds.has(t.id)),
+              'trades-selected.csv'
+            )
+          }
           onBulkDelete={handleBulkDelete}
           onClearSelection={() => setSelectedIds(new Set())}
           isDeleting={isDeleting}
-          compactSearch={true}
           currentPage={currentPage}
           pageSize={pageSize}
           totalItems={totalItems}
           onPageChange={setCurrentPage}
           onPageSizeChange={setPageSize}
           pageSizeOptions={[25, 50, 100, 200, { value: 999999, label: 'All' }]}
-          className="border-0 rounded-none border-b border-slate-200/80 px-4 py-3"
-          filterSlot={
-            <div className="flex gap-2.5 items-center">
-              {/* 1-Click Side Segmented Control: All / BUY / SELL */}
-              <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200/80 shrink-0 select-none">
-                <UniversalTooltip content="Show all BUY and SELL trades">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTypeFilter('');
-                      setCurrentPage(1);
-                    }}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer',
-                      !typeFilter
-                        ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                        : 'text-slate-500 hover:text-slate-900'
-                    )}
-                  >
-                    All
-                  </button>
-                </UniversalTooltip>
-                <UniversalTooltip content="Filter only BUY trades">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTypeFilter('BUY');
-                      setCurrentPage(1);
-                    }}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                      typeFilter === 'BUY'
-                        ? 'bg-emerald-600 text-white shadow-2xs'
-                        : 'text-emerald-700 hover:bg-emerald-50'
-                    )}
-                  >
-                    BUY
-                  </button>
-                </UniversalTooltip>
-                <UniversalTooltip content="Filter only SELL trades">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTypeFilter('SELL');
-                      setCurrentPage(1);
-                    }}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                      typeFilter === 'SELL'
-                        ? 'bg-rose-600 text-white shadow-2xs'
-                        : 'text-rose-700 hover:bg-rose-50'
-                    )}
-                  >
-                    SELL
-                  </button>
-                </UniversalTooltip>
-              </div>
-
-              {/* Settlement Dropdown: Supports Open Positions and specific settled cycles like Settlement 1 */}
-              <div className="w-44 shrink-0">
-                <UniversalDropdown
-                  options={settlementOptions}
-                  value={settlementFilter}
-                  onChange={(val) => {
-                    const nextVal = val || 'OPEN';
-                    setSettlementFilter(nextVal);
-                    // Clear date boundaries so settled trades in older cycles are never clipped out by open-position dates
-                    if (nextVal !== 'OPEN') {
-                      setFromDate('');
-                      setToDate('');
-                    } else {
-                      const openTrades = (trades || []).filter((t: any) => !t.settlementId && t.tradeType !== 'SETTLEMENT' && t.tradeDate);
-                      if (openTrades.length > 0) {
-                        setFromDate(
-                          openTrades.reduce((min: string, t: any) => {
-                            const parts = parseTradeDateString(t.tradeDate);
-                            if (!parts) return min;
-                            return !min || parts.yyyyMmDd < min ? parts.yyyyMmDd : min;
-                          }, '')
-                        );
-                        setToDate(
-                          openTrades.reduce((max: string, t: any) => {
-                            const parts = parseTradeDateString(t.tradeDate);
-                            if (!parts) return max;
-                            return !max || parts.yyyyMmDd > max ? parts.yyyyMmDd : max;
-                          }, '')
-                        );
-                      } else {
-                        setFromDate('');
-                        setToDate('');
-                      }
-                    }
-                    setCurrentPage(1);
-                  }}
-                  placeholder="Settlement"
-                  searchable={true}
-                />
-              </div>
-            </div>
-          }
+          className="rounded-none"
         />
 
-        {/* Secondary Granular Filter Shelf: Clean Single Shelf (Exchange, Expiry, Script, Client, Broker, Date Range, Reset) */}
-        <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center gap-2 flex-wrap">
-          <div className="w-32">
-            <UniversalDropdown
-              options={exchangeOptions}
-              value={exchangeFilter}
-              onChange={(val) => {
-                setExchangeFilter(val);
+        {/* 2-Row FilterBar with active chips */}
+        <div className="px-4 py-2.5 bg-[#F8FAFC] border-b border-[#E2E8F0]">
+          <FilterBar activeFilters={activeFilters} onClearAll={handleResetFilters}>
+            <SegmentedControl<string>
+              size="sm"
+              value={typeFilter}
+              onChange={(v) => {
+                setTypeFilter(v);
                 setCurrentPage(1);
               }}
-              placeholder="All Exchanges"
-              searchable={true}
+              options={[
+                { value: '', label: 'All' },
+                { value: 'BUY', label: 'BUY' },
+                { value: 'SELL', label: 'SELL' },
+              ]}
+              aria-label="Filter by side"
             />
-          </div>
-          <div className="w-32">
-            <UniversalDropdown
-              options={expiryFilterOptions}
-              value={expiryFilter}
-              preserveOrder={true}
-              onChange={(val) => {
-                setExpiryFilter(val);
-                setCurrentPage(1);
-              }}
-              placeholder="All Expiries"
-              searchable={true}
-            />
-          </div>
-          <div className="w-36">
-            <UniversalDropdown
-              options={scriptOptions}
-              value={scriptFilter}
-              onChange={(val) => {
-                setScriptFilter(val);
-                setCurrentPage(1);
-              }}
-              placeholder="All Scripts"
-              searchable={true}
-            />
-          </div>
-          <div className="w-36">
-            <UniversalDropdown
-              options={clientOptions}
-              value={clientFilter}
-              onChange={(val) => {
-                setClientFilter(val);
-                setCurrentPage(1);
-              }}
-              placeholder="All Clients"
-              searchable={true}
-            />
-          </div>
-          <div className="w-36">
-            <UniversalDropdown
-              options={brokerOptions}
-              value={brokerFilter}
-              onChange={(val) => {
-                setBrokerFilter(val);
-                setCurrentPage(1);
-              }}
-              placeholder="All Brokers"
-              searchable={true}
-            />
-          </div>
-          <div className="w-60">
-            <UniversalDateRangePicker
-              startDate={fromDate}
-              endDate={toDate}
-              onChange={({ startDate, endDate }) => {
-                setFromDate(startDate);
-                setToDate(endDate);
-                setCurrentPage(1);
-              }}
-              placeholder="Filter Date Range"
-              compact={true}
-            />
-          </div>
-
-          {(settlementFilter !== 'OPEN' || clientFilter || brokerFilter || scriptFilter || exchangeFilter || typeFilter || tradeTypeFilter || expiryFilter || fromDate || toDate) && (
-            <UniversalTooltip content="Reset all active filters to default">
-              <button
-                type="button"
-                onClick={() => {
-                  setSettlementFilter('OPEN');
-                  setClientFilter('');
-                  setBrokerFilter('');
-                  setScriptFilter('');
-                  setExchangeFilter('');
-                  setTypeFilter('');
-                  setTradeTypeFilter('');
-                  setExpiryFilter('');
-                  setFromDate('');
-                  setToDate('');
-                  setSearchQuery('');
+            <div className="w-40">
+              <UniversalDropdown
+                options={settlementOptions}
+                value={settlementFilter}
+                onChange={(val) => {
+                  const nextVal = val || 'OPEN';
+                  setSettlementFilter(nextVal);
+                  if (nextVal !== 'OPEN') {
+                    setFromDate('');
+                    setToDate('');
+                  }
                   setCurrentPage(1);
                 }}
-                className="h-8.5 px-3 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 flex items-center gap-1.5 cursor-pointer transition shadow-2xs shrink-0"
-              >
-                <X className="w-3.5 h-3.5 text-slate-400" />
-                <span>Reset</span>
-              </button>
-            </UniversalTooltip>
-          )}
+                placeholder="Settlement"
+                searchable={true}
+                triggerClassName="h-[32px] min-h-[32px] text-[12px]"
+              />
+            </div>
+            <div className="w-32">
+              <UniversalDropdown
+                options={exchangeOptions}
+                value={exchangeFilter}
+                onChange={(val) => {
+                  setExchangeFilter(val);
+                  setCurrentPage(1);
+                }}
+                placeholder="All exchanges"
+                searchable={true}
+                triggerClassName="h-[32px] min-h-[32px] text-[12px] min-w-[116px]"
+              />
+            </div>
+            <div className="w-36">
+              <UniversalDropdown
+                options={expiryFilterOptions}
+                value={expiryFilter}
+                preserveOrder={true}
+                onChange={(val) => {
+                  setExpiryFilter(val);
+                  setCurrentPage(1);
+                }}
+                placeholder="All expiries"
+                searchable={true}
+                triggerClassName="h-[32px] min-h-[32px] text-[12px]"
+              />
+            </div>
+            <div className="w-36">
+              <UniversalDropdown
+                options={scriptOptions}
+                value={scriptFilter}
+                onChange={(val) => {
+                  setScriptFilter(val);
+                  setCurrentPage(1);
+                }}
+                placeholder="All scripts"
+                searchable={true}
+                triggerClassName="h-[32px] min-h-[32px] text-[12px]"
+              />
+            </div>
+            <div className="w-36">
+              <UniversalDropdown
+                options={clientOptions}
+                value={clientFilter}
+                onChange={(val) => {
+                  setClientFilter(val);
+                  setCurrentPage(1);
+                }}
+                placeholder="All clients"
+                searchable={true}
+                triggerClassName="h-[32px] min-h-[32px] text-[12px]"
+              />
+            </div>
+            <div className="w-36">
+              <UniversalDropdown
+                options={brokerOptions}
+                value={brokerFilter}
+                onChange={(val) => {
+                  setBrokerFilter(val);
+                  setCurrentPage(1);
+                }}
+                placeholder="All brokers"
+                searchable={true}
+                triggerClassName="h-[32px] min-h-[32px] text-[12px]"
+              />
+            </div>
+            <div className="w-36">
+              <UniversalDropdown
+                options={tradeTypeOptions}
+                value={tradeTypeFilter}
+                preserveOrder={true}
+                searchable={false}
+                onChange={(val) => {
+                  setTradeTypeFilter(val);
+                  setCurrentPage(1);
+                }}
+                placeholder="All flags"
+                triggerClassName="h-[32px] min-h-[32px] text-[12px]"
+              />
+            </div>
+            <div className="w-56">
+              <UniversalDateRangePicker
+                startDate={fromDate}
+                endDate={toDate}
+                onChange={({ startDate, endDate }) => {
+                  setFromDate(startDate);
+                  setToDate(endDate);
+                  setCurrentPage(1);
+                }}
+                placeholder="Date range"
+                compact={true}
+              />
+            </div>
+          </FilterBar>
         </div>
 
-        <div className="overflow-x-auto rounded-b-xl">
-          <table className="data-table data-table-dense w-full text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs">
+        {/* Bounded Scroll Container for TRUE sticky thead + tfoot */}
+        <div className="overflow-auto max-h-[calc(100vh-340px)]">
+          <table className="w-full text-left border-collapse text-[12.5px]">
+            <thead className="sticky top-0 z-10 bg-[#F8FAFC] border-b border-[#CBD5E1] text-[#475569] text-[11px] font-semibold uppercase tracking-[0.04em] select-none">
               <tr className="whitespace-nowrap">
-                <th style={{ width: '36px' }} className="text-center">
+                <th className="w-10 px-3 h-[36px] text-center border-b border-[#CBD5E1]">
                   <CustomCheckbox
                     checked={isAllVisibleSelected}
+                    indeterminate={isSomeVisibleSelected}
                     onChange={handleToggleSelectAll}
+                    aria-label="Select all visible trades"
                   />
                 </th>
                 {visibleColumns.includes('tradeDate') && (
                   <th
                     onClick={() => handleSort('tradeDate')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group px-3 h-[36px] cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
                   >
-                    <div className="flex items-center gap-1.5">
-                      <span>Date &amp; Trade No</span>
-                      {sortKey === 'tradeDate' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
+                    <div className="inline-flex items-center gap-1">
+                      <span>Date &amp; ID</span>
+                      {renderSortIcon('tradeDate')}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('exchange.code') && (
                   <th
                     onClick={() => handleSort('exchange.code')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group px-3 h-[36px] cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="inline-flex items-center gap-1">
                       <span>Exchange</span>
-                      {sortKey === 'exchange.code' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
+                      {renderSortIcon('exchange.code')}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('securityName') && (
                   <th
                     onClick={() => handleSort('securityName')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group px-3 h-[36px] cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
                   >
-                    <div className="flex items-center gap-1.5">
-                      <span>Security &amp; Symbol</span>
-                      {sortKey === 'securityName' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
+                    <div className="inline-flex items-center gap-1">
+                      <span>Security</span>
+                      {renderSortIcon('securityName')}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('expiry') && (
                   <th
                     onClick={() => handleSort('expiry')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group px-3 h-[36px] cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="inline-flex items-center gap-1">
                       <span>Expiry</span>
-                      {sortKey === 'expiry' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
+                      {renderSortIcon('expiry')}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('transactionType') && (
                   <th
                     onClick={() => handleSort('transactionType')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group px-3 h-[36px] cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
                   >
-                    <div className="flex items-center gap-1.5">
-                      <span>Side / Type</span>
-                      {sortKey === 'transactionType' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
+                    <div className="inline-flex items-center gap-1">
+                      <span>Side</span>
+                      {renderSortIcon('transactionType')}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('quantity') && (
                   <th
-                    className="text-left cursor-pointer hover:bg-slate-100 select-none"
                     onClick={() => handleSort('quantity')}
+                    className="group px-3 h-[36px] text-right cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
                   >
-                    <div className="flex items-center justify-start gap-1.5">
-                      <span>Quantity</span>
-                      {sortKey === 'quantity' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
+                    <div className="inline-flex items-center justify-end gap-1 w-full">
+                      <span>Qty</span>
+                      {renderSortIcon('quantity')}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('client') && (
                   <th
                     onClick={() => handleSort('account.name')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group px-3 h-[36px] cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
                   >
-                    <div className="flex items-center gap-1.5">
-                      <span>Client &amp; Rate</span>
-                      {sortKey === 'account.name' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
+                    <div className="inline-flex items-center gap-1">
+                      <span>Client</span>
+                      {renderSortIcon('account.name')}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('broker') && (
                   <th
                     onClick={() => handleSort('broker.name')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group px-3 h-[36px] cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
                   >
-                    <div className="flex items-center gap-1.5">
-                      <span>Broker &amp; Rate</span>
-                      {sortKey === 'broker.name' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
+                    <div className="inline-flex items-center gap-1">
+                      <span>Broker</span>
+                      {renderSortIcon('broker.name')}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('price') && (
                   <th
-                    className="text-left cursor-pointer hover:bg-slate-100 select-none font-semibold text-slate-700"
-                    onClick={() => handleSort('price')}
+                    onClick={() => handleSort('rate')}
+                    className="group px-3 h-[36px] text-right cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
                   >
-                    <div className="flex items-center justify-start gap-1.5">
-                      <span>Market Rate</span>
-                      {sortKey === 'price' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
+                    <div className="inline-flex items-center justify-end gap-1 w-full">
+                      <span>Market rate</span>
+                      {renderSortIcon('rate')}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('clientRate') && (
-                  <th className="text-right font-semibold text-slate-600">
-                    Client Rate
+                  <th
+                    onClick={() => handleSort('clientRate')}
+                    className="group px-3 h-[36px] text-right cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
+                  >
+                    <div className="inline-flex items-center justify-end gap-1 w-full">
+                      <span>Client rate</span>
+                      {renderSortIcon('clientRate')}
+                    </div>
                   </th>
                 )}
                 {visibleColumns.includes('brokerRate') && (
-                  <th className="text-right font-semibold text-slate-600">
-                    Broker Rate
+                  <th
+                    onClick={() => handleSort('brokerRate')}
+                    className="group px-3 h-[36px] text-right cursor-pointer hover:text-[#0F172A] border-b border-[#CBD5E1]"
+                  >
+                    <div className="inline-flex items-center justify-end gap-1 w-full">
+                      <span>Broker rate</span>
+                      {renderSortIcon('brokerRate')}
+                    </div>
                   </th>
                 )}
                 {visibleColumns.includes('clientBrokerage') && (
-                  <th className="text-right font-semibold text-slate-600">
-                    Client Brk
+                  <th className="px-3 h-[36px] text-right border-b border-[#CBD5E1]">
+                    Client brk
                   </th>
                 )}
                 {visibleColumns.includes('brokerBrokerage') && (
-                  <th className="text-right font-semibold text-slate-600">
-                    Broker Brk
+                  <th className="px-3 h-[36px] text-right border-b border-[#CBD5E1]">
+                    Broker brk
                   </th>
                 )}
                 {visibleColumns.includes('tradeType') && (
-                  <th>Trade Type</th>
+                  <th className="px-3 h-[36px] border-b border-[#CBD5E1]">Flag</th>
                 )}
+                <th className="w-10 px-2 h-[36px] text-right border-b border-[#CBD5E1]">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-sans">
+
+            <tbody className="divide-y divide-[#E2E8F0]">
               {paginatedTrades.length === 0 ? (
                 <tr>
-                  <td colSpan={visibleColumns.length + 1} className="py-12 text-center text-slate font-medium">
-                    No trades match your search criteria.
+                  <td colSpan={totalColCount} className="py-10">
+                    <EmptyState
+                      compact
+                      icon={<ArrowUpDown className="w-5 h-5" />}
+                      title="No trades match your filters"
+                      description="Try clearing filters or import a new trade file."
+                      action={
+                        activeFilters.length > 0 || searchQuery ? (
+                          <Button variant="secondary" size="sm" onClick={handleResetFilters}>
+                            Clear filters
+                          </Button>
+                        ) : undefined
+                      }
+                    />
                   </td>
                 </tr>
-              ) : null}
-              {paginatedTrades.map((t, index) => {
-                const secName = t.securityName || t.script?.fullName || t.script?.shortName || '—';
-                const isSelected = selectedIds.has(t.id);
-                const isMatched = findReplaceMatch?.matchedRowIndices.includes(index);
-                const isActiveMatch = findReplaceMatch?.activeRowIndex === index;
-                
-                // Dynamic currency symbol resolution
-                const currSym = formatCurrencySymbol(
-                  t.script?.currency?.symbol,
-                  t.script?.currency?.code || t.currencyCode
-                );
+              ) : (
+                paginatedTrades.map((t, idx) => {
+                  const secName = t.securityName || t.script?.fullName || t.script?.shortName || '—';
+                  const shortCode = t.script?.shortName || '';
+                  const exchCode = t.exchange?.code || '';
+                  const currCode = t.script?.currency?.code || t.currencyCode || 'USD';
+                  const isSelected = selectedIds.has(t.id);
+                  const isFocused = focusedIndex === idx;
+                  const locked = isLockedTrade(t);
+                  const rowActions = getRowActions(t);
+                  const flagLabel =
+                    t.tradeType === 'CARRY_FORWARD'
+                      ? 'CF'
+                      : t.tradeType === 'BACK_FORWARD'
+                        ? 'BF'
+                        : t.tradeType === 'SETTLEMENT'
+                          ? 'SETTL'
+                          : null;
 
-                return (
-                  <tr
-                    key={t.id}
-                    ref={(el) => {
-                      if (isActiveMatch && el) {
-                        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                      }
-                    }}
-                    onClick={() => setViewingTrade(t)}
-                    className={cn(
-                      'transition-colors cursor-pointer select-none whitespace-nowrap',
-                      isSelected && 'bg-blue-50/60 hover:bg-blue-50/80',
-                      !isSelected && isMatched && !isActiveMatch && 'bg-amber-50/60 hover:bg-amber-100/60',
-                      isActiveMatch && 'bg-amber-100/90 ring-2 ring-amber-400 font-semibold shadow-xs',
-                      !isSelected && !isMatched && !isActiveMatch && 'hover:bg-slate-50'
-                    )}
-                  >
-                    <td
-                      className="text-center whitespace-nowrap"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleRow(t.id);
+                  return (
+                    <tr
+                      key={t.id}
+                      ref={(el) => {
+                        rowRefs.current[idx] = el;
                       }}
+                      onClick={() => {
+                        setFocusedIndex(idx);
+                        setViewingTrade(t);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setFocusedIndex(idx);
+                        setContextMenu({
+                          trade: t,
+                          x: Math.min(window.innerWidth - 210, e.clientX),
+                          y: Math.min(window.innerHeight - 200, e.clientY),
+                        });
+                      }}
+                      style={isSelected ? { boxShadow: 'inset 2px 0 0 #2358D5' } : undefined}
+                      className={cn(
+                        'transition-colors duration-100 cursor-pointer whitespace-nowrap',
+                        isSelected
+                          ? 'bg-[#EAF0FD]/55 hover:bg-[#EAF0FD]/80'
+                          : 'hover:bg-[#F8FAFC]',
+                        isFocused && !isSelected && 'bg-[#F8FAFC] ring-1 ring-inset ring-[#2358D5]/30'
+                      )}
                     >
-                      <CustomCheckbox
-                        checked={isSelected}
-                        onChange={() => handleToggleRow(t.id)}
-                      />
-                    </td>
-                    {visibleColumns.includes('tradeDate') && (
-                      <td className="text-slate text-xs whitespace-nowrap">
-                        <div className="font-mono font-medium text-slate-800">
-                          {renderWithDiff('tradeDate', formatDateToDDMMYY(t.tradeDate), isActiveMatch)}
-                        </div>
-                        <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
-                          <span>{t.tradeNumber || '—'}</span>
-                          {t.settlementId && (
-                            <span
-                              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[9px] font-sans font-semibold"
-                              title="Settled trade"
-                            >
-                              <Lock className="w-2.5 h-2.5 text-slate-400" />
-                              Settled
+                      <td
+                        className={cn('text-center', DENSITY_PAD[density])}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleRow(t.id);
+                        }}
+                      >
+                        <CustomCheckbox
+                          checked={isSelected}
+                          onChange={() => handleToggleRow(t.id)}
+                          aria-label={`Select trade ${t.tradeNumber || idx + 1}`}
+                        />
+                      </td>
+
+                      {visibleColumns.includes('tradeDate') && (
+                        <td className={cn('tabular-nums', DENSITY_PAD[density])}>
+                          <div className="font-medium text-[#0F172A] leading-tight">
+                            {formatDisplayDate(t.tradeDate)}
+                          </div>
+                          <div className="flex items-center gap-1 mt-0.5">
+                            {t.tradeNumber ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleCopyId(t.tradeNumber);
+                                }}
+                                title={`Copy ${t.tradeNumber}`}
+                                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#64748B] hover:text-[#2358D5] cursor-pointer transition-colors"
+                              >
+                                <span>{shortenTradeId(t.tradeNumber)}</span>
+                                {copiedId === t.tradeNumber ? (
+                                  <Check className="w-2.5 h-2.5 text-[#067647]" />
+                                ) : (
+                                  <Copy className="w-2.5 h-2.5 opacity-50" />
+                                )}
+                              </button>
+                            ) : (
+                              <span className="font-mono text-[11px] text-[#94A3B8]">—</span>
+                            )}
+                            {locked && (
+                              <UniversalTooltip content="Locked settlement trade">
+                                <Lock className="w-2.5 h-2.5 text-[#64748B]" />
+                              </UniversalTooltip>
+                            )}
+                          </div>
+                        </td>
+                      )}
+
+                      {visibleColumns.includes('exchange.code') && (
+                        <td className={cn('font-mono text-[12px] text-[#475569]', DENSITY_PAD[density])}>
+                          {exchCode || '—'}
+                        </td>
+                      )}
+
+                      {visibleColumns.includes('securityName') && (
+                        <td className={cn('max-w-[260px]', DENSITY_PAD[density])}>
+                          <div className="font-medium text-[#0F172A] truncate leading-tight" title={secName}>
+                            {secName}
+                          </div>
+                          {(shortCode || exchCode) && (
+                            <span className="inline-flex items-center mt-0.5 px-1.5 py-0.5 rounded-[4px] bg-[#F1F5F9] text-[#475569] font-mono text-[10.5px] leading-none">
+                              {[shortCode, exchCode].filter(Boolean).join(' · ')}
                             </span>
                           )}
-                        </div>
-                      </td>
-                    )}
-                    {visibleColumns.includes('exchange.code') && (
-                      <td className="font-medium text-slate-600 text-xs whitespace-nowrap">
-                        {renderWithDiff('exchange.code', t.exchange?.code || '—', isActiveMatch)}
-                      </td>
-                    )}
+                        </td>
+                      )}
 
-                    {visibleColumns.includes('securityName') && (
-                      <td className="max-w-65 truncate whitespace-nowrap">
-                        <div className="font-medium text-slate-800 text-xs truncate">
-                          {renderWithDiff('securityName', secName, isActiveMatch)}
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-normal flex items-center gap-1.5 mt-0.5">
-                          <span>{t.script?.shortName || '—'}</span>
-                          {t.exchange?.code && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-mono">
-                              {t.exchange.code}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    )}
+                      {visibleColumns.includes('expiry') && (
+                        <td className={cn('text-[#475569] tabular-nums', DENSITY_PAD[density])}>
+                          {formatDisplayDate(t.expiry)}
+                        </td>
+                      )}
 
-                    {visibleColumns.includes('expiry') && (
-                      <td className="font-mono text-xs text-slate-600 whitespace-nowrap font-normal">
-                        {renderWithDiff('expiry', formatDateToDDMMYY(t.expiry) || '—', isActiveMatch)}
-                      </td>
-                    )}
-
-                    {visibleColumns.includes('transactionType') && (
-                      <td className="whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          {isActiveMatch && findReplaceMatch?.targetColumn === 'transactionType' ? (
-                            renderWithDiff('transactionType', t.transactionType, true)
-                          ) : (
-                            <span
-                              className={cn(
-                                'inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap',
-                                t.transactionType === 'BUY'
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
-                              )}
-                            >
+                      {visibleColumns.includes('transactionType') && (
+                        <td className={DENSITY_PAD[density]}>
+                          <div className="inline-flex items-center gap-1.5">
+                            <Badge variant={t.transactionType === 'BUY' ? 'buy' : 'sell'} uppercase>
                               {t.transactionType}
-                            </span>
-                          )}
-                          {t.tradeType && t.tradeType !== 'INTERNAL' && t.tradeType !== 'REGULAR' && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200">
-                              {t.tradeType === 'CARRY_FORWARD' ? 'CF' : t.tradeType === 'BACK_FORWARD' ? 'BF' : t.tradeType === 'SETTLEMENT' ? 'SETTL' : t.tradeType}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    )}
+                            </Badge>
+                            {flagLabel && <Badge variant="flag">{flagLabel}</Badge>}
+                          </div>
+                        </td>
+                      )}
 
-                    {visibleColumns.includes('quantity') && (
-                      <td className="font-mono font-medium text-left whitespace-nowrap text-slate-800">
-                        {Math.abs(t.quantity).toLocaleString()}
-                      </td>
-                    )}
+                      {visibleColumns.includes('quantity') && (
+                        <td className={cn('text-right font-medium text-[#0F172A] tabular-nums', DENSITY_PAD[density])}>
+                          {formatQty(Math.abs(Number(t.quantity) || 0))}
+                        </td>
+                      )}
 
-                    {visibleColumns.includes('client') && (
-                      <td className="font-mono text-xs whitespace-nowrap">
-                        <div className="font-medium text-slate-800">
-                          {renderWithDiff('account.code', t.account?.code || t.account?.name || '—', isActiveMatch)}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          {(() => {
-                            const rateVal = t.clientRate != null ? t.clientRate : t.rate;
-                            const brk = t.clientBrokerage ?? 0;
-                            if (brk > 0) {
-                              return `Rate: ${currSym}${rateVal.toFixed(2)} (+${currSym}${brk.toFixed(2)})`;
+                      {visibleColumns.includes('client') && (
+                        <td className={cn('max-w-[190px]', DENSITY_PAD[density])}>
+                          <div className="font-medium text-[#0F172A] truncate leading-tight" title={t.account?.name || t.account?.code}>
+                            {t.account?.name || t.account?.code || '—'}
+                          </div>
+                          {t.account?.code && t.account?.name && (
+                            <div className="font-mono text-[11px] text-[#64748B] leading-tight mt-0.5">
+                              {t.account.code}
+                            </div>
+                          )}
+                        </td>
+                      )}
+
+                      {visibleColumns.includes('broker') && (
+                        <td className={cn('max-w-[190px]', DENSITY_PAD[density])}>
+                          <div className="font-medium text-[#0F172A] truncate leading-tight" title={t.broker?.name || t.broker?.code}>
+                            {t.broker?.name || t.broker?.code || '—'}
+                          </div>
+                          {t.broker?.code && t.broker?.name && (
+                            <div className="font-mono text-[11px] text-[#64748B] leading-tight mt-0.5">
+                              {t.broker.code}
+                            </div>
+                          )}
+                        </td>
+                      )}
+
+                      {visibleColumns.includes('price') && (
+                        <td className={cn('text-right font-medium text-[#0F172A] tabular-nums', DENSITY_PAD[density])}>
+                          {formatRate(t.rate, { currencyCode: currCode })}
+                        </td>
+                      )}
+
+                      {visibleColumns.includes('clientRate') && (
+                        <td className={cn('text-right text-[#475569] tabular-nums', DENSITY_PAD[density])}>
+                          {t.clientRate != null ? formatRate(t.clientRate, { currencyCode: currCode }) : '—'}
+                        </td>
+                      )}
+
+                      {visibleColumns.includes('brokerRate') && (
+                        <td className={cn('text-right text-[#475569] tabular-nums', DENSITY_PAD[density])}>
+                          {t.brokerRate != null ? formatRate(t.brokerRate, { currencyCode: currCode }) : '—'}
+                        </td>
+                      )}
+
+                      {visibleColumns.includes('clientBrokerage') && (
+                        <td className={cn('text-right text-[#64748B] tabular-nums', DENSITY_PAD[density])}>
+                          {formatRate(t.clientBrokerage ?? 0, { currencyCode: currCode })}
+                        </td>
+                      )}
+
+                      {visibleColumns.includes('brokerBrokerage') && (
+                        <td className={cn('text-right text-[#64748B] tabular-nums', DENSITY_PAD[density])}>
+                          {formatRate(t.brokerBrokerage ?? 0, { currencyCode: currCode })}
+                        </td>
+                      )}
+
+                      {visibleColumns.includes('tradeType') && (
+                        <td className={DENSITY_PAD[density]}>
+                          <Badge
+                            variant={
+                              t.tradeType === 'CARRY_FORWARD' || t.tradeType === 'BACK_FORWARD'
+                                ? 'flag'
+                                : 'category'
                             }
-                            return `Rate: ${currSym}${rateVal.toFixed(2)}`;
-                          })()}
-                        </div>
-                      </td>
-                    )}
+                          >
+                            {t.tradeType === 'CARRY_FORWARD'
+                              ? 'Carry forward'
+                              : t.tradeType === 'BACK_FORWARD'
+                                ? 'Back forward'
+                                : t.tradeType === 'SETTLEMENT'
+                                  ? 'Settlement'
+                                  : t.tradeType === 'INTERNAL'
+                                    ? 'Internal'
+                                    : t.source || 'Regular'}
+                          </Badge>
+                        </td>
+                      )}
 
-                    {visibleColumns.includes('broker') && (
-                      <td className="font-mono text-xs whitespace-nowrap">
-                        <div className="font-medium text-slate-800">
-                          {renderWithDiff('broker.code', t.broker?.code || t.broker?.name || '—', isActiveMatch)}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          {(() => {
-                            const rateVal = t.brokerRate != null ? t.brokerRate : t.rate;
-                            const brk = t.brokerBrokerage ?? 0;
-                            if (brk > 0) {
-                              return `Rate: ${currSym}${rateVal.toFixed(2)} (+${currSym}${brk.toFixed(2)})`;
-                            }
-                            return `Rate: ${currSym}${rateVal.toFixed(2)}`;
-                          })()}
-                        </div>
+                      <td
+                        className="px-2 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <ActionMenu items={rowActions} align="right" menuWidth={184} />
                       </td>
-                    )}
-
-                    {/* Market Rate & Brokerage Columns (Uniform modern styling) */}
-                    {visibleColumns.includes('price') && (
-                      <td className="font-mono text-left text-xs whitespace-nowrap font-semibold text-slate-900">
-                        {currSym}{t.rate.toFixed(2)}
-                      </td>
-                    )}
-                    {visibleColumns.includes('clientRate') && (
-                      <td className="font-mono text-right text-xs whitespace-nowrap font-normal text-slate-700">
-                        {t.clientRate != null ? `${currSym}${t.clientRate.toFixed(2)}` : '—'}
-                      </td>
-                    )}
-                    {visibleColumns.includes('brokerRate') && (
-                      <td className="font-mono text-right text-xs whitespace-nowrap font-normal text-slate-700">
-                        {t.brokerRate != null ? `${currSym}${t.brokerRate.toFixed(2)}` : '—'}
-                      </td>
-                    )}
-                    {visibleColumns.includes('clientBrokerage') && (
-                      <td className="font-mono text-right text-xs whitespace-nowrap font-normal text-slate-500">
-                        {t.clientBrokerage != null && t.clientBrokerage > 0 ? `${currSym}${t.clientBrokerage.toFixed(2)}` : `${currSym}0.00`}
-                      </td>
-                    )}
-                    {visibleColumns.includes('brokerBrokerage') && (
-                      <td className="font-mono text-right text-xs whitespace-nowrap font-normal text-slate-500">
-                        {t.brokerBrokerage != null && t.brokerBrokerage > 0 ? `${currSym}${t.brokerBrokerage.toFixed(2)}` : `${currSym}0.00`}
-                      </td>
-                    )}
-
-                    {visibleColumns.includes('tradeType') && (
-                      <td className="whitespace-nowrap">
-                        <span
-                          className={cn(
-                            'inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border whitespace-nowrap',
-                            t.tradeType === 'CARRY_FORWARD' && 'bg-amber-50 text-amber-800 border-amber-200',
-                            t.tradeType === 'BACK_FORWARD' && 'bg-indigo-50 text-indigo-800 border-indigo-200',
-                            t.tradeType === 'SETTLEMENT' && 'bg-blue-50 text-blue-800 border-blue-200',
-                            t.tradeType === 'INTERNAL' && 'bg-blue-50 text-blue-700 border-blue-200',
-                            (!t.tradeType || t.tradeType === 'REGULAR') &&
-                              (t.source === 'MANUAL'
-                                ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                : 'bg-purple-50 text-purple-700 border-purple-200')
-                          )}
-                        >
-                          {t.tradeType === 'CARRY_FORWARD'
-                            ? 'Carry Forward'
-                            : t.tradeType === 'BACK_FORWARD'
-                            ? 'Backforward'
-                            : t.tradeType === 'SETTLEMENT'
-                            ? 'Settlement'
-                            : t.tradeType === 'INTERNAL'
-                            ? 'Internal Trade'
-                            : t.tradeType && t.tradeType !== 'REGULAR'
-                            ? t.tradeType
-                            : t.source}
-                        </span>
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
-            {/* Sticky Total / Summary Row */}
-            <tfoot className="sticky bottom-0 bg-slate-100/95 border-t-2 border-slate-300 font-bold text-xs text-slate-800">
-              <tr>
-                <td className="py-2.5 px-4 text-center" colSpan={Math.max(1, visibleColumns.length - 1)}>
-                  Visible Trades: {visibleStats.count} of {totalItems} (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
-                </td>
-                <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                  <div className="text-[10px] text-slate-500 font-normal">Buy: {visibleStats.buyQty.toLocaleString()} | Sell: {visibleStats.sellQty.toLocaleString()}</div>
-                  <div>Net: {visibleStats.netQty > 0 ? `+${visibleStats.netQty.toLocaleString()}` : visibleStats.netQty.toLocaleString()}</div>
-                </td>
-                <td className="py-2.5 px-3"></td>
-              </tr>
-            </tfoot>
+
+            {/* Sticky Footer Total Row — exact colSpan & ALL filteredTrades (fixes B7) */}
+            {filteredTrades.length > 0 && (
+              <tfoot className="sticky bottom-0 z-10 bg-[#F8FAFC] border-t border-[#CBD5E1] text-[12px] font-medium text-[#0F172A] tabular-nums">
+                <tr>
+                  <td
+                    colSpan={totalColCount}
+                    className="px-4 py-2 border-t border-[#CBD5E1]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-[#475569]">
+                        Filtered totals:{' '}
+                        <strong className="text-[#0F172A] font-semibold">
+                          {formatQty(summaryStats.totalCount)}
+                        </strong>{' '}
+                        trades
+                      </span>
+                      <div className="flex flex-wrap items-center gap-4">
+                        <span>
+                          Buy qty:{' '}
+                          <strong className="font-semibold">{formatQty(summaryStats.buyQty)}</strong>
+                        </span>
+                        <span>
+                          Sell qty:{' '}
+                          <strong className="font-semibold">{formatQty(summaryStats.sellQty)}</strong>
+                        </span>
+                        <span>
+                          Net qty:{' '}
+                          <strong
+                            className={cn(
+                              'font-semibold',
+                              summaryStats.netQty < 0 && 'text-[#B42318]'
+                            )}
+                          >
+                            {formatQty(summaryStats.netQty, {
+                              showPlus: summaryStats.netQty > 0,
+                            })}
+                          </strong>
+                        </span>
+                        <span>
+                          Turnover:{' '}
+                          <strong className="font-semibold">
+                            {formatMoney(
+                              summaryStats.buyVal + summaryStats.sellVal,
+                              summaryStats.primaryCurrency,
+                              { decimals: 0 }
+                            )}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>
 
-      {/* Floating Find & Replace Overlay Widget - disabled outside import flows
-      {isFindReplaceOpen && (
-        <FindAndReplace
-          data={paginatedTrades}
-          columns={TRADE_COLUMNS}
-          onReplaceOne={handleReplaceOne}
-          onReplaceAll={handleReplaceAll}
-          onClose={() => {
-            setIsFindReplaceOpen(false);
-            setFindReplaceMatch(null);
-          }}
-          onMatchChange={setFindReplaceMatch}
-        />
-      )} */}
-
-      {/* Batch Delete Progress Modal */}
-      {batchDeleteModal?.isOpen && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && batchDeleteModal.phase !== 'DELETING') {
-              setBatchDeleteModal(null);
-            }
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150"
-        >
-          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden animate-in zoom-in-95 duration-150">
-            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200/70">
-                  <Trash2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-bold text-slate-900 tracking-tight">Batch Delete Trades</h2>
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
-                      {batchDeleteModal.total} selected
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {batchDeleteModal.phase === 'CONFIRM'
-                      ? 'Confirm permanent soft-deletion to Recycle Bin'
-                      : batchDeleteModal.phase === 'DELETING'
-                        ? 'Processing batch deletion on server…'
-                        : 'Batch deletion complete'}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-6 space-y-4">
-              {batchDeleteModal.phase === 'CONFIRM' ? (
-                <div className="space-y-3">
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Are you sure you want to delete <strong className="text-slate-900">{batchDeleteModal.total} selected trades</strong>? Deleted trades can be recovered later from the Recycle Bin.
-                  </p>
-                  {batchDeleteModal.error && (
-                    <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
-                      {batchDeleteModal.error}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="text-slate-600">
-                      {batchDeleteModal.phase === 'DONE' ? 'Completed' : 'Deleting trades…'}
-                    </span>
-                    <span className="font-mono text-slate-900">
-                      {batchDeleteModal.deleted} / {batchDeleteModal.total} (
-                      {Math.round((batchDeleteModal.deleted / Math.max(1, batchDeleteModal.total)) * 100)}%)
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/80">
-                    <div
-                      className={cn(
-                        'h-full rounded-full transition-all duration-200 ease-out',
-                        batchDeleteModal.phase === 'DONE' ? 'bg-emerald-500' : 'bg-[#2652C8]'
-                      )}
-                      style={{
-                        width: `${Math.min(100, Math.round((batchDeleteModal.deleted / Math.max(1, batchDeleteModal.total)) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-end gap-2.5">
-              {batchDeleteModal.phase === 'CONFIRM' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setBatchDeleteModal(null)}
-                    className="h-9 px-4 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={executeBatchDelete}
-                    className="h-9 px-4 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete {batchDeleteModal.total} Trades</span>
-                  </button>
-                </>
-              )}
-              {batchDeleteModal.phase === 'DELETING' && (
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2652C8]" />
-                  <span>Please wait…</span>
-                </span>
-              )}
-              {batchDeleteModal.phase === 'DONE' && (
+      {/* Right-click / Shift+F10 Context Menu */}
+      {contextMenu &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-portal="action-menu"
+            role="menu"
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{ position: 'fixed', top: contextMenu.y, left: contextMenu.x, zIndex: 999999 }}
+            className="min-w-[184px] bg-white border border-[#E2E8F0] rounded-[12px] shadow-[0_12px_28px_rgba(15,23,42,0.14)] p-1"
+          >
+            {getRowActions(contextMenu.trade).map((item) => (
+              <div key={item.id}>
+                {item.dividerBefore && <div className="my-1 border-t border-[#E2E8F0]" />}
                 <button
                   type="button"
-                  onClick={() => setBatchDeleteModal(null)}
-                  className="h-9 px-4 text-xs font-semibold text-white bg-[#2652C8] hover:bg-[#1E42A8] rounded-lg transition-colors cursor-pointer"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  title={item.disabled ? item.disabledReason : undefined}
+                  onClick={() => {
+                    if (item.disabled) return;
+                    setContextMenu(null);
+                    item.onSelect();
+                  }}
+                  className={cn(
+                    'w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[8px] text-[12.5px] font-medium cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
+                    item.variant === 'danger'
+                      ? 'text-[#B42318] hover:bg-[#FDECEA]'
+                      : 'text-[#0F172A] hover:bg-[#F8FAFC]'
+                  )}
                 >
-                  Done
+                  <span className="flex items-center gap-2">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </span>
+                  {item.shortcut && (
+                    <kbd className="text-[10px] font-mono text-[#64748B] px-1 py-0.5 rounded bg-[#F1F5F9]">
+                      {item.shortcut}
+                    </kbd>
+                  )}
                 </button>
+              </div>
+            ))}
+          </div>,
+          document.body
+        )}
+
+      {/* Batch Delete Modal */}
+      {batchDeleteModal?.isOpen && (
+        <Modal
+          isOpen={true}
+          size="sm"
+          title="Delete selected trades"
+          description={`${batchDeleteModal.total} trades selected`}
+          preventClose={batchDeleteModal.phase === 'DELETING'}
+          onClose={() => setBatchDeleteModal(null)}
+          footer={
+            <div className="w-full flex items-center justify-end gap-2">
+              {batchDeleteModal.phase === 'CONFIRM' && (
+                <>
+                  <Button variant="secondary" size="md" onClick={() => setBatchDeleteModal(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="md"
+                    onClick={executeBatchDelete}
+                    icon={<Trash2 className="w-3.5 h-3.5" />}
+                  >
+                    Delete {batchDeleteModal.total} trades
+                  </Button>
+                </>
+              )}
+              {batchDeleteModal.phase === 'DONE' && (
+                <Button variant="primary" size="md" onClick={() => setBatchDeleteModal(null)}>
+                  Done
+                </Button>
               )}
             </div>
-          </div>
-        </div>
+          }
+        >
+          {batchDeleteModal.phase === 'CONFIRM' ? (
+            <div className="space-y-2.5 text-[13px] text-[#475569]">
+              <p>
+                Soft-delete <strong className="text-[#0F172A]">{batchDeleteModal.total}</strong>{' '}
+                selected trades? They can be restored from the Recycle Bin.
+              </p>
+              {batchDeleteModal.error && (
+                <p className="text-[12.5px] text-[#B42318] bg-[#FDECEA] border border-[#F5C2BE] px-3 py-2 rounded-[8px]">
+                  {batchDeleteModal.error}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[12.5px] tabular-nums">
+                <span className="text-[#475569]">
+                  {batchDeleteModal.phase === 'DONE' ? 'Completed' : 'Deleting…'}
+                </span>
+                <span className="font-medium text-[#0F172A]">
+                  {batchDeleteModal.deleted} / {batchDeleteModal.total}
+                </span>
+              </div>
+              <div className="w-full h-2 bg-[#F1F5F9] rounded-full overflow-hidden">
+                <div
+                  className={cn(
+                    'h-full transition-all duration-200',
+                    batchDeleteModal.phase === 'DONE' ? 'bg-[#067647]' : 'bg-[#2358D5]'
+                  )}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((batchDeleteModal.deleted / Math.max(1, batchDeleteModal.total)) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </Modal>
       )}
 
-      {/* Manual Entry Form Modal */}
+      {/* Manual Trade Entry Modal */}
       {isAdding && (
         <TradeFormModal
           exchanges={exchanges}
@@ -1633,14 +1948,12 @@ export function TradesPageManager({
           onClose={handleCloseAdd}
           onSave={(saved, keepOpen) => {
             handleSave(saved);
-            if (!keepOpen) {
-              handleCloseAdd();
-            }
+            if (!keepOpen) handleCloseAdd();
           }}
         />
       )}
 
-      {/* Unified View / Edit / Delete Modal */}
+      {/* View / Edit / Delete Modal */}
       {viewingTrade && (
         <TradeFormModal
           exchanges={exchanges}
@@ -1655,35 +1968,27 @@ export function TradesPageManager({
             setViewingTrade(null);
           }}
           onDelete={async (id) => {
+            const res = await apiFetch(`/trades/${id}`, { method: 'DELETE' });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.message || 'Failed to delete trade');
+            }
             removeEntity(id);
             setViewingTrade(null);
-            notify.success('Trade deleted successfully');
-            try {
-              const res = await apiFetch(`/trades/${id}`, {
-                method: 'DELETE',
-              });
-              if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                notify.error(err.message || 'Failed to sync deletion with server');
-              }
-            } catch {
-              notify.error('Failed to sync deletion with server');
-            }
+            notify.success('Trade deleted');
           }}
         />
       )}
 
-      {/* Universal Drag & Drop File Listener (Activates when dragging trade files anywhere on the page) */}
       <UniversalPageDropzone
         onFileDrop={(file) => {
           setDroppedFile(file);
           setIsImportModalOpen(true);
         }}
-        title="Drop Trade File to Import"
-        subtitle="Drop your CSV or Excel trades file anywhere to parse and validate automatically"
+        title="Drop trade file to import"
+        subtitle="Drop a CSV or Excel trades file anywhere to parse and validate"
       />
 
-      {/* Bulk Trade Import Modal (Preserves parsed state across open/close) */}
       <TradeImportModal
         isOpen={isImportModalOpen}
         onClose={handleCloseImport}

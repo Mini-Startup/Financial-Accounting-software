@@ -55,11 +55,10 @@ export function AllScriptsBrokerageTable({
         </span>
       </div>
 
-      {/* Table Container */}
-      <div className="border border-border-light rounded-xl overflow-hidden flex-1 min-h-0 flex flex-col bg-white shadow-2xs">
-        <div className="overflow-y-auto flex-1 pb-12">
+      <div className="border border-[#E2E8F0] rounded-[12px] overflow-x-auto bg-white">
+        <div className="max-h-[55vh] overflow-y-auto">
           <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
-            <thead className="bg-snow text-slate border-b border-border-light text-[11px] font-bold uppercase tracking-wider select-none sticky top-0 z-20 shadow-2xs">
+            <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0] text-[11px] font-semibold uppercase tracking-wider select-none sticky top-0 z-10">
               <tr>
                 <th className="py-2.5 px-3 text-center" style={{ width: '45px' }}>
                   #
@@ -245,8 +244,8 @@ export function AllScriptsBrokerageTable({
                             </div>
 
                             {bothPerUnit && (
-                              <div className="text-[11px] font-mono font-bold text-(--color-forest) bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
-                                {rowSym}{bothPerUnit} / quantity
+                              <div className="text-[11px] tabular-nums font-semibold text-[#1849A9] bg-[#EAF0FD] px-2 py-0.5 rounded-[6px]">
+                                {rowSym}{bothPerUnit} / qty
                               </div>
                             )}
                           </div>

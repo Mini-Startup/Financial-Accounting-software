@@ -1,12 +1,15 @@
 'use client';
 
 import React from 'react';
-import { X, AlertTriangle, Building2, TrendingUp, Calendar, DollarSign, Edit3 } from 'lucide-react';
+import { Building2, TrendingUp, Calendar, DollarSign } from 'lucide-react';
 import { SearchableSelect } from './SearchableSelect';
 import { CustomDatePicker } from '../ui/CustomDatePicker';
 import { CustomSelect } from '../ui/CustomSelect';
+import { Drawer } from '../ui/Drawer';
+import { Badge } from '../ui/badge';
+import { Alert } from '../ui/Alert';
+import { Button } from '../ui/button';
 import { formatExpiryForInput, generateDubaiSecurityName } from './tradeImportHelpers';
-import { useScrollLock } from '../../hooks/useScrollLock';
 import type { DubaiParsedTrade } from '../../lib/tradeParser';
 
 interface TradeRowDrawerProps {
@@ -49,8 +52,6 @@ export function TradeRowDrawer({
   onDoubleClickScript,
   onDoubleClickExchange,
 }: TradeRowDrawerProps) {
-  useScrollLock(isOpen);
-
   if (!isOpen || !row) return null;
 
   const clientOptions = clients.map((c) => ({ value: c.code, label: `${c.code} (${c.name})` }));
@@ -74,58 +75,37 @@ export function TradeRowDrawer({
   const displaySecName = generatedSecName || row.securityName || '';
 
   return (
-    <div className="fixed inset-0 z-999 overflow-hidden bg-slate-900/40 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
-      <div
-        className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-300 overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Drawer Header */}
-        <div className="px-6 py-5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-emerald-100/60 rounded-lg text-emerald-700">
-              <Edit3 className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                <span>Row #{rowIndex + 1} Inspector</span>
-                <span
-                  className={`px-2 py-0.5 text-xs font-semibold rounded-md ${
-                    isValid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                  }`}
-                >
-                  {isValid ? '✓ Valid' : '⚠ Action Required'}
-                </span>
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {isDubai ? 'Dubai FnO Trade Record' : 'Standard FnO Trade Record'}
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      size="sm"
+      title={`Row #${rowIndex + 1} inspector`}
+      subtitle={isDubai ? 'Dubai F&O trade record' : 'Standard F&O trade record'}
+      badge={
+        <Badge variant={isValid ? 'success' : 'danger'} dot>
+          {isValid ? 'Valid' : 'Action required'}
+        </Badge>
+      }
+      footer={
+        <div className="w-full flex items-center justify-end">
+          <Button type="button" variant="primary" size="md" onClick={onClose}>
+            Done
+          </Button>
         </div>
-
-        {/* Errors Banner if any */}
+      }
+    >
+      <div className="space-y-5">
         {errors.length > 0 && (
-          <div className="mx-6 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5 text-xs text-rose-700">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-bold">Validation Issues:</div>
-              <ul className="list-disc list-inside mt-1 space-y-0.5">
-                {errors.map((err: string, idx: number) => (
-                  <li key={idx}>{err}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
+          <Alert variant="danger" title="Validation issues">
+            <ul className="list-disc list-inside space-y-0.5">
+              {errors.map((err: string, idx: number) => (
+                <li key={idx}>{err}</li>
+              ))}
+            </ul>
+          </Alert>
         )}
 
-        {/* Form Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="space-y-4">
           {/* Section 1: Identifiers & Entities */}
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b pb-1">
@@ -438,14 +418,7 @@ export function TradeRowDrawer({
             </div>
           )}
         </div>
-
-        {/* Drawer Footer */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex justify-end gap-3">
-          <button onClick={onClose} className="btn btn--primary py-2 px-5 text-xs font-semibold">
-            Done
-          </button>
-        </div>
       </div>
-    </div>
+    </Drawer>
   );
 }

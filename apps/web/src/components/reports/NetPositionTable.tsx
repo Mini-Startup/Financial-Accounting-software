@@ -1,10 +1,20 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { ChevronDown, ChevronRight, AlertCircle, Layers, TrendingUp, User, FileCode, Briefcase } from 'lucide-react';
-import { NetPositionGroup, NetPositionItem } from './types';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
+import { ChevronDown, ChevronRight, Layers } from 'lucide-react';
+import { NetPositionGroup } from './types';
 import { sortOpenPositionGroups } from '@/lib/reports/openPositionExport';
+import {
+  formatMoney,
+  formatRate,
+  formatQty,
+  formatDisplayDate,
+  EMPTY_PLACEHOLDER,
+} from '@/utils/formatters';
 import { cn } from '@/utils/cn';
 
 export interface NetPositionTableProps {
@@ -22,17 +32,20 @@ export function NetPositionTable({
   openTradesMaxDate,
   isLoading = false,
 }: NetPositionTableProps) {
-  // State tracking open group keys; all open by default
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    for (const g of groups) {
-      initial[g.id] = true;
-    }
-    return initial;
-  });
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setOpenGroups((prev) => {
+      const next: Record<string, boolean> = { ...prev };
+      for (const g of groups) {
+        if (next[g.id] === undefined) next[g.id] = true;
+      }
+      return next;
+    });
+  }, [groups]);
 
   const toggleGroup = (id: string) => {
-    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+    setOpenGroups((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
   };
 
   const expandAll = () => {
@@ -42,308 +55,305 @@ export function NetPositionTable({
   };
 
   const collapseAll = () => {
-    setOpenGroups({});
+    const all: Record<string, boolean> = {};
+    for (const g of groups) all[g.id] = false;
+    setOpenGroups(all);
   };
 
   if (isLoading && (!groups || groups.length === 0)) {
     return (
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-3">
+      <div className="bg-white border border-[#E2E8F0] rounded-[12px] p-5 space-y-3">
         <Skeleton className="h-5 w-48" />
-        <Skeleton className="h-10 w-full rounded-xl" />
-        <Skeleton className="h-10 w-full rounded-xl" />
-        <Skeleton className="h-10 w-full rounded-xl" />
-        <Skeleton className="h-10 w-full rounded-xl" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
       </div>
     );
   }
 
   if (!groups || groups.length === 0) {
+    const formattedAsOf = asOfDate ? formatDisplayDate(asOfDate) : '';
+    const minFormatted = openTradesMinDate ? formatDisplayDate(openTradesMinDate) : '';
+    const maxFormatted = openTradesMaxDate ? formatDisplayDate(openTradesMaxDate) : '';
     return (
-      <div className="bg-white border border-slate-200/90 rounded-2xl py-8 px-6 text-center shadow-2xs">
-        <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-[#2652C8] mx-auto mb-2.5 shadow-2xs">
-          <Layers className="w-5 h-5" />
-        </div>
-        <p className="text-sm font-bold text-slate-800">
-          No Open Positions {asOfDate ? `on or before ${asOfDate}` : 'Found'}
-        </p>
-        <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
-          {openTradesMinDate
-            ? `Earlier trades up to ${asOfDate || 'this date'} are already settled. Active unsettled trades exist from ${openTradesMinDate}${openTradesMaxDate && openTradesMaxDate !== openTradesMinDate ? ` to ${openTradesMaxDate}` : ''}.`
-            : 'All positions matching your active filters are settled or closed.'}
-        </p>
-      </div>
+      <EmptyState
+        icon={<Layers className="w-5 h-5" />}
+        title={formattedAsOf ? `No open positions on or before ${formattedAsOf}` : 'No open positions found'}
+        description={
+          minFormatted
+            ? `Earlier trades up to ${formattedAsOf || 'this date'} are already settled. Active unsettled trades exist from ${minFormatted}${maxFormatted && maxFormatted !== minFormatted ? ` to ${maxFormatted}` : ''}.`
+            : 'All positions matching your active filters are settled or closed.'
+        }
+      />
     );
   }
 
   const category = groups[0]?.category || 'CLIENT';
   const sortedGroups = sortOpenPositionGroups(groups, category);
 
-  const renderQtyWithUnits = (qty: number, marketLot: number, colorClass = 'text-slate-800', showPlus = false) => {
+  const renderQtyCell = (qty: number, marketLot: number, colorClass = 'text-[#0F172A]', showPlus = false) => {
     const lot = marketLot && marketLot > 0 ? marketLot : 1;
     const units = qty * lot;
-    const qtyText = showPlus && qty > 0 ? `+${qty.toLocaleString('en-IN')}` : qty.toLocaleString('en-IN');
+    const qtyText = formatQty(qty, { maxDecimals: 2, showPlus });
+    if (qty === 0) return <span className="text-[#94A3B8] tabular-nums">0</span>;
     return (
-      <div className="inline-flex items-baseline gap-1 justify-end whitespace-nowrap">
-        <span className={cn('font-mono font-bold', colorClass)}>{qtyText}</span>
-        <span className="font-mono text-[10px] font-normal text-slate-400">
-          ({units.toLocaleString('en-IN')})
-        </span>
-      </div>
+      <UniversalTooltip content={`${formatQty(units, { maxDecimals: 2 })} units (Lot ${formatQty(lot)})`}>
+        <span className={cn('tabular-nums font-medium cursor-default', colorClass)}>{qtyText}</span>
+      </UniversalTooltip>
     );
   };
 
   const grandBuyQty = sortedGroups.reduce((s, g) => s + (g.totals.buyQty || 0), 0);
   const grandSellQty = sortedGroups.reduce((s, g) => s + (g.totals.sellQty || 0), 0);
   const grandNetQty = sortedGroups.reduce((s, g) => s + (g.totals.netQty || 0), 0);
-  const grandTotalPnl = sortedGroups.reduce((s, g) => s + (g.totals.unrealizedPnL || 0), 0);
-  const grandExposure = sortedGroups.reduce((s, g) => s + (g.financialSummary?.exposure ?? g.totals.marketValue ?? 0), 0);
+  const grandHasAnyPriced = sortedGroups.some((g) => g.totals.marketValue !== null);
+  const grandHasAnyPnl = sortedGroups.some((g) => g.totals.unrealizedPnL !== null);
+  const grandTotalPnl = grandHasAnyPnl
+    ? sortedGroups.reduce((s, g) => s + (g.totals.unrealizedPnL ?? 0), 0)
+    : null;
+  const grandExposure = grandHasAnyPriced
+    ? sortedGroups.reduce((s, g) => s + (g.financialSummary?.exposure ?? g.totals.marketValue ?? 0), 0)
+    : null;
   const grandPosExpo = sortedGroups.reduce((s, g) => s + (g.financialSummary?.positiveExposure ?? 0), 0);
   const grandNegExpo = sortedGroups.reduce((s, g) => s + (g.financialSummary?.negativeExposure ?? 0), 0);
   const grandAccBalance = sortedGroups.reduce((s, g) => s + (g.financialSummary?.accountBalance ?? 0), 0);
-  const grandOutstanding = sortedGroups.reduce((s, g) => s + (g.financialSummary?.outstanding ?? (g.financialSummary?.accountBalance ?? 0) + (g.totals.unrealizedPnL || 0)), 0);
+  const grandOutstanding =
+    grandTotalPnl === null ? null : grandAccBalance + grandTotalPnl;
+  const primaryCurr = sortedGroups[0]?.positions?.[0]?.currencyCode || 'USD';
 
   return (
-    <div className="space-y-4">
-      {/* ── Control Header ────────────────────────────────────────────── */}
-      <div className="print:hidden px-4 py-2.5 bg-white border border-slate-200/90 rounded-xl flex items-center justify-between text-xs shadow-2xs">
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-blue-600" />
-          <span className="font-semibold text-slate-900">
-            {sortedGroups.length} {category.toLowerCase()} group{sortedGroups.length > 1 ? 's' : ''}
-          </span>
-        </div>
+    <div className="space-y-3">
+      {/* Group toolbar */}
+      <div className="print:hidden px-4 py-2 bg-white border border-[#E2E8F0] rounded-[12px] flex items-center justify-between text-[12px]">
+        <span className="font-medium text-[#475569]">
+          <span className="font-semibold text-[#0F172A] tabular-nums">{sortedGroups.length}</span>{' '}
+          {category.toLowerCase()} group{sortedGroups.length === 1 ? '' : 's'}
+        </span>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={expandAll}
-            className="text-xs text-[#2652C8] hover:underline font-semibold cursor-pointer"
+            className="text-[#2358D5] hover:underline font-medium cursor-pointer"
           >
-            Expand All
+            Expand all
           </button>
-          <span className="text-slate-300">|</span>
+          <span className="text-[#CBD5E1]">·</span>
           <button
             type="button"
             onClick={collapseAll}
-            className="text-xs text-[#2652C8] hover:underline font-semibold cursor-pointer"
+            className="text-[#2358D5] hover:underline font-medium cursor-pointer"
           >
-            Collapse All
+            Collapse all
           </button>
         </div>
       </div>
 
-      {/* ── Groups List ───────────────────────────────────────────────── */}
-      <div className="space-y-4">
+      {/* Groups */}
+      <div className="space-y-3">
         {sortedGroups.map((group) => {
           const isOpen = openGroups[group.id] ?? true;
-          const isGroupPnlPositive = group.totals.unrealizedPnL > 0;
-          const isGroupPnlNegative = group.totals.unrealizedPnL < 0;
+          const groupCurr = group.positions?.[0]?.currencyCode || 'USD';
+          const groupPnl = group.totals.unrealizedPnL;
+          const groupMktVal = group.totals.marketValue;
+          const isGroupPnlPos = groupPnl !== null && groupPnl > 0;
+          const isGroupPnlNeg = groupPnl !== null && groupPnl < 0;
 
           return (
-            <div 
-              key={group.id} 
-              className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden transition-all"
+            <div
+              key={group.id}
+              className="bg-white border border-[#E2E8F0] rounded-[12px] overflow-hidden"
             >
-              {/* Group Accordion Header */}
+              {/* Clean unified group header */}
               <button
                 type="button"
                 onClick={() => toggleGroup(group.id)}
-                className="w-full text-left px-5 py-3.5 bg-slate-50/70 hover:bg-slate-50 border-b border-slate-200/80 transition-colors flex flex-wrap items-center justify-between gap-3 cursor-pointer"
+                className="w-full text-left px-4 py-3 bg-[#F8FAFC] hover:bg-[#F1F5F9]/70 border-b border-[#E2E8F0] transition-colors flex flex-wrap items-center justify-between gap-3 cursor-pointer"
               >
-                {/* Left: Dimension-specific title info */}
-                <div className="flex items-center gap-3 min-w-[240px]">
+                <div className="flex items-center gap-2.5 min-w-0">
                   {isOpen ? (
-                    <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                    <ChevronDown className="w-4 h-4 text-[#64748B] shrink-0" />
                   ) : (
-                    <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
                   )}
-
-                  {group.category === 'SCRIPT' ? (
-                    <div className="flex items-center gap-3 text-xs flex-wrap">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-500 uppercase tracking-wide">Name :</span>
-                        <span className="font-bold text-slate-900 text-sm">{group.name}</span>
-                      </div>
-                      <span className="text-slate-300">|</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-500 uppercase tracking-wide">LotSize :</span>
-                        <span className="font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                          {group.lotSize || 1}
-                        </span>
-                      </div>
-                      <span className="text-slate-300">|</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-500 uppercase tracking-wide">Code :</span>
-                        <span className="font-mono font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
-                          {group.code}
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-3 text-xs flex-wrap">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-500 uppercase tracking-wide">Name :</span>
-                        <span className="font-bold text-slate-900 text-sm">{group.name}</span>
-                      </div>
-                      <span className="text-slate-300">|</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-500 uppercase tracking-wide">Code :</span>
-                        <span className="font-mono font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
-                          {group.code}
-                        </span>
-                      </div>
-                      <span className="text-xs text-slate-400 font-medium">
-                        ({group.positions.length} position{group.positions.length > 1 ? 's' : ''})
-                      </span>
-                    </div>
-                  )}
+                  <span className="text-[14px] font-semibold text-[#0F172A] truncate">
+                    {group.name}
+                  </span>
+                  <span className="font-mono text-[12px] text-[#64748B] shrink-0">
+                    {group.code}
+                  </span>
+                  {group.category === 'SCRIPT' && group.lotSize ? (
+                    <span className="text-[12px] text-[#64748B] tabular-nums shrink-0">
+                      · Lot {formatQty(group.lotSize)}
+                    </span>
+                  ) : null}
+                  <span className="text-[12px] text-[#64748B] tabular-nums shrink-0">
+                    · {group.positions.length} pos
+                  </span>
                 </div>
 
-                {/* Right: Summary badges */}
-                <div className="flex items-center gap-4 text-xs font-mono">
-                  <div>
-                    <span className="text-slate-500 mr-1.5 font-sans font-medium">Net Qty:</span>
+                <div className="flex items-center gap-5 text-[12px] tabular-nums shrink-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[#64748B]">Net Qty</span>
                     <span
                       className={cn(
-                        'px-2 py-0.5 rounded-md font-bold text-xs font-mono',
-                        group.totals.netQty > 0 && 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-                        group.totals.netQty < 0 && 'bg-rose-50 text-rose-700 border border-rose-200',
-                        group.totals.netQty === 0 && 'bg-slate-100 text-slate-600 border border-slate-200'
+                        'font-semibold',
+                        group.totals.netQty > 0 && 'text-[#067647]',
+                        group.totals.netQty < 0 && 'text-[#B42318]',
+                        group.totals.netQty === 0 && 'text-[#475569]'
                       )}
                     >
-                      {group.totals.netQty > 0 
-                        ? `+${group.totals.netQty.toLocaleString('en-IN')}` 
-                        : group.totals.netQty.toLocaleString('en-IN')}
+                      {formatQty(group.totals.netQty, { maxDecimals: 2, showPlus: true })}
                     </span>
                   </div>
 
-                  <div>
-                    <span className="text-slate-500 mr-1 font-sans font-medium">Mkt Val:</span>
-                    <span className="font-bold text-slate-900">
-                      {group.positions?.[0]?.currencySymbol || '$'}{group.totals.marketValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[#64748B]">Exposure</span>
+                    <span className="font-semibold text-[#0F172A]">
+                      {groupMktVal === null ? EMPTY_PLACEHOLDER : formatMoney(groupMktVal, groupCurr)}
                     </span>
                   </div>
 
-                  <div>
-                    <span className="text-slate-500 mr-1 font-sans font-medium">Total:</span>
-                    <span
-                      className={cn(
-                        'font-bold',
-                        isGroupPnlPositive && 'text-emerald-700',
-                        isGroupPnlNegative && 'text-rose-700',
-                        !isGroupPnlPositive && !isGroupPnlNegative && 'text-slate-600'
-                      )}
-                    >
-                      {isGroupPnlPositive ? '+' : ''}
-                      {group.positions?.[0]?.currencySymbol || '$'}{group.totals.unrealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[#64748B]">P&amp;L</span>
+                    {groupPnl === null ? (
+                      <Badge variant="warning">Pending</Badge>
+                    ) : (
+                      <span
+                        className={cn(
+                          'font-semibold',
+                          isGroupPnlPos && 'text-[#067647]',
+                          isGroupPnlNeg && 'text-[#B42318]',
+                          !isGroupPnlPos && !isGroupPnlNeg && 'text-[#475569]'
+                        )}
+                      >
+                        {formatMoney(groupPnl, groupCurr, { showPlus: isGroupPnlPos })}
+                      </span>
+                    )}
                   </div>
                 </div>
               </button>
 
-              {/* Group Positions Table (Unified 10-column layout for Client, Broker, & Script) */}
               {isOpen && (
                 <div className="bg-white">
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
+                    <table className="w-full text-left text-[13px] border-collapse">
                       <thead>
-                        <tr className="bg-slate-50/90 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200 whitespace-nowrap">
+                        <tr className="bg-[#F8FAFC] text-[#475569] text-[11px] font-semibold uppercase tracking-[0.04em] border-b border-[#CBD5E1] whitespace-nowrap">
                           <th className="py-2.5 px-4">
-                            {group.category === 'SCRIPT' ? 'Client / Broker Name' : 'Script Name'}
+                            {group.category === 'SCRIPT' ? 'Client' : 'Script'}
                           </th>
-                          <th className="py-2.5 px-3">Expiry Date</th>
+                          <th className="py-2.5 px-3">Expiry</th>
+                          <th className="py-2.5 px-3 text-right">Lot</th>
                           <th className="py-2.5 px-3 text-right">Buy Qty</th>
-                          <th className="py-2.5 px-3 text-right">Buy Average</th>
+                          <th className="py-2.5 px-3 text-right">Buy Avg</th>
                           <th className="py-2.5 px-3 text-right">Sell Qty</th>
-                          <th className="py-2.5 px-3 text-right">Sell Average</th>
+                          <th className="py-2.5 px-3 text-right">Sell Avg</th>
                           <th className="py-2.5 px-3 text-right">Net Qty</th>
                           <th className="py-2.5 px-3 text-right">Net Rate</th>
                           <th className="py-2.5 px-3 text-right">Closing Rate</th>
                           <th className="py-2.5 px-4 text-right">Profit / Loss</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                      <tbody className="divide-y divide-[#E2E8F0] text-[#0F172A]">
                         {group.positions.map((pos, pIdx) => {
-                          const isPositive = pos.netQty > 0;
-                          const isNegative = pos.netQty < 0;
-                          const isPnlPositive = pos.unrealizedPnL > 0;
-                          const isPnlNegative = pos.unrealizedPnL < 0;
                           const lot = pos.marketLot && pos.marketLot > 0 ? pos.marketLot : 1;
+                          const rowCurr = pos.currencyCode || groupCurr;
+                          const isPending = Boolean(
+                            pos.isValuationPending || (pos.isMissingRate && pos.netQty !== 0)
+                          );
+                          const pnlVal = isPending ? null : pos.unrealizedPnL;
+                          const isPnlPos = pnlVal !== null && pnlVal > 0;
+                          const isPnlNeg = pnlVal !== null && pnlVal < 0;
 
                           return (
-                            <tr key={pIdx} className="hover:bg-blue-50/30 transition-colors">
-                              <td className="py-2.5 px-4">
+                            <tr key={pIdx} className="hover:bg-[#F1F5F9]/60 transition-colors">
+                              <td className="py-2 px-4 max-w-[260px]">
                                 {group.category === 'SCRIPT' ? (
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-semibold text-slate-900">
+                                  <div className="min-w-0">
+                                    <div className="font-medium text-[#0F172A] truncate">
                                       {pos.clientName || pos.clientCode || 'Unnamed'}
-                                    </span>
+                                    </div>
                                     {pos.clientCode && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                      <div className="font-mono text-[11px] text-[#64748B]">
                                         {pos.clientCode}
-                                      </span>
+                                      </div>
                                     )}
                                   </div>
                                 ) : (
-                                  <>
-                                    <div className="font-semibold text-slate-900">
+                                  <div className="min-w-0">
+                                    <div
+                                      className="font-medium text-[#0F172A] truncate"
+                                      title={pos.scriptFullName || pos.scriptShortName}
+                                    >
                                       {pos.scriptFullName || pos.scriptShortName}
                                     </div>
-                                    <div className="text-[11px] font-mono text-slate-400">
-                                      {pos.scriptShortName} • Lot {lot}
+                                    <div className="text-[11px] text-[#64748B] truncate">
+                                      <span className="font-mono">{pos.scriptShortName}</span>
+                                      {pos.exchangeCode ? ` · ${pos.exchangeCode}` : ''}
+                                      {pos.currencyCode ? ` · ${pos.currencyCode}` : ''}
                                     </div>
-                                  </>
+                                  </div>
                                 )}
                               </td>
-                              <td className="py-2.5 px-3 font-mono font-medium text-slate-700 whitespace-nowrap">
-                                {pos.expiryFormatted || '—'}
+                              <td className="py-2 px-3 tabular-nums text-[#475569] whitespace-nowrap">
+                                {formatDisplayDate(pos.expiry || pos.expiryFormatted)}
                               </td>
-                              <td className="py-2.5 px-3 text-right">
-                                {renderQtyWithUnits(pos.buyQty, lot, 'text-emerald-700')}
+                              <td className="py-2 px-3 text-right tabular-nums text-[#64748B]">
+                                {formatQty(lot)}
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                                {pos.buyAvgRate > 0
-                                  ? pos.buyAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-                                  : '—'}
+                              <td className="py-2 px-3 text-right">
+                                {renderQtyCell(pos.buyQty, lot, 'text-[#067647]')}
                               </td>
-                              <td className="py-2.5 px-3 text-right">
-                                {renderQtyWithUnits(pos.sellQty, lot, 'text-rose-700')}
+                              <td className="py-2 px-3 text-right tabular-nums text-[#475569]">
+                                {pos.buyAvgRate > 0 ? formatRate(pos.buyAvgRate, { currencyCode: rowCurr }) : EMPTY_PLACEHOLDER}
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                                {pos.sellAvgRate > 0
-                                  ? pos.sellAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-                                  : '—'}
+                              <td className="py-2 px-3 text-right">
+                                {renderQtyCell(pos.sellQty, lot, 'text-[#B42318]')}
                               </td>
-                              <td className="py-2.5 px-3 text-right">
-                                {renderQtyWithUnits(
+                              <td className="py-2 px-3 text-right tabular-nums text-[#475569]">
+                                {pos.sellAvgRate > 0 ? formatRate(pos.sellAvgRate, { currencyCode: rowCurr }) : EMPTY_PLACEHOLDER}
+                              </td>
+                              <td className="py-2 px-3 text-right">
+                                {renderQtyCell(
                                   pos.netQty,
                                   lot,
-                                  isPositive ? 'text-emerald-700' : isNegative ? 'text-rose-700' : 'text-slate-600',
+                                  pos.netQty > 0
+                                    ? 'text-[#067647]'
+                                    : pos.netQty < 0
+                                    ? 'text-[#B42318]'
+                                    : 'text-[#64748B]',
                                   true
                                 )}
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
-                                {pos.netAvgRate > 0
-                                  ? pos.netAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-                                  : '—'}
+                              <td className="py-2 px-3 text-right tabular-nums font-medium text-[#0F172A]">
+                                {pos.netAvgRate > 0 ? formatRate(pos.netAvgRate, { currencyCode: rowCurr }) : EMPTY_PLACEHOLDER}
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono text-slate-900">
+                              <td className="py-2 px-3 text-right tabular-nums">
                                 {pos.closingRate != null ? (
-                                  pos.closingRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                  <span className="text-[#0F172A]">
+                                    {formatRate(pos.closingRate, { currencyCode: rowCurr })}
+                                  </span>
                                 ) : (
-                                  <span className="text-amber-600 font-semibold text-[11px]">Pending</span>
+                                  <Badge variant="warning">Pending</Badge>
                                 )}
                               </td>
-                              <td className="py-2.5 px-4 text-right font-mono font-bold">
-                                <span
-                                  className={cn(
-                                    isPnlPositive && 'text-emerald-700',
-                                    isPnlNegative && 'text-rose-700',
-                                    !isPnlPositive && !isPnlNegative && 'text-slate-600'
-                                  )}
-                                >
-                                  {isPnlPositive ? '+' : ''}
-                                  {pos.unrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </span>
+                              <td className="py-2 px-4 text-right tabular-nums font-semibold">
+                                {pnlVal === null ? (
+                                  <span className="inline-flex items-center justify-end gap-1.5 text-[#64748B]">
+                                    <span>{EMPTY_PLACEHOLDER}</span>
+                                    <span className="text-[11px] font-medium text-[#93370D]">Pending</span>
+                                  </span>
+                                ) : (
+                                  <span
+                                    className={cn(
+                                      isPnlPos && 'text-[#067647]',
+                                      isPnlNeg && 'text-[#B42318]',
+                                      !isPnlPos && !isPnlNeg && 'text-[#475569]'
+                                    )}
+                                  >
+                                    {formatMoney(pnlVal, rowCurr, { showPlus: isPnlPos })}
+                                  </span>
+                                )}
                               </td>
                             </tr>
                           );
@@ -352,58 +362,71 @@ export function NetPositionTable({
                     </table>
                   </div>
 
-                  {/* Group Financial Summary Strip */}
-                  {group.financialSummary && (() => {
-                    const groupCurrSym = group.positions?.[0]?.currencySymbol || '$';
-                    return (
-                      <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs font-mono font-bold text-slate-700">
-                        <div className="flex items-center gap-4 flex-wrap">
-                          <div>
-                            <span className="text-slate-500 font-sans font-medium mr-1">Exposure:</span>
-                            <span className="text-slate-900">{groupCurrSym}{group.financialSummary.exposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                          </div>
-                          <span className="text-slate-300">|</span>
-                          <div>
-                            <span className="text-slate-500 font-sans font-medium mr-1">+ Expo:</span>
-                            <span className="text-emerald-700">{groupCurrSym}{group.financialSummary.positiveExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                          </div>
-                          <span className="text-slate-300">|</span>
-                          <div>
-                            <span className="text-slate-500 font-sans font-medium mr-1">- Expo:</span>
-                            <span className="text-rose-700">{groupCurrSym}{group.financialSummary.negativeExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                          </div>
-                          <span className="text-slate-300">|</span>
-                          <div>
-                            <span className="text-slate-500 font-sans font-medium mr-1">NetQ:</span>
-                            <span className="text-slate-900">{group.financialSummary.netQ}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-4 flex-wrap">
-                          <div>
-                            <span className="text-slate-500 font-sans font-medium mr-1">Total:</span>
-                            <span className={cn(group.financialSummary.totalMtm >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                              {groupCurrSym}{group.financialSummary.totalMtm.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </span>
-                          </div>
-                          {group.category !== 'SCRIPT' && (
-                            <>
-                              <span className="text-slate-300">|</span>
-                              <div>
-                                <span className="text-slate-500 font-sans font-medium mr-1">A/c Balance:</span>
-                                <span className="text-slate-900">{groupCurrSym}{group.financialSummary.accountBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                              </div>
-                              <span className="text-slate-300">|</span>
-                              <div>
-                                <span className="text-slate-500 font-sans font-medium mr-1">Outstanding:</span>
-                                <span className="text-[#2652C8]">{groupCurrSym}{group.financialSummary.outstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                              </div>
-                            </>
-                          )}
-                        </div>
+                  {group.financialSummary && (
+                    <div className="px-4 py-2.5 bg-[#F8FAFC] border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 text-[12px] tabular-nums text-[#475569]">
+                      <div className="flex items-center gap-4 flex-wrap">
+                        <span>
+                          Exposure:{' '}
+                          <strong className="text-[#0F172A]">
+                            {group.financialSummary.exposure === null
+                              ? EMPTY_PLACEHOLDER
+                              : formatMoney(group.financialSummary.exposure, groupCurr)}
+                          </strong>
+                        </span>
+                        <span>
+                          +Expo:{' '}
+                          <strong className="text-[#067647]">
+                            {formatMoney(group.financialSummary.positiveExposure, groupCurr)}
+                          </strong>
+                        </span>
+                        <span>
+                          −Expo:{' '}
+                          <strong className="text-[#B42318]">
+                            {formatMoney(group.financialSummary.negativeExposure, groupCurr)}
+                          </strong>
+                        </span>
                       </div>
-                    );
-                  })()}
+
+                      <div className="flex items-center gap-4 flex-wrap">
+                        <span>
+                          Total P&amp;L:{' '}
+                          {group.financialSummary.totalMtm === null ? (
+                            <strong className="text-[#93370D]">Pending</strong>
+                          ) : (
+                            <strong
+                              className={cn(
+                                group.financialSummary.totalMtm > 0 && 'text-[#067647]',
+                                group.financialSummary.totalMtm < 0 && 'text-[#B42318]',
+                                group.financialSummary.totalMtm === 0 && 'text-[#475569]'
+                              )}
+                            >
+                              {formatMoney(group.financialSummary.totalMtm, groupCurr, {
+                                showPlus: group.financialSummary.totalMtm > 0,
+                              })}
+                            </strong>
+                          )}
+                        </span>
+                        {group.category !== 'SCRIPT' && (
+                          <>
+                            <span>
+                              A/c Balance:{' '}
+                              <strong className="text-[#0F172A]">
+                                {formatMoney(group.financialSummary.accountBalance, groupCurr)}
+                              </strong>
+                            </span>
+                            <span>
+                              Outstanding:{' '}
+                              <strong className="text-[#2358D5]">
+                                {group.financialSummary.outstanding === null
+                                  ? EMPTY_PLACEHOLDER
+                                  : formatMoney(group.financialSummary.outstanding, groupCurr)}
+                              </strong>
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -411,45 +434,63 @@ export function NetPositionTable({
         })}
       </div>
 
-      {/* Grand Total Bar */}
-      <div className="bg-slate-900 text-white rounded-2xl px-5 py-4 shadow-sm flex flex-wrap items-center justify-between gap-4 text-xs font-mono font-bold">
-        <div className="flex items-center gap-2">
-          <span className="text-xs uppercase tracking-wider font-sans text-blue-300">Grand Total</span>
-          <span className="text-slate-400 font-sans font-normal">({sortedGroups.length} groups)</span>
+      {/* Flat Grand Total Summary Bar */}
+      <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-[12px] px-4 py-3 flex flex-wrap items-center justify-between gap-4 text-[12px] tabular-nums">
+        <div className="font-semibold text-[#0F172A] uppercase tracking-[0.04em] text-[11px]">
+          Grand Total · {sortedGroups.length} group{sortedGroups.length === 1 ? '' : 's'}
         </div>
-        <div className="flex items-center gap-5 flex-wrap">
-          <div>
-            <span className="text-slate-400 font-sans font-medium mr-1">Exposure:</span>
-            <span>{grandExposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          <div>
-            <span className="text-slate-400 font-sans font-medium mr-1">+Expo:</span>
-            <span className="text-emerald-400">{grandPosExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          <div>
-            <span className="text-slate-400 font-sans font-medium mr-1">-Expo:</span>
-            <span className="text-rose-400">{grandNegExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          <div>
-            <span className="text-slate-400 font-sans font-medium mr-1">Buy / Sell / NetQ:</span>
-            <span>{grandBuyQty} / {grandSellQty} / {grandNetQty}</span>
-          </div>
-          <div>
-            <span className="text-slate-400 font-sans font-medium mr-1">Grand Total P/L:</span>
-            <span className={cn(grandTotalPnl >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
-              {grandTotalPnl.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
+        <div className="flex items-center gap-5 flex-wrap text-[#475569]">
+          <span>
+            Exposure:{' '}
+            <strong className="text-[#0F172A]">
+              {grandExposure === null ? EMPTY_PLACEHOLDER : formatMoney(grandExposure, primaryCurr)}
+            </strong>
+          </span>
+          <span>
+            +Expo:{' '}
+            <strong className="text-[#067647]">{formatMoney(grandPosExpo, primaryCurr)}</strong>
+          </span>
+          <span>
+            −Expo:{' '}
+            <strong className="text-[#B42318]">{formatMoney(grandNegExpo, primaryCurr)}</strong>
+          </span>
+          <span>
+            Buy / Sell / Net:{' '}
+            <strong className="text-[#0F172A]">
+              {formatQty(grandBuyQty)} / {formatQty(grandSellQty)} /{' '}
+              {formatQty(grandNetQty, { showPlus: true })}
+            </strong>
+          </span>
+          <span>
+            P&amp;L:{' '}
+            {grandTotalPnl === null ? (
+              <strong className="text-[#93370D]">Pending</strong>
+            ) : (
+              <strong
+                className={cn(
+                  grandTotalPnl > 0 && 'text-[#067647]',
+                  grandTotalPnl < 0 && 'text-[#B42318]',
+                  grandTotalPnl === 0 && 'text-[#0F172A]'
+                )}
+              >
+                {formatMoney(grandTotalPnl, primaryCurr, { showPlus: grandTotalPnl > 0 })}
+              </strong>
+            )}
+          </span>
           {category !== 'SCRIPT' && (
             <>
-              <div>
-                <span className="text-slate-400 font-sans font-medium mr-1">A/c Balance:</span>
-                <span>{grandAccBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 font-sans font-medium mr-1">Outstanding:</span>
-                <span className="text-blue-300">{grandOutstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
+              <span>
+                A/c Balance:{' '}
+                <strong className="text-[#0F172A]">{formatMoney(grandAccBalance, primaryCurr)}</strong>
+              </span>
+              <span>
+                Outstanding:{' '}
+                <strong className="text-[#2358D5]">
+                  {grandOutstanding === null
+                    ? EMPTY_PLACEHOLDER
+                    : formatMoney(grandOutstanding, primaryCurr)}
+                </strong>
+              </span>
             </>
           )}
         </div>

@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { UploadCloud, FileSpreadsheet, ArrowDown } from 'lucide-react';
-import { cn } from '@/utils/cn';
+import { UploadCloud, FileSpreadsheet } from 'lucide-react';
+import { notify } from '@/utils/toastNotify';
 
 export interface UniversalPageDropzoneProps {
   onFileDrop: (file: File) => void;
@@ -23,12 +23,28 @@ export function UniversalPageDropzone({
   const [isDragging, setIsDragging] = useState(false);
   const dragCounter = useRef(0);
 
+  const handleValidatedFile = useCallback(
+    (file: File) => {
+      const lowerName = file.name.toLowerCase();
+      const matchesExt =
+        acceptedExtensions.length === 0 ||
+        acceptedExtensions.some((ext) => lowerName.endsWith(ext.toLowerCase()));
+
+      if (!matchesExt) {
+        const list = acceptedExtensions.map((e) => e.toUpperCase()).join(', ');
+        notify.error('Unsupported file type', `"${file.name}" is not allowed. Accepted: ${list}.`);
+        return;
+      }
+      onFileDrop(file);
+    },
+    [acceptedExtensions, onFileDrop]
+  );
+
   useEffect(() => {
     if (disabled) return;
 
     const handleDragEnter = (e: DragEvent) => {
       e.preventDefault();
-      // Only respond if dragging files
       if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
         dragCounter.current += 1;
         setIsDragging(true);
@@ -57,14 +73,8 @@ export function UniversalPageDropzone({
       dragCounter.current = 0;
       setIsDragging(false);
 
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        const file = e.dataTransfer.files[0];
-        const lowerName = file.name.toLowerCase();
-        const matchesExt = acceptedExtensions.some((ext) => lowerName.endsWith(ext.toLowerCase()));
-
-        if (matchesExt || acceptedExtensions.length === 0) {
-          onFileDrop(file);
-        }
+      if (e.dataTransfer?.files?.[0]) {
+        handleValidatedFile(e.dataTransfer.files[0]);
       }
     };
 
@@ -88,13 +98,13 @@ export function UniversalPageDropzone({
       window.removeEventListener('drop', handleDrop);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onFileDrop, acceptedExtensions, disabled]);
+  }, [handleValidatedFile, disabled]);
 
   if (!isDragging || typeof document === 'undefined') return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[999999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-150 select-none pointer-events-auto"
+      className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-[#0F172A]/45 backdrop-blur-[2px] animate-in fade-in duration-150 select-none pointer-events-auto"
       onDragOver={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -105,34 +115,23 @@ export function UniversalPageDropzone({
         dragCounter.current = 0;
         setIsDragging(false);
         if (e.dataTransfer?.files?.[0]) {
-          onFileDrop(e.dataTransfer.files[0]);
+          handleValidatedFile(e.dataTransfer.files[0]);
         }
       }}
     >
-      <div className="w-full max-w-lg p-1.5 rounded-3xl bg-white/20 backdrop-blur-xl border border-white/40 shadow-2xl pointer-events-none transform scale-100 transition-transform animate-in zoom-in-95 duration-150">
-        <div className="p-8 rounded-[calc(1.5rem-0.375rem)] bg-white border-2 border-dashed border-[#2652C8] flex flex-col items-center justify-center text-center space-y-4">
-          <div className="relative">
-            <div className="w-20 h-20 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#2652C8] shadow-md">
-              <UploadCloud className="w-10 h-10 animate-pulse stroke-[2.2]" />
-            </div>
-            <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-md animate-bounce">
-              <ArrowDown className="w-4 h-4 stroke-[3]" />
-            </div>
-          </div>
+      <div className="w-full max-w-md p-6 rounded-[12px] bg-white border-2 border-dashed border-[#2358D5] shadow-[0_20px_50px_rgba(15,23,42,0.18)] flex flex-col items-center justify-center text-center gap-3 pointer-events-none">
+        <div className="w-12 h-12 rounded-[10px] bg-[#EAF0FD] border border-[#C8DCFC] flex items-center justify-center text-[#2358D5]">
+          <UploadCloud className="w-6 h-6" />
+        </div>
 
-          <div className="space-y-1.5">
-            <h3 className="text-xl font-extrabold text-slate-900 tracking-tight font-display">
-              {title}
-            </h3>
-            <p className="text-xs text-slate-500 font-medium max-w-sm">
-              {subtitle}
-            </p>
-          </div>
+        <div className="space-y-1">
+          <h3 className="text-[16px] font-semibold text-[#0F172A]">{title}</h3>
+          <p className="text-[12.5px] text-[#64748B]">{subtitle}</p>
+        </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-600">
-            <FileSpreadsheet className="w-3.5 h-3.5 text-[#2652C8]" />
-            <span>Drop anywhere on this window to parse &amp; validate</span>
-          </div>
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] bg-[#F8FAFC] border border-[#E2E8F0] text-[11.5px] text-[#475569]">
+          <FileSpreadsheet className="w-3.5 h-3.5 text-[#2358D5]" />
+          <span>Release anywhere to validate &amp; preview (Esc to cancel)</span>
         </div>
       </div>
     </div>,

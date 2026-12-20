@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SettlementCycleSelector } from '@/components/settlement/SettlementCycleSelector';
 import { PositionSummaryCards } from '@/components/settlement/PositionSummaryCards';
@@ -9,7 +9,7 @@ import { SettlementActionBar } from '@/components/settlement/SettlementActionBar
 import { PositionSummaryTable } from '@/components/settlement/PositionSummaryTable';
 import { SettledTradesTable } from '@/components/settlement/SettledTradesTable';
 import { SettlementPreviewModal } from '@/components/settlement/SettlementPreviewModal';
-import { formatCurrencySymbol } from '@/utils/currency';
+import { formatMoney, formatDisplayDate, getLocalISODate } from '@/utils/formatters';
 import { usePermissions } from '@/context/AuthPermissionsContext';
 import { apiFetch } from '@/utils/apiClient';
 import type {
@@ -30,18 +30,15 @@ export default function SettlementPage() {
   const [summaryData, setSummaryData] = useState<SettlementItem[]>([]);
   const [hasGenerated, setHasGenerated] = useState(false);
 
-  // Settlement Cycles state
   const [settlementsList, setSettlementsList] = useState<SettlementRecord[]>([]);
   const [selectedSettlementId, setSelectedSettlementId] = useState<string>('LIVE');
   const [isLoadingSettlements, setIsLoadingSettlements] = useState(false);
 
-  // Settlement Execution Preview state
   const [previewModal, setPreviewModal] = useState<SettlementPreviewData | null>(null);
   const [manualExpiryRates, setManualExpiryRates] = useState<Record<string, number>>({});
   const [isRecalculatingPreview, setIsRecalculatingPreview] = useState(false);
   const [isExecutingSettlement, setIsExecutingSettlement] = useState(false);
 
-  // Settlement Deletion state
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean;
     settlementId: string;
@@ -49,7 +46,6 @@ export default function SettlementPage() {
   } | null>(null);
   const [isDeletingSettlement, setIsDeletingSettlement] = useState(false);
 
-  // Historical Settlement Detail & Trades View
   const [settlementDetail, setSettlementDetail] = useState<SettlementDetail | null>(null);
   const [activeTab, setActiveTab] = useState<'SUMMARY' | 'TRADES'>('SUMMARY');
 
@@ -69,7 +65,7 @@ export default function SettlementPage() {
   };
 
   useEffect(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getLocalISODate();
     fetchSettlementsList();
 
     setLoading(true);
@@ -95,12 +91,10 @@ export default function SettlementPage() {
   }, []);
 
   const fetchSettlementSummary = async (date: string, settlementId: string = 'LIVE') => {
-    let url = '';
-    if (settlementId === 'LIVE') {
-      url = `/settlement?settlementId=LIVE&date=${date}`;
-    } else {
-      url = `/settlement?settlementId=${settlementId}`;
-    }
+    const url =
+      settlementId === 'LIVE'
+        ? `/settlement?settlementId=LIVE&date=${date}`
+        : `/settlement?settlementId=${settlementId}`;
 
     const res = await apiFetch(url);
     if (res.ok) {
@@ -117,7 +111,7 @@ export default function SettlementPage() {
   const handleGenerate = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (selectedSettlementId === 'LIVE' && !reportDate) {
-      toast.error('Please select a Date');
+      toast.error('Please select a date');
       return;
     }
 
@@ -126,8 +120,8 @@ export default function SettlementPage() {
       await fetchSettlementSummary(reportDate, selectedSettlementId);
       toast.success(
         selectedSettlementId === 'LIVE'
-          ? `Generated live positions summary up to ${reportDate}`
-          : `Loaded summary for selected settlement`
+          ? `Generated live positions summary up to ${formatDisplayDate(reportDate)}`
+          : 'Loaded summary for selected settlement'
       );
     } catch (err: any) {
       console.error(err);
@@ -161,10 +155,8 @@ export default function SettlementPage() {
     setActiveTab('SUMMARY');
     if (newSettlementId !== 'LIVE') {
       const s = settlementsList.find((item) => item.id === newSettlementId);
-      const targetDate = s ? new Date(s.toDate).toISOString().split('T')[0] : reportDate;
-      if (s) {
-        setReportDate(targetDate);
-      }
+      const targetDate = s ? getLocalISODate(new Date(s.toDate)) : reportDate;
+      if (s) setReportDate(targetDate);
       setLoading(true);
       try {
         await Promise.all([
@@ -199,11 +191,9 @@ export default function SettlementPage() {
       return;
     }
 
-    if (isRecalc) {
-      setIsRecalculatingPreview(true);
-    } else {
-      setIsExecutingSettlement(true);
-    }
+    if (isRecalc) setIsRecalculatingPreview(true);
+    else setIsExecutingSettlement(true);
+
     try {
       const res = await apiFetch('/settlement/preview', {
         method: 'POST',
@@ -244,11 +234,8 @@ export default function SettlementPage() {
       console.error(err);
       toast.error(err.message || 'Error computing settlement preview');
     } finally {
-      if (isRecalc) {
-        setIsRecalculatingPreview(false);
-      } else {
-        setIsExecutingSettlement(false);
-      }
+      if (isRecalc) setIsRecalculatingPreview(false);
+      else setIsExecutingSettlement(false);
     }
   };
 
@@ -264,11 +251,8 @@ export default function SettlementPage() {
   const handleManualExpiryRateChange = (key: string, value: number | null) => {
     setManualExpiryRates((prev) => {
       const next = { ...prev };
-      if (value === null || Number.isNaN(value) || value <= 0) {
-        delete next[key];
-      } else {
-        next[key] = value;
-      }
+      if (value === null || Number.isNaN(value) || value <= 0) delete next[key];
+      else next[key] = value;
       return next;
     });
   };
@@ -293,7 +277,7 @@ export default function SettlementPage() {
 
       const data = await res.json();
       toast.success(
-        `Settlement created successfully! Added ${data.cfCount} CF trades, ${data.bfCount} BF trades, ${data.settlementCount} Settlement trades, and ${data.ledgerEntriesCount} Ledger entries.`
+        `Settlement created: ${data.cfCount} CF, ${data.bfCount} BF, ${data.settlementCount} Settlement trades, ${data.ledgerEntriesCount} ledger entries.`
       );
       setPreviewModal(null);
       await fetchSettlementsList();
@@ -318,9 +302,7 @@ export default function SettlementPage() {
     try {
       const res = await apiFetch(
         `/settlement/settlements/${deleteConfirm.settlementId}`,
-        {
-          method: 'DELETE',
-        }
+        { method: 'DELETE' }
       );
 
       if (!res.ok) {
@@ -330,11 +312,7 @@ export default function SettlementPage() {
 
       const data = await res.json();
       toast.success(
-        `"${data.settlementName}" deleted. Removed ${
-          data.deletedGeneratedCount
-        } generated trades, ${data.untaggedTradesCount} trades reopened, ${
-          data.deletedLedgerCount
-        } ledger entries wiped clean.`
+        `"${data.settlementName}" deleted. Removed ${data.deletedGeneratedCount} generated trades, reopened ${data.untaggedTradesCount}, cleared ${data.deletedLedgerCount} ledger entries.`
       );
       setDeleteConfirm(null);
       setSelectedSettlementId('LIVE');
@@ -349,29 +327,11 @@ export default function SettlementPage() {
     }
   };
 
-  const isNewestSettlement = (id: string) => {
-    if (settlementsList.length === 0) return false;
-    return settlementsList[0]?.id === id;
-  };
+  const isNewestSettlement = (id: string) =>
+    settlementsList.length > 0 && settlementsList[0]?.id === id;
 
-  // KPI Calculations
-  const {
-    totalVolume,
-    buyOrdersCount,
-    sellOrdersCount,
-    openPositionsCount,
-    totalOpenLots,
-    longPositionsCount,
-    shortPositionsCount,
-    netTotalPnL,
-    pnlDisplayStr,
-    realizedPnLStr,
-    unrealizedPnLStr,
-    profitableLegsCount,
-    lossLegsCount,
-    ratesAvailableCount,
-    missingRatesCount,
-  } = useMemo(() => {
+  // KPI calculations — Fix B1: multiply unrealized P&L by `lot` (matching PositionSummaryTable!)
+  const kpis = useMemo(() => {
     let vol = 0;
     let buyCount = 0;
     let sellCount = 0;
@@ -386,6 +346,7 @@ export default function SettlementPage() {
     let lossLegs = 0;
     let availableRates = 0;
     let missingRates = 0;
+    let pricedOpenCount = 0;
     const pnlByCurr: Record<string, number> = {};
 
     for (const item of summaryData) {
@@ -401,16 +362,18 @@ export default function SettlementPage() {
         else shortCount++;
       }
 
-      if (item.closingRate !== null && item.closingRate !== undefined) {
+      const hasRate = item.closingRate !== null && item.closingRate !== undefined;
+      if (hasRate) {
         availableRates++;
-      } else {
+        if (item.netQty !== 0) pricedOpenCount++;
+      } else if (item.netQty !== 0) {
         missingRates++;
       }
 
-      const itemRealized = item.netQty === 0 ? (item.realizedPnL || 0) : 0;
+      const itemRealized = item.netQty === 0 ? item.realizedPnL || 0 : 0;
       const itemUnrealized =
-        item.netQty !== 0 && item.closingRate !== null
-          ? item.netQty * (item.closingRate - item.netAvgRate)
+        item.netQty !== 0 && hasRate
+          ? item.netQty * (Number(item.closingRate) - item.netAvgRate) * lot
           : 0;
 
       const finalPnL = item.netQty === 0 ? itemRealized : itemUnrealized;
@@ -421,30 +384,22 @@ export default function SettlementPage() {
       unrealizedSum += itemUnrealized;
       netPnL += finalPnL;
 
-      const symbol = formatCurrencySymbol(item.currencySymbol, item.currencyCode);
-      pnlByCurr[symbol] = (pnlByCurr[symbol] || 0) + finalPnL;
+      if (item.netQty === 0 || hasRate) {
+        const currCode = item.currencyCode || 'USD';
+        pnlByCurr[currCode] = (pnlByCurr[currCode] || 0) + finalPnL;
+      }
     }
 
-    const pnlStr =
-      Object.keys(pnlByCurr).length === 0
-        ? '$0.00'
-        : Object.entries(pnlByCurr)
-            .map(
-              ([sym, val]) =>
-                `${val >= 0 ? '+' : '-'}${sym}${Math.abs(val).toLocaleString('en-IN', {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}`
-            )
-            .join(' / ');
+    const primaryCurr = summaryData[0]?.currencyCode || 'USD';
+    const isAllMissingOpen = openCount > 0 && pricedOpenCount === 0 && realizedSum === 0;
 
-    const formatShortPnL = (amount: number) => {
-      const isPos = amount >= 0;
-      return `${isPos ? '+' : '-'}$${Math.abs(amount).toLocaleString('en-IN', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`;
-    };
+    const pnlStr = isAllMissingOpen
+      ? '—'
+      : Object.keys(pnlByCurr).length === 0
+      ? formatMoney(0, primaryCurr)
+      : Object.entries(pnlByCurr)
+          .map(([code, val]) => formatMoney(val, code, { showPlus: val > 0 }))
+          .join(' / ');
 
     return {
       totalVolume: vol,
@@ -456,8 +411,11 @@ export default function SettlementPage() {
       shortPositionsCount: shortCount,
       netTotalPnL: netPnL,
       pnlDisplayStr: pnlStr,
-      realizedPnLStr: formatShortPnL(realizedSum),
-      unrealizedPnLStr: formatShortPnL(unrealizedSum),
+      isPnlPending: isAllMissingOpen,
+      realizedPnLStr: formatMoney(realizedSum, primaryCurr, { showPlus: realizedSum > 0 }),
+      unrealizedPnLStr: isAllMissingOpen
+        ? 'Pending'
+        : formatMoney(unrealizedSum, primaryCurr, { showPlus: unrealizedSum > 0 }),
       profitableLegsCount: profitLegs,
       lossLegsCount: lossLegs,
       ratesAvailableCount: availableRates,
@@ -471,57 +429,46 @@ export default function SettlementPage() {
     0;
 
   return (
-    <div className="space-y-6">
-      {/* Executive Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/90 pb-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#2652C8] border border-blue-200 font-mono shadow-2xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-              Double-Entry Settlement Engine
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 font-display">
-            Settlement Operations
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-3xl leading-relaxed">
-            Position exposure auditing, automated mark-to-market valuations, bilateral client-broker rollovers (Carry Forward / Back Forward), and automated journal vouchers.
-          </p>
-        </div>
+    <div className="space-y-4 w-full max-w-[1600px] mx-auto">
+      {/* Compact subtitle (no duplicate H1 — AppHeader shows "Settlement Operations") */}
+      <div className="pb-2 border-b border-[#E2E8F0]">
+        <p className="text-[13px] text-[#64748B]">
+          Position netting, mark-to-market valuations, carry-forward / back-forward rollovers, and ledger postings
+        </p>
       </div>
 
-      {/* Cycle Selector */}
       <SettlementCycleSelector
         selectedSettlementId={selectedSettlementId}
         settlementsList={settlementsList}
         onSelectCycle={handleSettlementSelectionChange}
-        onRefresh={() => (selectedSettlementId === 'LIVE' ? handleGenerate() : fetchSettlementsList())}
+        onRefresh={() =>
+          selectedSettlementId === 'LIVE' ? handleGenerate() : fetchSettlementsList()
+        }
         isLoading={loading || isLoadingSettlements}
       />
 
-      {/* KPI Cards (Brand Card Architecture matching Image) */}
       <PositionSummaryCards
-        tradeCount={settledTradesCount > 0 ? settledTradesCount : (buyOrdersCount + sellOrdersCount)}
-        totalVolume={totalVolume}
-        buyOrdersCount={buyOrdersCount}
-        sellOrdersCount={sellOrdersCount}
-        pnlDisplayStr={pnlDisplayStr}
-        netTotalPnL={netTotalPnL}
-        realizedPnLStr={realizedPnLStr}
-        unrealizedPnLStr={unrealizedPnLStr}
-        profitableLegsCount={profitableLegsCount}
-        lossLegsCount={lossLegsCount}
-        openPositionsCount={openPositionsCount}
-        totalOpenLots={totalOpenLots}
-        longPositionsCount={longPositionsCount}
-        shortPositionsCount={shortPositionsCount}
+        tradeCount={settledTradesCount > 0 ? settledTradesCount : kpis.buyOrdersCount + kpis.sellOrdersCount}
+        totalVolume={kpis.totalVolume}
+        buyOrdersCount={kpis.buyOrdersCount}
+        sellOrdersCount={kpis.sellOrdersCount}
+        pnlDisplayStr={kpis.pnlDisplayStr}
+        netTotalPnL={kpis.netTotalPnL}
+        isPnlPending={kpis.isPnlPending}
+        realizedPnLStr={kpis.realizedPnLStr}
+        unrealizedPnLStr={kpis.unrealizedPnLStr}
+        profitableLegsCount={kpis.profitableLegsCount}
+        lossLegsCount={kpis.lossLegsCount}
+        openPositionsCount={kpis.openPositionsCount}
+        totalOpenLots={kpis.totalOpenLots}
+        longPositionsCount={kpis.longPositionsCount}
+        shortPositionsCount={kpis.shortPositionsCount}
         totalLegsCount={summaryData.length}
-        ratesAvailableCount={ratesAvailableCount}
-        missingRatesCount={missingRatesCount}
-        cycleStatus={selectedSettlementId === 'LIVE' ? 'Live Session' : 'Cycle Closed'}
+        ratesAvailableCount={kpis.ratesAvailableCount}
+        missingRatesCount={kpis.missingRatesCount}
+        cycleStatus={selectedSettlementId === 'LIVE' ? 'Live Session' : 'Finalized'}
       />
 
-      {/* Action Bar (Date input or historical status + tabs) */}
       <SettlementActionBar
         selectedSettlementId={selectedSettlementId}
         reportDate={reportDate}
@@ -548,7 +495,6 @@ export default function SettlementPage() {
         canExecuteSettlement={canExecuteSettlement}
       />
 
-      {/* Content depending on active tab */}
       {activeTab === 'SUMMARY' ? (
         <PositionSummaryTable
           summaryData={summaryData}
@@ -559,7 +505,6 @@ export default function SettlementPage() {
         <SettledTradesTable trades={settlementDetail?.trades || []} />
       )}
 
-      {/* Execution Preview Modal */}
       {previewModal?.isOpen && (
         <SettlementPreviewModal
           data={previewModal}
@@ -573,13 +518,13 @@ export default function SettlementPage() {
         />
       )}
 
-      {/* Delete Confirmation Modal */}
       {deleteConfirm && (
         <ConfirmDialog
           isOpen={deleteConfirm.isOpen}
           title="Delete Settlement"
-          message={`Are you sure you want to delete "${deleteConfirm.settlementName}"? This will permanently remove all automatically generated Carry Forward, Back Forward, and Settlement trades, untag historical trades, and reverse ledger entries.`}
-          confirmLabel={isDeletingSettlement ? 'Deleting…' : 'Delete Settlement'}
+          message={`Delete "${deleteConfirm.settlementName}"? This will remove all generated Carry Forward, Back Forward, and Settlement trades, reopen historical trades, and reverse ledger entries.`}
+          confirmLabel="Delete Settlement"
+          isLoading={isDeletingSettlement}
           variant="danger"
           onConfirm={handleDeleteSettlement}
           onCancel={() => setDeleteConfirm(null)}

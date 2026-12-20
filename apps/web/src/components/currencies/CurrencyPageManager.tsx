@@ -5,27 +5,21 @@ import { CurrencyDataTable } from './CurrencyDataTable';
 import { CurrencyFormModal } from './CurrencyFormModal';
 import { useTopBar } from '@/context/TopBarContext';
 import { Plus } from 'lucide-react';
-import { UniversalTooltip } from '../ui/UniversalTooltip';
+import { Button } from '@/components/ui/button';
 
 export function CurrencyPageManager({ initialCurrencies }: { initialCurrencies: any[] }) {
   const [isAdding, setIsAdding] = useState(false);
   const { setTopBar, resetTopBar } = useTopBar();
 
-  // Push unified page title & actions to TopBar
   useEffect(() => {
     setTopBar({
       title: 'Currencies',
+      description: 'Manage ISO currency codes, symbols, and active status.',
       actions: (
-        <UniversalTooltip content="Add a new currency code">
-          <button
-            type="button"
-            onClick={() => setIsAdding(true)}
-            className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Add Currency</span>
-          </button>
-        </UniversalTooltip>
+        <Button type="button" variant="primary" onClick={() => setIsAdding(true)}>
+          <Plus className="w-4 h-4" />
+          <span>Add Currency</span>
+        </Button>
       ),
     });
 

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
-import { DM_Sans, Inter, JetBrains_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import { ClerkProvider, SignIn, SignOutButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { syncUser } from "../utils/syncUser";
@@ -10,23 +10,21 @@ import { Toaster } from "sonner";
 import "./globals.css";
 import { Agentation } from "agentation";
 
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  variable: "--font-dm-sans",
-});
-
 const inter = Inter({
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  display: "swap",
   variable: "--font-inter",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-jetbrains-mono",
 });
 
 export const viewport: Viewport = {
-  themeColor: "#2652C8",
+  themeColor: "#2358D5",
 };
 
 export const metadata: Metadata = {
@@ -74,11 +72,11 @@ export default async function RootLayout({
     : await syncUser();
 
   return (
-    <html lang="en" className={`${dmSans.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}>
-      <body className="font-body text-slate-900 min-h-screen antialiased bg-slate-100">
+    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} antialiased`}>
+      <body className="font-body text-[#0F172A] min-h-screen antialiased bg-[#F3F5F9]">
         <ClerkProvider>
           {!userId ? (
-            <div className="min-h-screen flex items-center justify-center bg-[#F1F5F9] p-4">
+            <div className="min-h-screen flex items-center justify-center bg-[#F3F5F9] p-4">
               <div className="max-w-md w-full space-y-8">
                 <div className="text-center flex flex-col items-center">
                   <div className="mb-5">
@@ -133,14 +131,15 @@ export default async function RootLayout({
               {children}
             </AuthPermissionsProvider>
           )}
-          {/* Executive Notification Toaster */}
+          {/* Unified Flat Bottom-Right Toaster (max 3 visible) */}
           <Toaster
-            position="top-right"
+            position="bottom-right"
+            visibleToasts={3}
             offset={24}
-            gap={10}
+            gap={8}
             toastOptions={{
-              className: 'rounded-xl border border-slate-200/80 shadow-lg text-sm font-medium',
-              duration: 3500,
+              duration: 4000,
+              className: 'rounded-[12px] border border-[#E2E8F0] shadow-[0_8px_24px_rgba(15,23,42,0.10)] text-[13px] font-medium',
             }}
           />
           <Agentation />

@@ -26,26 +26,28 @@ export interface NetPositionItem {
   totalUnits: number;
   netAvgRate: number;
   closingRate: number | null;
-  marketValue: number;
-  unrealizedPnL: number;
+  marketValue: number | null;
+  unrealizedPnL: number | null;
   isMissingRate: boolean;
+  isValuationPending?: boolean;
   clientId?: string;
   clientCode?: string;
   clientName?: string;
   lotSize?: number;
   netLot?: number;
-  mtmDiff?: number;
+  mtmDiff?: number | null;
 }
 
 export interface NetPositionFinancialSummary {
-  exposure: number;
+  exposure: number | null;
   positiveExposure: number;
   negativeExposure: number;
   netQ: number;
-  totalMtm: number;
+  totalMtm: number | null;
   totalMargin: number;
   accountBalance: number;
-  outstanding: number;
+  outstanding: number | null;
+  isValuationPending?: boolean;
 }
 
 export interface NetPositionGroup {
@@ -59,9 +61,11 @@ export interface NetPositionGroup {
     sellQty: number;
     netQty: number;
     totalUnits: number;
-    marketValue: number;
-    unrealizedPnL: number;
+    marketValue: number | null;
+    unrealizedPnL: number | null;
     netLot?: number;
+    missingClosingRatesCount?: number;
+    isValuationPending?: boolean;
   };
   positions: NetPositionItem[];
   financialSummary?: NetPositionFinancialSummary;
@@ -72,9 +76,11 @@ export interface NetPositionSummary {
   totalOpenContracts: number;
   totalLongContracts: number;
   totalShortContracts: number;
-  totalNotionalMarketValue: number;
-  totalUnrealizedPnL: number;
+  totalNotionalMarketValue: number | null;
+  totalUnrealizedPnL: number | null;
   missingClosingRatesCount: number;
+  pricedOpenPositionsCount?: number;
+  isValuationPending?: boolean;
 }
 
 export interface NetPositionReportResponse {

@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import type { NetPositionGroup, NetPositionItem, GroupByDimension } from '@/components/reports/types';
 import { downloadReportPdf, type PdfExportGroup, type PdfExportKpi } from '@/lib/pdf/reportPdfGenerator';
 import { formatExportFilename } from '@/components/reports/ReportExportUtils';
+import { formatDisplayDate } from '@/utils/formatters';
 
 function parseExpiryTimestamp(expiryStr?: string | null): number {
   if (!expiryStr) return 0;
@@ -83,22 +84,25 @@ export function downloadOpenPositionPdf(params: {
     totalBuyQty?: number;
     totalSellQty?: number;
     netQty: number;
-    totalMarketValue: number;
-    totalUnrealizedPnL: number;
+    totalMarketValue: number | null;
+    totalUnrealizedPnL: number | null;
   };
 }) {
   const sortedGroups = sortOpenPositionGroups(params.groups, params.groupBy);
   const headers = getOpenPositionHeaders(params.groupBy);
+  const displayAsOf = formatDisplayDate(params.asOfDate);
 
   const pdfGroups: PdfExportGroup[] = sortedGroups.map((g) => {
     const fs = g.financialSummary;
     const netQ = g.totals.netQty ?? 0;
-    const posExpo = fs?.positiveExposure ?? g.positions.filter((p) => p.netQty > 0).reduce((s, p) => s + p.marketValue, 0);
-    const negExpo = fs?.negativeExposure ?? g.positions.filter((p) => p.netQty < 0).reduce((s, p) => s + p.marketValue, 0);
-    const exposure = fs?.exposure ?? (posExpo + negExpo);
-    const groupTotal = fs?.totalMtm ?? g.totals.unrealizedPnL ?? 0;
+    const posExpo = fs?.positiveExposure ?? g.positions.filter((p) => p.netQty > 0 && p.marketValue !== null).reduce((s, p) => s + (p.marketValue ?? 0), 0);
+    const negExpo = fs?.negativeExposure ?? g.positions.filter((p) => p.netQty < 0 && p.marketValue !== null).reduce((s, p) => s + (p.marketValue ?? 0), 0);
+    const exposure = fs?.exposure ?? (g.totals.marketValue !== null ? posExpo + negExpo : null);
+    const groupTotal = fs?.totalMtm ?? g.totals.unrealizedPnL;
     const accBalance = fs?.accountBalance ?? 0;
-    const outstanding = fs?.outstanding ?? (params.groupBy === 'SCRIPT' ? groupTotal : accBalance + groupTotal);
+    const outstanding =
+      fs?.outstanding ??
+      (groupTotal === null ? null : params.groupBy === 'SCRIPT' ? groupTotal : accBalance + groupTotal);
 
     const rows = g.positions.map((p: NetPositionItem) => {
       const lot = p.marketLot && p.marketLot > 0 ? p.marketLot : 1;
@@ -106,10 +110,11 @@ export function downloadOpenPositionPdf(params: {
         params.groupBy === 'SCRIPT'
           ? `${p.clientName || p.clientCode || '-'}`
           : `${p.scriptFullName || p.scriptShortName || p.securityName}`;
+      const isPending = Boolean(p.isValuationPending || (p.isMissingRate && p.netQty !== 0));
 
       return [
         firstCell,
-        p.expiryFormatted || '-',
+        formatDisplayDate(p.expiry || p.expiryFormatted),
         formatQtyWithUnits(p.buyQty, lot),
         p.buyAvgRate > 0 ? p.buyAvgRate.toFixed(2) : '-',
         formatQtyWithUnits(p.sellQty, lot),
@@ -117,14 +122,17 @@ export function downloadOpenPositionPdf(params: {
         formatQtyWithUnits(p.netQty, lot),
         p.netAvgRate > 0 ? p.netAvgRate.toFixed(2) : '-',
         p.closingRate !== null ? p.closingRate.toFixed(2) : 'Pending',
-        p.unrealizedPnL.toFixed(2),
+        isPending || p.unrealizedPnL === null ? 'Pending' : p.unrealizedPnL.toFixed(2),
       ];
     });
 
+    const fmtOpt = (v: number | null) =>
+      v === null ? 'Pending' : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
     const summaryLine =
       params.groupBy === 'SCRIPT'
-        ? `Exposure: ${exposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}    |    +Expo: ${posExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}    |    -Expo: ${negExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}    |    NetQ: ${netQ.toLocaleString('en-IN')}    |    Total: ${groupTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-        : `Exposure: ${exposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}    |    +Expo: ${posExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}    |    -Expo: ${negExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}    |    NetQ: ${netQ.toLocaleString('en-IN')}    |    Total: ${groupTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}    |    A/c Balance: ${accBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}    |    Outstanding: ${outstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        ? `Exposure: ${fmtOpt(exposure)}    |    +Expo: ${fmtOpt(posExpo)}    |    -Expo: ${fmtOpt(negExpo)}    |    NetQ: ${netQ.toLocaleString('en-IN')}    |    Total: ${fmtOpt(groupTotal)}`
+        : `Exposure: ${fmtOpt(exposure)}    |    +Expo: ${fmtOpt(posExpo)}    |    -Expo: ${fmtOpt(negExpo)}    |    NetQ: ${netQ.toLocaleString('en-IN')}    |    Total: ${fmtOpt(groupTotal)}    |    A/c Balance: ${fmtOpt(accBalance)}    |    Outstanding: ${fmtOpt(outstanding)}`;
 
     return {
       groupTitle: `${params.groupBy}: ${g.name || g.code}`,
@@ -139,7 +147,7 @@ export function downloadOpenPositionPdf(params: {
         netQ.toLocaleString('en-IN'),
         '-',
         '-',
-        groupTotal.toFixed(2),
+        groupTotal === null ? 'Pending' : groupTotal.toFixed(2),
       ],
       summaryBoxLines: [summaryLine],
     };
@@ -148,8 +156,17 @@ export function downloadOpenPositionPdf(params: {
   const gtBuy = sortedGroups.reduce((s, g) => s + (g.totals.buyQty || 0), 0);
   const gtSell = sortedGroups.reduce((s, g) => s + (g.totals.sellQty || 0), 0);
   const gtNet = params.grandTotals?.netQty ?? sortedGroups.reduce((s, g) => s + (g.totals.netQty || 0), 0);
-  const gtM2M = params.grandTotals?.totalUnrealizedPnL ?? sortedGroups.reduce((s, g) => s + (g.totals.unrealizedPnL || 0), 0);
-  const gtExpo = sortedGroups.reduce((s, g) => s + (g.financialSummary?.exposure ?? g.totals.marketValue ?? 0), 0);
+  const hasAnyPnl = sortedGroups.some((g) => g.totals.unrealizedPnL !== null);
+  const gtM2M: number | null =
+    params.grandTotals?.totalUnrealizedPnL !== undefined
+      ? params.grandTotals.totalUnrealizedPnL
+      : hasAnyPnl
+      ? sortedGroups.reduce((s, g) => s + (g.totals.unrealizedPnL ?? 0), 0)
+      : null;
+  const hasAnyExpo = sortedGroups.some((g) => (g.financialSummary?.exposure ?? g.totals.marketValue) !== null);
+  const gtExpo: number | null = hasAnyExpo
+    ? sortedGroups.reduce((s, g) => s + (g.financialSummary?.exposure ?? g.totals.marketValue ?? 0), 0)
+    : null;
 
   const grandTotalRow = [
     'GRAND TOTAL',
@@ -161,17 +178,20 @@ export function downloadOpenPositionPdf(params: {
     gtNet.toLocaleString('en-IN'),
     '-',
     '-',
-    gtM2M.toFixed(2),
+    gtM2M === null ? 'Pending' : gtM2M.toFixed(2),
   ];
 
   const kpis: PdfExportKpi[] = [
     { label: `${params.groupBy} Groups`, value: String(sortedGroups.length) },
-    { label: 'Total Exposure', value: gtExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+    {
+      label: 'Total Exposure',
+      value: gtExpo === null ? 'Pending' : gtExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    },
     { label: 'Net Qty', value: gtNet.toLocaleString('en-IN') },
     {
       label: 'Grand Total P/L',
-      value: gtM2M.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      color: gtM2M > 0 ? 'green' : gtM2M < 0 ? 'red' : 'default',
+      value: gtM2M === null ? 'Pending' : gtM2M.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      color: gtM2M !== null && gtM2M > 0 ? 'green' : gtM2M !== null && gtM2M < 0 ? 'red' : 'default',
     },
   ];
 
@@ -190,10 +210,10 @@ export function downloadOpenPositionPdf(params: {
   };
 
   downloadReportPdf({
-    reportTitle: 'Open Position Report (Net Position)',
-    reportSubtitle: `Grouped by ${params.groupBy} • Sorted Ascending by Name & Descending by Expiry`,
-    periodLabel: 'As of Date',
-    asOfDate: params.asOfDate,
+    reportTitle: 'Open Position Report',
+    reportSubtitle: `Grouped by ${params.groupBy}`,
+    periodLabel: 'As of',
+    asOfDate: displayAsOf,
     kpis,
     headers,
     groups: pdfGroups,
@@ -202,7 +222,7 @@ export function downloadOpenPositionPdf(params: {
     columnWidths: portraitWidths,
     columnRoles: ['text', 'text', 'buy', 'text', 'sell', 'text', 'net', 'text', 'text', 'pnl'],
     columnAlignments: ['left', 'center', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right'],
-    filename: `Open_Position_${params.groupBy}_${params.asOfDate || 'live'}.pdf`,
+    filename: `Open_Position_${params.groupBy}_${displayAsOf.replace(/\s+/g, '_') || 'live'}.pdf`,
   });
 }
 
@@ -246,7 +266,7 @@ export async function downloadOpenPositionCsv(params: {
   // Subtitle / Meta Banner (Row 2)
   sheet.mergeCells('A2:J2');
   const metaCell = sheet.getCell('A2');
-  metaCell.value = `As of Date: ${params.asOfDate || 'Live'}   •   Grouped by ${params.groupBy} (Ascending) & Expiry (Descending)`;
+  metaCell.value = `As of: ${formatDisplayDate(params.asOfDate) || 'Live'}   •   Grouped by ${params.groupBy}`;
   metaCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF1E40AF' } };
   metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
   metaCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
@@ -304,9 +324,10 @@ export async function downloadOpenPositionCsv(params: {
           ? `${p.clientName || p.clientCode || '-'}`
           : `${p.scriptFullName || p.scriptShortName || p.securityName}`;
 
+      const isPending = Boolean(p.isValuationPending || (p.isMissingRate && p.netQty !== 0));
       const row = sheet.addRow([
         firstCell,
-        p.expiryFormatted || '',
+        formatDisplayDate(p.expiry || p.expiryFormatted),
         formatQtyWithUnits(p.buyQty, lot),
         p.buyAvgRate > 0 ? Number(p.buyAvgRate.toFixed(2)) : '-',
         formatQtyWithUnits(p.sellQty, lot),
@@ -314,7 +335,7 @@ export async function downloadOpenPositionCsv(params: {
         formatQtyWithUnits(p.netQty, lot),
         p.netAvgRate > 0 ? Number(p.netAvgRate.toFixed(2)) : '-',
         p.closingRate !== null ? Number(p.closingRate.toFixed(2)) : 'Pending',
-        Number(p.unrealizedPnL.toFixed(2)),
+        isPending || p.unrealizedPnL === null ? 'Pending' : Number(p.unrealizedPnL.toFixed(2)),
       ]);
       row.height = 19;
       const zebraBg = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
@@ -342,7 +363,11 @@ export async function downloadOpenPositionCsv(params: {
           colorArgb = 'FFD97706';
           bold = true;
         } else if (colNum === 10) {
-          colorArgb = p.unrealizedPnL > 0 ? 'FF15803D' : p.unrealizedPnL < 0 ? 'FFE11D48' : 'FF0F172A';
+          if (isPending || p.unrealizedPnL === null) {
+            colorArgb = 'FF93370D';
+          } else {
+            colorArgb = p.unrealizedPnL > 0 ? 'FF15803D' : p.unrealizedPnL < 0 ? 'FFE11D48' : 'FF0F172A';
+          }
           bold = true;
         }
         cell.font = { name: 'Calibri', size: 10, bold, color: { argb: colorArgb } };
@@ -354,17 +379,19 @@ export async function downloadOpenPositionCsv(params: {
 
     const fs = g.financialSummary;
     const netQ = g.totals.netQty ?? 0;
-    const posExpo = fs?.positiveExposure ?? g.positions.filter((p) => p.netQty > 0).reduce((s, p) => s + p.marketValue, 0);
-    const negExpo = fs?.negativeExposure ?? g.positions.filter((p) => p.netQty < 0).reduce((s, p) => s + p.marketValue, 0);
-    const exposure = fs?.exposure ?? (posExpo + negExpo);
-    const groupTotal = fs?.totalMtm ?? g.totals.unrealizedPnL ?? 0;
+    const posExpo = fs?.positiveExposure ?? g.positions.filter((p) => p.netQty > 0 && p.marketValue !== null).reduce((s, p) => s + (p.marketValue ?? 0), 0);
+    const negExpo = fs?.negativeExposure ?? g.positions.filter((p) => p.netQty < 0 && p.marketValue !== null).reduce((s, p) => s + (p.marketValue ?? 0), 0);
+    const exposure = fs?.exposure ?? (g.totals.marketValue !== null ? posExpo + negExpo : null);
+    const groupTotal = fs?.totalMtm ?? g.totals.unrealizedPnL;
     const accBalance = fs?.accountBalance ?? 0;
-    const outstanding = fs?.outstanding ?? (params.groupBy === 'SCRIPT' ? groupTotal : accBalance + groupTotal);
+    const outstanding =
+      fs?.outstanding ??
+      (groupTotal === null ? null : params.groupBy === 'SCRIPT' ? groupTotal : accBalance + groupTotal);
 
     gtBuy += g.totals.buyQty || 0;
     gtSell += g.totals.sellQty || 0;
     gtNet += netQ;
-    gtM2M += groupTotal;
+    if (groupTotal !== null) gtM2M += groupTotal;
 
     const subRow = sheet.addRow([
       `Total (${g.code || groupLabel})`,
@@ -376,7 +403,7 @@ export async function downloadOpenPositionCsv(params: {
       netQ,
       '-',
       '-',
-      Number(groupTotal.toFixed(2)),
+      groupTotal === null ? 'Pending' : Number(groupTotal.toFixed(2)),
     ]);
     subRow.height = 20;
     subRow.eachCell((cell, colNum) => {
@@ -395,16 +422,19 @@ export async function downloadOpenPositionCsv(params: {
       if (colNum === 3 && g.totals.buyQty > 0) colorArgb = 'FF15803D';
       else if (colNum === 5 && g.totals.sellQty > 0) colorArgb = 'FFE11D48';
       else if (colNum === 7) colorArgb = netQ > 0 ? 'FF15803D' : netQ < 0 ? 'FFE11D48' : 'FF0F172A';
-      else if (colNum === 10) colorArgb = groupTotal > 0 ? 'FF15803D' : groupTotal < 0 ? 'FFE11D48' : 'FF0F172A';
+      else if (colNum === 10) colorArgb = groupTotal === null ? 'FF93370D' : groupTotal > 0 ? 'FF15803D' : groupTotal < 0 ? 'FFE11D48' : 'FF0F172A';
       cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: colorArgb } };
-      if (colNum === 10) cell.numFmt = '#,##0.00';
+      if (colNum === 10 && groupTotal !== null) cell.numFmt = '#,##0.00';
       if (colNum === 3 || colNum === 5 || colNum === 7) cell.numFmt = '#,##0';
     });
 
+    const fmtX = (v: number | null) =>
+      v === null ? 'Pending' : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
     const summaryText =
       params.groupBy === 'SCRIPT'
-        ? `Exposure: ${exposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}   |   +Expo: ${posExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}   |   -Expo: ${negExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}   |   NetQ: ${netQ}   |   Total: ${groupTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-        : `Exposure: ${exposure.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}   |   +Expo: ${posExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}   |   -Expo: ${negExpo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}   |   NetQ: ${netQ}   |   Total: ${groupTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}   |   A/c Balance: ${accBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}   |   Outstanding: ${outstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        ? `Exposure: ${fmtX(exposure)}   |   +Expo: ${fmtX(posExpo)}   |   -Expo: ${fmtX(negExpo)}   |   NetQ: ${netQ}   |   Total: ${fmtX(groupTotal)}`
+        : `Exposure: ${fmtX(exposure)}   |   +Expo: ${fmtX(posExpo)}   |   -Expo: ${fmtX(negExpo)}   |   NetQ: ${netQ}   |   Total: ${fmtX(groupTotal)}   |   A/c Balance: ${fmtX(accBalance)}   |   Outstanding: ${fmtX(outstanding)}`;
 
     const sumRow = sheet.addRow([summaryText]);
     sheet.mergeCells(sumRow.number, 1, sumRow.number, 10);

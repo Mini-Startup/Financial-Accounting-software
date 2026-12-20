@@ -3,6 +3,7 @@
  */
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const MONTH_NAMES_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
  * Auto-expands a 2-digit year to 4 digits (e.g., "26" -> 2026).
@@ -257,8 +258,66 @@ export function formatDateToSecurityDate(dateVal: string | Date | null | undefin
 }
 
 /**
- * Formats any date string or Date object strictly into "DD-MM-YY" (e.g. "02-10-26") for consistent display throughout the UI.
- * NEVER outputs raw ISO timestamps, full ISO dates, or unformatted database strings.
+ * Returns the local calendar date in "YYYY-MM-DD" without UTC timezone skew.
+ */
+export function getLocalISODate(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Canonical display date format across FinTrack UI: "DD MMM YYYY" (e.g. "24 Nov 2026").
+ * Space-separated, title-cased 3-letter month, 4-digit year. Never leaks raw ISO timestamps.
+ */
+export function formatDisplayDate(
+  dateVal: string | number | Date | null | undefined,
+  fallback = ''
+): string {
+  if (dateVal === null || dateVal === undefined || dateVal === '') return fallback;
+
+  const inputNorm = formatDateForInput(dateVal);
+  if (inputNorm) {
+    const [y, m, d] = inputNorm.split('-');
+    const mIdx = parseInt(m, 10) - 1;
+    if (y && d && mIdx >= 0 && mIdx < 12) {
+      return `${d} ${MONTH_NAMES_TITLE[mIdx]} ${y}`;
+    }
+  }
+
+  const parsed = new Date(dateVal);
+  if (!isNaN(parsed.getTime())) {
+    const d = String(parsed.getUTCDate()).padStart(2, '0');
+    const mIdx = parsed.getUTCMonth();
+    const y = parsed.getUTCFullYear();
+    return `${d} ${MONTH_NAMES_TITLE[mIdx]} ${y}`;
+  }
+
+  const rawStr = String(dateVal).trim();
+  if (rawStr.includes('T') || rawStr.includes(':') || rawStr.includes('Z')) {
+    return fallback;
+  }
+  return rawStr || fallback;
+}
+
+/**
+ * Converts any ISO date ("YYYY-MM-DD") substrings inside a sentence/description into "DD MMM YYYY".
+ */
+export function replaceIsoDatesInText(text: string): string {
+  if (!text) return '';
+  return text.replace(/\b(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+Z?)?\b/g, (full, y, m, d) => {
+    const mIdx = parseInt(m, 10) - 1;
+    if (mIdx >= 0 && mIdx < 12 && isValidCalendarDate(parseInt(y, 10), mIdx + 1, parseInt(d, 10))) {
+      return `${d} ${MONTH_NAMES_TITLE[mIdx]} ${y}`;
+    }
+    return full;
+  });
+}
+
+/**
+ * Formats any date string or Date object strictly into "DD-MM-YY" (e.g. "02-10-26").
+ * Kept for legacy parsing/tests; prefer formatDisplayDate ("24 Nov 2026") for UI rendering.
  */
 export function formatDateToDDMMYY(dateVal: string | number | Date | null | undefined): string {
   if (!dateVal && dateVal !== 0) return '';

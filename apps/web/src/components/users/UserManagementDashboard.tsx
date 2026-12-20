@@ -18,8 +18,14 @@ import { notify as toast } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
 import { usePermissions } from '@/context/AuthPermissionsContext';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { FormField } from '@/components/ui/FormField';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
 import { PermissionMatrixModal } from './PermissionMatrixModal';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDisplayDate } from '@/utils/formatters';
 
 interface UserRecord {
   id: string;
@@ -271,47 +277,20 @@ export function UserManagementDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border-light pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-h2 font-display text-charcoal">
-              Users & Access Control
-            </h1>
-            <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 uppercase tracking-wider">
-              RBAC
-            </span>
-          </div>
-          <p className="text-sm text-slate mt-1">
-            Assign team member roles, manage administrative rights, and customize granular feature-function access.
-          </p>
-        </div>
-
-        {/* Tab Switcher */}
-        <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl shrink-0 self-start md:self-auto border border-slate-200/70">
-          <button
-            onClick={() => setActiveTab('USERS')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'USERS'
-                ? 'bg-white text-[#2652C8] shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>User Directory ({users.length})</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('ROLES')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'ROLES'
-                ? 'bg-white text-[#2652C8] shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Shield className="w-4 h-4" />
-            <span>Roles & Permissions ({roles.length})</span>
-          </button>
-        </div>
+      {/* Controls & Tab Switcher */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <SegmentedControl
+          size="sm"
+          value={activeTab}
+          onChange={(val) => setActiveTab(val)}
+          options={[
+            { value: 'USERS', label: 'Users', count: users.length, icon: <Users className="w-3.5 h-3.5" /> },
+            { value: 'ROLES', label: 'Roles & permissions', count: roles.length, icon: <Shield className="w-3.5 h-3.5" /> },
+          ]}
+        />
+        <p className="text-[12px] text-[#64748B]">
+          Assign team member roles and customize granular module permissions.
+        </p>
       </div>
 
       {/* Tab 1: User Directory */}
@@ -326,17 +305,17 @@ export function UserManagementDashboard() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search user by name, email, or role..."
-                className="w-full text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-(--color-forest) transition-all"
+                className="w-full h-9 text-[13px] pl-9 pr-3 rounded-[8px] border border-[#CBD5E1] bg-white focus:outline-none focus:border-[#2358D5] focus:ring-2 focus:ring-[#2358D5]/20 transition-colors"
               />
             </div>
-            <button
+            <Button
+              variant="secondary"
               onClick={fetchData}
               disabled={loading}
-              className="btn btn--secondary h-9.5 px-3.5 flex items-center gap-1.5 text-xs font-semibold cursor-pointer shrink-0 self-end sm:self-auto"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
-            </button>
+            </Button>
           </div>
 
           {/* Users Table */}
@@ -356,7 +335,7 @@ export function UserManagementDashboard() {
                   {loading ? (
                     <tr>
                       <td colSpan={5} className="py-12 text-center text-slate-400">
-                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-(--color-forest)" />
+                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#2358D5]" />
                         <span>Loading team members…</span>
                       </td>
                     </tr>
@@ -377,7 +356,7 @@ export function UserManagementDashboard() {
                         <tr key={u.id} className="hover:bg-slate-50/70 transition-colors">
                           <td className="p-3.5 font-medium text-slate-800">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 rounded-lg bg-(--color-forest)/10 text-(--color-forest) font-bold flex items-center justify-center text-xs shrink-0">
+                              <div className="w-8 h-8 rounded-lg bg-[#EAF0FD] text-[#2358D5] font-semibold flex items-center justify-center text-xs shrink-0">
                                 {(u.name || u.email || 'U')[0].toUpperCase()}
                               </div>
                               <span className="font-semibold text-slate-900">
@@ -401,22 +380,20 @@ export function UserManagementDashboard() {
                               <span>{roleName}</span>
                             </span>
                           </td>
-                          <td className="p-3.5 text-slate-500">{formatDateToDDMMYY(u.createdAt)}</td>
+                          <td className="p-3.5 text-[#475569] tabular-nums">{formatDisplayDate(u.createdAt)}</td>
                           <td className="p-3.5 text-right">
                             {canModifyThisUser ? (
-                              <select
-                                value={u.roleId || ''}
-                                onChange={(e) => handleRoleSelection(u, e.target.value)}
-                                className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-700 focus:outline-hidden focus:border-(--color-forest) cursor-pointer"
-                              >
-                                {assignableRoles.map((r) => (
-                                  <option key={r.id} value={r.id}>
-                                    {r.name}
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="w-40 ml-auto text-left">
+                                <UniversalDropdown
+                                  value={u.roleId || ''}
+                                  options={assignableRoles.map((r) => ({ value: r.id, label: r.name }))}
+                                  onChange={(val) => handleRoleSelection(u, val)}
+                                  searchable={false}
+                                  placeholder="Assign role"
+                                />
+                              </div>
                             ) : (
-                              <span className="text-xs text-slate-400 italic font-mono">
+                              <span className="text-xs text-[#94A3B8]">
                                 Protected
                               </span>
                             )}
@@ -567,85 +544,62 @@ export function UserManagementDashboard() {
       )}
 
       {/* Create Custom Role Modal */}
-      {createRoleModal.isOpen && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) {
-              setCreateRoleModal({ isOpen: false, name: '', description: '', saving: false });
-            }
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150"
-        >
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden animate-in zoom-in-95 duration-150">
-            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#2652C8] flex items-center justify-center border border-blue-100/70">
-                  <Shield className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 tracking-tight">Create New Role</h2>
-                  <p className="text-[11px] text-slate-500">Define a custom role, then pick its permissions</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCreateRoleModal({ isOpen: false, name: '', description: '', saving: false })}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateRole}>
-              <div className="p-6 space-y-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide">
-                    Role Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Risk Manager, Senior Accountant"
-                    value={createRoleModal.name}
-                    onChange={(e) => setCreateRoleModal((prev) => ({ ...prev, name: e.target.value }))}
-                    className="w-full h-9.5 text-xs px-3 rounded-lg border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide">
-                    Description
-                  </label>
-                  <textarea
-                    rows={3}
-                    placeholder="Summary of this role's responsibilities..."
-                    value={createRoleModal.description}
-                    onChange={(e) => setCreateRoleModal((prev) => ({ ...prev, description: e.target.value }))}
-                    className="w-full text-xs p-3 rounded-lg border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15 resize-none"
-                  />
-                </div>
-              </div>
-
-              <div className="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setCreateRoleModal({ isOpen: false, name: '', description: '', saving: false })}
-                  className="h-9 px-4 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={createRoleModal.saving}
-                  className="h-9 px-4 text-xs font-semibold text-white bg-[#2652C8] hover:bg-[#1E42A8] rounded-lg transition-colors shadow-xs cursor-pointer disabled:opacity-60"
-                >
-                  {createRoleModal.saving ? 'Creating…' : 'Create & Configure'}
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={createRoleModal.isOpen}
+        onClose={() => setCreateRoleModal({ isOpen: false, name: '', description: '', saving: false })}
+        size="sm"
+        isDirty={Boolean(createRoleModal.name || createRoleModal.description)}
+        preventClose={createRoleModal.saving}
+        onSubmit={() => {
+          const fakeEvent = { preventDefault: () => {} } as React.FormEvent;
+          handleCreateRole(fakeEvent);
+        }}
+        title="Create new role"
+        description="Define a custom role, then configure its permissions."
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCreateRoleModal({ isOpen: false, name: '', description: '', saving: false })}
+              disabled={createRoleModal.saving}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="createRoleForm"
+              variant="primary"
+              loading={createRoleModal.saving}
+              loadingText="Creating…"
+            >
+              Create &amp; configure
+            </Button>
           </div>
-        </div>
-      )}
+        }
+      >
+        <form id="createRoleForm" onSubmit={handleCreateRole} className="space-y-4">
+          <FormField label="Role name" htmlFor="role-name" required>
+            <Input
+              id="role-name"
+              required
+              placeholder="Risk Manager, Senior Accountant"
+              value={createRoleModal.name}
+              onChange={(e) => setCreateRoleModal((prev) => ({ ...prev, name: e.target.value }))}
+            />
+          </FormField>
+          <FormField label="Description" htmlFor="role-desc">
+            <textarea
+              id="role-desc"
+              rows={3}
+              placeholder="Summary of responsibilities"
+              value={createRoleModal.description}
+              onChange={(e) => setCreateRoleModal((prev) => ({ ...prev, description: e.target.value }))}
+              className="w-full text-[13px] p-2.5 rounded-[8px] border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:border-[#2358D5] focus:ring-2 focus:ring-[#2358D5]/20 resize-none"
+            />
+          </FormField>
+        </form>
+      </Modal>
     </div>
   );
 }

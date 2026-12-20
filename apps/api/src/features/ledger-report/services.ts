@@ -1,5 +1,6 @@
 import { prisma } from '../../database';
 import { NotFoundException } from '../../errors';
+import { convertISODatesInText } from '../reports/utils';
 
 export class LedgerReportService {
   async generateLedgerReport(accountId: string, fromDateStr?: string, toDateStr?: string) {
@@ -79,7 +80,7 @@ export class LedgerReportService {
       return {
         id: entry.id,
         date: entry.date,
-        particulars: entry.description || `${entry.entryType} Entry`,
+        particulars: convertISODatesInText(entry.description || `${entry.entryType} Entry`),
         entryType: entry.entryType,
         type: entry.entryType,
         referenceId: entry.referenceId,

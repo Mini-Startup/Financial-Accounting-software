@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Filter, X, RotateCcw, ChevronDown } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { formatDisplayDate } from '@/utils/formatters';
 import { UniversalDatePicker } from './UniversalDatePicker';
 import { CustomSelect } from './CustomSelect';
 
@@ -71,22 +72,22 @@ export function UniversalFilterPanel({
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
             className={cn(
-              'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border transition-all cursor-pointer select-none',
+              'h-[36px] inline-flex items-center gap-1.5 px-3 text-[12.5px] font-medium rounded-[8px] border transition-colors cursor-pointer select-none',
               isExpanded || activeCount > 0
-                ? 'bg-mist text-(--color-forest) border-(--color-leaf)/30'
-                : 'bg-white text-slate border-border-medium hover:border-slate'
+                ? 'bg-[#EAF0FD] text-[#2358D5] border-[#C8DCFC]'
+                : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#CBD5E1] hover:text-[#0F172A]'
             )}
           >
-            <Filter className="w-3.5 h-3.5 text-(--color-leaf)" />
+            <Filter className="w-3.5 h-3.5" />
             <span>Filters</span>
             {activeCount > 0 && (
-              <span className="px-1.5 py-0.2 bg-(--color-forest) text-white text-[10px] rounded-md font-mono">
+              <span className="px-1.5 py-0.5 bg-[#2358D5] text-white text-[10px] rounded-[4px] tabular-nums">
                 {activeCount}
               </span>
             )}
             <ChevronDown
               className={cn(
-                'w-3.5 h-3.5 transition-transform duration-200',
+                'w-3.5 h-3.5 transition-transform duration-150',
                 isExpanded && 'rotate-180'
               )}
             />
@@ -99,21 +100,24 @@ export function UniversalFilterPanel({
             if (conf?.options) {
               const opt = conf.options.find((o) => o.value === String(val));
               if (opt) displayVal = opt.label;
+            } else if (conf?.type === 'date') {
+              displayVal = formatDisplayDate(val);
             } else if (typeof val === 'object' && (val.from || val.to)) {
-              displayVal = `${val.from || 'Start'} → ${val.to || 'End'}`;
+              displayVal = `${val.from ? formatDisplayDate(val.from) : 'Start'} – ${val.to ? formatDisplayDate(val.to) : 'End'}`;
             }
 
             return (
               <div
                 key={key}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 border border-emerald-200 rounded-lg text-[11px] text-(--color-forest) font-medium animate-in fade-in duration-100"
+                className="inline-flex items-center gap-1 h-[24px] pl-2 pr-1 bg-[#EAF0FD] border border-[#C8DCFC] rounded-[6px] text-[12px] text-[#1849A9]"
               >
-                <span className="text-slate">{conf?.label || key}:</span>
-                <span className="font-semibold">{displayVal}</span>
+                <span className="text-[#475569]">{conf?.label || key}:</span>
+                <span className="font-medium">{displayVal}</span>
                 <button
                   type="button"
                   onClick={() => handleRemoveChip(key)}
-                  className="p-0.5 text-emerald-700 hover:text-negative transition-colors rounded-md"
+                  aria-label={`Remove ${conf?.label || key} filter`}
+                  className="p-0.5 text-[#1849A9] hover:text-[#B42318] transition-colors rounded-[4px] cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -126,17 +130,17 @@ export function UniversalFilterPanel({
           <button
             type="button"
             onClick={handleClearAll}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate hover:text-negative transition-colors cursor-pointer select-none"
+            className="inline-flex items-center gap-1 text-[12px] font-medium text-[#475569] hover:text-[#B42318] transition-colors cursor-pointer select-none"
           >
             <RotateCcw className="w-3 h-3" />
-            <span>Reset filters</span>
+            <span>Clear all</span>
           </button>
         )}
       </div>
 
       {/* Expanded Filter Drawer */}
       {isExpanded && (
-        <div className="p-3.5 bg-white border border-border-light rounded-lg shadow-xs animate-in fade-in duration-150 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+        <div className="p-3.5 bg-white border border-[#E2E8F0] rounded-[12px] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
           {filters.map((filter) => {
             const currentVal = values[filter.key];
 
@@ -173,7 +177,7 @@ export function UniversalFilterPanel({
                     <UniversalDatePicker
                       value={currentVal || ''}
                       onChange={(d) => handleUpdate(filter.key, d)}
-                      placeholder="DD-MM-YY"
+                      placeholder="DD-MM-YYYY"
                     />
                   </div>
                 </div>

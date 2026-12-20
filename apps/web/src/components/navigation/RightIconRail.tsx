@@ -59,7 +59,6 @@ export function RightIconRail() {
             key={item.key}
             content={isDisabled ? `${item.label} (open in main view)` : item.label}
             side="left"
-            delayMs={150}
           >
             <button
               type="button"

@@ -1,14 +1,26 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Download, Calendar, FileText, FileSpreadsheet, ExternalLink, ChevronDown, Loader2 } from 'lucide-react';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import {
+  Download,
+  FileText,
+  FileSpreadsheet,
+  ExternalLink,
+  ChevronDown,
+  Loader2,
+  Printer,
+  RefreshCw,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { formatDisplayDate } from '@/utils/formatters';
 
 interface ReportHeaderProps {
   title: string;
   subtitle: string;
   periodLabel?: string;
   asOfDate?: string;
+  /** Optional pre-formatted period display text (e.g. "01 Nov 2026 – 24 Nov 2026") */
+  periodText?: string;
   isLoading?: boolean;
   onRefresh?: () => void;
   onExportCsv?: () => void | Promise<void>;
@@ -17,24 +29,31 @@ interface ReportHeaderProps {
   onPreviewReport?: () => void;
   onPrint?: () => void;
   onGenerateReport?: () => void;
+  showTitle?: boolean;
 }
 
 export function ReportHeader({
   title,
   subtitle,
-  periodLabel = 'As of Date',
+  periodLabel = 'As of',
   asOfDate,
+  periodText,
   isLoading = false,
   onRefresh,
   onExportCsv,
-  csvLabel = 'Export as CSV',
+  csvLabel = 'Export Excel (.xlsx)',
   onExportPdf,
   onPreviewReport,
   onPrint,
   onGenerateReport,
+  showTitle = false,
 }: ReportHeaderProps) {
-  const formattedDate = asOfDate ? formatDateToDDMMYY(asOfDate) : formatDateToDDMMYY(new Date());
-  const printTimestamp = `${formatDateToDDMMYY(new Date())} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const formattedDate =
+    periodText || (asOfDate ? formatDisplayDate(asOfDate) : formatDisplayDate(new Date()));
+  const printTimestamp = `${formatDisplayDate(new Date())} ${new Date().toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  })}`;
   const [exportOpen, setExportOpen] = useState(false);
   const [exportingType, setExportingType] = useState<'pdf' | 'csv' | null>(null);
   const exportRef = useRef<HTMLDivElement>(null);
@@ -56,8 +75,15 @@ export function ReportHeader({
         setExportOpen(false);
       }
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExportOpen(false);
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, []);
 
   const handlePreview = onPreviewReport || onGenerateReport;
@@ -65,14 +91,14 @@ export function ReportHeader({
 
   return (
     <>
-      {/* ─── PRINT-ONLY HEADER ──────────────────────────────────────────────── */}
-      <div className="hidden print:block print:mb-6 border-b pb-4">
+      {/* Print-only document header */}
+      <div className="hidden print:block print:mb-6 border-b border-slate-300 pb-4">
         <div className="flex justify-between items-start">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-black">{title}</h1>
-            <p className="text-xs text-gray-600 mt-0.5">{subtitle}</p>
+            <h1 className="text-xl font-semibold tracking-tight text-black">{title}</h1>
+            <p className="text-xs text-slate-600 mt-0.5">{subtitle}</p>
           </div>
-          <div className="text-right text-xs text-gray-700 space-y-0.5">
+          <div className="text-right text-xs text-slate-700 space-y-0.5 tabular-nums">
             <div>
               <span className="font-semibold">{periodLabel}:</span> {formattedDate}
             </div>
@@ -83,91 +109,110 @@ export function ReportHeader({
         </div>
       </div>
 
-      {/* ─── SCREEN HEADER ─────────────────────────────────────────────────── */}
-      <div className="print:hidden flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-200/90">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-            {asOfDate && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap shrink-0">
-                <Calendar className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />
-                {periodLabel}: {formattedDate}
-              </span>
-            )}
-          </div>
-          <p className="text-xs md:text-sm text-slate-500 mt-1 font-medium">{subtitle}</p>
+      {/* Screen header — avoids repeating AppHeader title unless showTitle=true */}
+      <div className="print:hidden flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
+        <div className="min-w-0">
+          {showTitle ? (
+            <h1 className="text-lg font-semibold tracking-tight text-[#0F172A] truncate">
+              {title}
+            </h1>
+          ) : null}
+          <p className="text-[13px] text-[#64748B] truncate">{subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          {handlePreview && (
-            <button
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {onRefresh && (
+            <Button
               type="button"
-              onClick={handlePreview}
-              disabled={isLoading || Boolean(exportingType)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#2652C8] text-white hover:bg-[#1E40AF] transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer disabled:opacity-60 disabled:cursor-wait shadow-xs active:scale-[0.96] shrink-0 whitespace-nowrap"
-              title="Open full document preview in new tab"
+              variant="secondary"
+              size="md"
+              onClick={onRefresh}
+              disabled={isLoading}
+              aria-label="Refresh report"
             >
-              {isLoading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : (
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span>{isLoading ? 'Loading…' : 'Preview Report'}</span>
-            </button>
+              <RefreshCw className={isLoading ? 'w-3.5 h-3.5 animate-spin' : 'w-3.5 h-3.5'} />
+              <span>Refresh</span>
+            </Button>
+          )}
+
+          {onPrint && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={onPrint}
+              disabled={isLoading}
+              className="hidden sm:inline-flex"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print</span>
+            </Button>
           )}
 
           {hasExport && (
             <div className="relative" ref={exportRef}>
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="md"
                 onClick={() => setExportOpen((prev) => !prev)}
                 disabled={isLoading || Boolean(exportingType)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 shadow-2xs transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] cursor-pointer disabled:opacity-60 disabled:cursor-wait whitespace-nowrap"
+                isLoading={Boolean(exportingType)}
+                loadingText={exportingType === 'pdf' ? 'Exporting…' : 'Exporting…'}
               >
-                {exportingType ? (
-                  <Loader2 className="w-3.5 h-3.5 text-[#2652C8] animate-spin shrink-0" />
-                ) : (
-                  <Download className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />
-                )}
-                <span>
-                  {exportingType === 'pdf'
-                    ? 'Exporting PDF…'
-                    : exportingType === 'csv'
-                    ? 'Exporting…'
-                    : 'Export'}
-                </span>
+                <Download className="w-3.5 h-3.5" />
+                <span>Export</span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
+                  className={`w-3.5 h-3.5 text-[#64748B] transition-transform duration-150 ${
                     exportOpen ? 'rotate-180' : ''
                   }`}
                 />
-              </button>
+              </Button>
 
               {exportOpen && (
-                <div className="absolute right-0 mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50 animate-in fade-in zoom-in-95 duration-150 origin-top-right">
+                <div className="absolute right-0 mt-1.5 w-48 bg-white border border-[#E2E8F0] rounded-[10px] shadow-md py-1 z-50">
                   {onExportPdf && (
                     <button
                       type="button"
                       onClick={() => runExport('pdf', onExportPdf)}
-                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 flex items-center gap-2 transition-colors cursor-pointer"
+                      className="w-full px-3 py-2 text-left text-[13px] font-medium text-[#0F172A] hover:bg-[#F8FAFC] flex items-center gap-2 transition-colors cursor-pointer"
                     >
-                      <FileText className="w-3.5 h-3.5 text-[#2652C8]" />
-                      <span>Export as PDF</span>
+                      <FileText className="w-3.5 h-3.5 text-[#2358D5]" />
+                      <span>Export PDF</span>
                     </button>
                   )}
                   {onExportCsv && (
                     <button
                       type="button"
                       onClick={() => runExport('csv', onExportCsv)}
-                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 flex items-center gap-2 transition-colors cursor-pointer"
+                      className="w-full px-3 py-2 text-left text-[13px] font-medium text-[#0F172A] hover:bg-[#F8FAFC] flex items-center gap-2 transition-colors cursor-pointer"
                     >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[#067647]" />
                       <span>{csvLabel}</span>
                     </button>
                   )}
                 </div>
               )}
             </div>
+          )}
+
+          {handlePreview && (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={handlePreview}
+              disabled={isLoading || Boolean(exportingType)}
+              isLoading={isLoading}
+              loadingText="Loading…"
+            >
+              {isLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ExternalLink className="w-3.5 h-3.5" />
+              )}
+              <span>Preview Report</span>
+            </Button>
           )}
         </div>
       </div>

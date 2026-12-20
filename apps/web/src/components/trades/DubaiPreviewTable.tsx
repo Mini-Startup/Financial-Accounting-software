@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2, AlertTriangle, FileSpreadsheet, ExternalLink, Replace, CheckSquare } from 'lucide-react';
+import { Alert } from '../ui/Alert';
 import { generateDubaiSecurityName } from './tradeImportHelpers';
 import { TradeRowDrawer } from './TradeRowDrawer';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
@@ -216,29 +217,34 @@ export function DubaiPreviewTable({
 
   return (
     <div className="space-y-4">
-      {/* Tip & Debug Sample Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-700 bg-emerald-50/70 border border-emerald-200/90 rounded-xl px-4 py-2.5 gap-2 shadow-2xs">
-        <span className="flex items-center gap-2">
-          <span className="font-bold text-emerald-800">Quick Tip:</span> Click any row to inspect &amp; edit all fields in the side drawer. Click unmapped client/script badges to add them immediately.
-        </span>
-        {dubaiDebugSample && (
-          <button
-            onClick={() => {
-              const blob = new Blob([dubaiDebugSample], { type: 'text/csv;charset=utf-8;' });
-              const url = URL.createObjectURL(blob);
-              const link = document.createElement('a');
-              link.setAttribute('href', url);
-              link.setAttribute('download', 'dubai_debug_sample.csv');
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-            }}
-            className="text-xs font-bold text-blue-600 hover:text-blue-800 shrink-0 flex items-center gap-1 transition-colors cursor-pointer"
-          >
-            <ExternalLink className="w-3.5 h-3.5" /> Download Debug Sample CSV
-          </button>
-        )}
-      </div>
+      {/* Dismissible Quick Tip (Debug CSV gated to development only) */}
+      <Alert
+        variant="info"
+        dismissible
+        dismissKey="dubai-import-quick-tip"
+        action={
+          process.env.NODE_ENV === 'development' && dubaiDebugSample ? (
+            <button
+              type="button"
+              onClick={() => {
+                const blob = new Blob([dubaiDebugSample], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.setAttribute('href', url);
+                link.setAttribute('download', 'dubai_debug_sample.csv');
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+              }}
+              className="text-[12px] font-medium text-[#1849A9] hover:underline shrink-0 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> Debug CSV
+            </button>
+          ) : undefined
+        }
+      >
+        Click any row to inspect &amp; edit fields in the side drawer. Click unmapped client/script badges to create them immediately.
+      </Alert>
 
       {/* Batch Selection & Action Controls Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200/90 shadow-2xs">

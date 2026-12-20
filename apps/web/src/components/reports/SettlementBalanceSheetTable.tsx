@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { Scale, CheckCircle2 } from 'lucide-react';
-import { cn } from '@/utils/cn';
+import { Scale, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { formatDisplayDateRange, formatMoney, EMPTY_PLACEHOLDER } from '@/utils/formatters';
 import type { ClientSummaryRow } from './ClientSummarySection';
 import type { BrokerSummaryRow } from './BrokerSummarySection';
 
@@ -12,6 +13,8 @@ interface SettlementBalanceSheetProps {
   toDate: string;
   clientRows: ClientSummaryRow[];
   brokerRows?: BrokerSummaryRow[];
+  isBalanced?: boolean;
+  imbalanceDelta?: number;
   viewMode?: 'CLIENT' | 'BROKER';
 }
 
@@ -21,8 +24,9 @@ export function SettlementBalanceSheetTable({
   toDate,
   clientRows = [],
   brokerRows = [],
+  isBalanced,
+  imbalanceDelta,
 }: SettlementBalanceSheetProps) {
-  // Combine Clients & Brokers into one unified summary table sorted alphabetically
   const rawRows = [
     ...clientRows.map((c) => ({
       id: `CLIENT-${c.accountId}`,
@@ -30,7 +34,7 @@ export function SettlementBalanceSheetTable({
       code: c.accountCode,
       name: c.accountName,
       netAmount: Math.abs(c.netAmount),
-      type: c.type, // 'Dr' or 'Cr'
+      type: c.type,
     })),
     ...brokerRows.map((b) => ({
       id: `BROKER-${b.brokerId}`,
@@ -38,7 +42,7 @@ export function SettlementBalanceSheetTable({
       code: b.brokerCode,
       name: b.brokerName,
       netAmount: Math.abs(b.netAmount),
-      type: b.type, // 'Dr' or 'Cr'
+      type: b.type,
     })),
   ].sort(
     (a, b) =>
@@ -50,139 +54,121 @@ export function SettlementBalanceSheetTable({
   let sumCredit = 0;
 
   const rowsWithDebitsCredits = rawRows.map((r) => {
-    const isDr = r.type === 'Dr';
-    const isCr = r.type === 'Cr';
-    const debit = isDr ? r.netAmount : null;
-    const credit = isCr ? r.netAmount : null;
-
+    const debit = r.type === 'Dr' ? r.netAmount : null;
+    const credit = r.type === 'Cr' ? r.netAmount : null;
     if (debit) sumDebit += debit;
     if (credit) sumCredit += credit;
-
-    return {
-      ...r,
-      debit,
-      credit,
-    };
+    return { ...r, debit, credit };
   });
 
-  // Calculate the balancing Brokerage Account (ZZZZ) difference
+  // Balancing Brokerage Account (ZZZZ) plug difference
   const variance = Math.round((sumDebit - sumCredit) * 100) / 100;
   let brokerageDebit: number | null = null;
   let brokerageCredit: number | null = null;
 
   if (variance > 0) {
-    // Debits exceed Credits: Brokerage Account balances on Credit side
     brokerageCredit = variance;
     sumCredit += variance;
   } else if (variance < 0) {
-    // Credits exceed Debits: Brokerage Account balances on Debit side
     brokerageDebit = Math.abs(variance);
     sumDebit += Math.abs(variance);
   }
 
-  const formatNum = (val: number | null | undefined) => {
-    if (val === null || val === undefined) return '—';
-    return Number(val).toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-  };
+  // Verify actual post-plug totals AND backend reconciliation flag before claiming balanced
+  const computedDelta = Math.round((sumDebit - sumCredit) * 100) / 100;
+  const actuallyBalanced =
+    Math.abs(computedDelta) < 0.01 && (isBalanced === undefined ? true : isBalanced);
+  const displayDelta =
+    imbalanceDelta !== undefined && !isBalanced ? imbalanceDelta : computedDelta;
+
+  const fmtNum = (val: number | null | undefined) =>
+    val === null || val === undefined
+      ? EMPTY_PLACEHOLDER
+      : formatMoney(val, null, { showSymbol: false, decimals: 2 });
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden">
-      {/* Title Header */}
-      <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#2652C8] shadow-2xs">
-            <Scale className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              {settlementName || 'Futures Settlement'} From {fromDate} to {toDate}
+    <div className="bg-white rounded-[12px] border border-[#E2E8F0] overflow-hidden">
+      <div className="px-4 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Scale className="w-4 h-4 text-[#64748B] shrink-0" />
+          <div className="min-w-0">
+            <h3 className="text-[14px] font-semibold text-[#0F172A] truncate">
+              {settlementName || 'Settlement'} · {formatDisplayDateRange(fromDate, toDate)}
             </h3>
-            <p className="text-[11px] text-slate-500 font-normal">
-              Combined Client &amp; Broker Settlement Summary (Settled via Brokerage Account)
+            <p className="text-[12px] text-[#64748B]">
+              Combined client &amp; broker clearing sheet (settled via Brokerage Account)
             </p>
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-2xs">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-          Balanced Equilibrium
-        </div>
+        {actuallyBalanced ? (
+          <Badge variant="success">
+            <CheckCircle2 className="w-3 h-3 mr-1" />
+            Balanced
+          </Badge>
+        ) : (
+          <Badge variant="danger">
+            <AlertTriangle className="w-3 h-3 mr-1" />
+            Imbalance: {formatMoney(displayDelta, null, { showSymbol: false })}
+          </Badge>
+        )}
       </div>
 
-      {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-xs border-collapse">
+        <table className="w-full text-[13px] border-collapse">
           <thead>
-            <tr className="bg-slate-50/95 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px] tracking-wider select-none">
-              <th className="py-2.5 px-6 text-left">Account Name</th>
-              <th className="py-2.5 px-6 text-left font-mono">Code</th>
-              <th className="py-2.5 px-6 text-right font-mono text-slate-900">Debit</th>
-              <th className="py-2.5 px-6 text-right font-mono text-slate-900">Credit</th>
+            <tr className="bg-[#F8FAFC] border-b border-[#CBD5E1] text-[#475569] font-semibold uppercase text-[11px] tracking-[0.04em] select-none">
+              <th className="py-2.5 px-4 text-left">Account</th>
+              <th className="py-2.5 px-3 text-left">Code</th>
+              <th className="py-2.5 px-3 text-right">Debit (Dr)</th>
+              <th className="py-2.5 px-4 text-right">Credit (Cr)</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 font-mono">
+          <tbody className="divide-y divide-[#E2E8F0]">
             {rowsWithDebitsCredits.map((row) => (
-              <tr key={row.id} className="hover:bg-slate-50/60 transition-colors">
-                <td className="py-2 px-6 font-sans font-semibold text-slate-900">
+              <tr key={row.id} className="hover:bg-[#F1F5F9]/60 transition-colors">
+                <td className="py-2 px-4 font-medium text-[#0F172A]">
                   <div className="flex items-center gap-2">
                     <span>{row.name}</span>
-                    <span
-                      className={cn(
-                        'px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide border',
-                        row.role === 'CLIENT'
-                          ? 'bg-blue-50 text-blue-700 border-blue-200'
-                          : 'bg-amber-50 text-amber-700 border-amber-200'
-                      )}
-                    >
+                    <Badge variant={row.role === 'CLIENT' ? 'info' : 'category'}>
                       {row.role === 'CLIENT' ? 'Client' : 'Broker'}
-                    </span>
+                    </Badge>
                   </div>
                 </td>
-                <td className="py-2 px-6 font-bold text-slate-600">
+                <td className="py-2 px-3 font-mono text-[12px] text-[#64748B]">
                   {row.code}
                 </td>
-                <td className="py-2 px-6 text-right text-slate-900 font-semibold">
-                  {row.debit !== null ? formatNum(row.debit) : '—'}
+                <td className="py-2 px-3 text-right tabular-nums font-medium text-[#B42318]">
+                  {row.debit !== null ? fmtNum(row.debit) : EMPTY_PLACEHOLDER}
                 </td>
-                <td className="py-2 px-6 text-right text-rose-600 font-semibold">
-                  {row.credit !== null ? formatNum(row.credit) : '—'}
+                <td className="py-2 px-4 text-right tabular-nums font-medium text-[#0F172A]">
+                  {row.credit !== null ? fmtNum(row.credit) : EMPTY_PLACEHOLDER}
                 </td>
               </tr>
             ))}
 
-            {/* Brokerage Account Balancing Entry */}
-            <tr className="bg-blue-50/40 hover:bg-blue-50/60 transition-colors font-semibold border-t border-slate-200">
-              <td className="py-2.5 px-6 font-sans font-bold text-[#2652C8]">
-                Brokerage Account
+            {/* Brokerage Account balancing entry */}
+            <tr className="bg-[#EAF0FD]/50 border-t border-[#CBD5E1] font-medium">
+              <td className="py-2.5 px-4 text-[#2358D5]">Brokerage Account</td>
+              <td className="py-2.5 px-3 font-mono text-[12px] text-[#2358D5]">ZZZZ</td>
+              <td className="py-2.5 px-3 text-right tabular-nums text-[#2358D5]">
+                {brokerageDebit !== null ? fmtNum(brokerageDebit) : EMPTY_PLACEHOLDER}
               </td>
-              <td className="py-2.5 px-6 font-bold text-[#2652C8]">
-                ZZZZ
-              </td>
-              <td className="py-2.5 px-6 text-right font-bold text-[#2652C8]">
-                {brokerageDebit !== null ? formatNum(brokerageDebit) : '—'}
-              </td>
-              <td className="py-2.5 px-6 text-right font-bold text-[#2652C8]">
-                {brokerageCredit !== null ? formatNum(brokerageCredit) : '—'}
-              </td>
-            </tr>
-
-            {/* Total Row */}
-            <tr className="bg-slate-50 border-t-2 border-b-2 border-slate-300 font-bold text-slate-900 text-sm">
-              <td className="py-3 px-6 font-bold font-sans">
-                Total...
-              </td>
-              <td className="py-3 px-6"></td>
-              <td className="py-3 px-6 text-right font-mono font-extrabold text-slate-900">
-                {formatNum(sumDebit)}
-              </td>
-              <td className="py-3 px-6 text-right font-mono font-extrabold text-slate-900">
-                {formatNum(sumCredit)}
+              <td className="py-2.5 px-4 text-right tabular-nums text-[#2358D5]">
+                {brokerageCredit !== null ? fmtNum(brokerageCredit) : EMPTY_PLACEHOLDER}
               </td>
             </tr>
           </tbody>
+          <tfoot>
+            <tr className="bg-[#F8FAFC] border-t border-[#CBD5E1] font-semibold text-[#0F172A]">
+              <td className="py-2.5 px-4 text-[12px] uppercase tracking-[0.04em] text-[#475569]">
+                Total
+              </td>
+              <td className="py-2.5 px-3" />
+              <td className="py-2.5 px-3 text-right tabular-nums">{fmtNum(sumDebit)}</td>
+              <td className="py-2.5 px-4 text-right tabular-nums">{fmtNum(sumCredit)}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>

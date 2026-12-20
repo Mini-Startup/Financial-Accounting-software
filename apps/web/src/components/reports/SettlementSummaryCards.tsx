@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Scale, CheckCircle2, AlertCircle, IndianRupee, Users, Briefcase } from 'lucide-react';
+import { Scale, CheckCircle2, AlertCircle, Wallet, Users, Briefcase } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
 export interface SettlementSummaryCardsProps {
@@ -129,7 +129,7 @@ export function SettlementSummaryCards({
               !isFirmProfitPositive && !isFirmProfitNegative && 'bg-slate-50 text-slate-600 border border-slate-200'
             )}
           >
-            <IndianRupee className="w-4 h-4" />
+            <Wallet className="w-4 h-4" />
           </div>
         </div>
         <div className="mt-3 flex items-baseline gap-1">

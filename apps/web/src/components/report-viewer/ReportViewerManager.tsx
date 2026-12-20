@@ -19,7 +19,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { apiFetch } from '@/utils/apiClient';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDisplayDate, getLocalISODate } from '@/utils/formatters';
 import { cn } from '@/utils/cn';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ExportModal, type ExportConfig } from './ExportModal';
@@ -77,7 +77,7 @@ export function ReportViewerManager() {
   // URL Parameters
   const initialType = searchParams.get('type') || 'net-position';
   const initialGroupBy = (searchParams.get('groupBy')?.toUpperCase() as GroupByDimension) || 'CLIENT';
-  const initialAsOfDate = searchParams.get('asOfDate') || new Date().toISOString().split('T')[0];
+  const initialAsOfDate = searchParams.get('asOfDate') || getLocalISODate();
   const initialEntityId = searchParams.get('entityId') || searchParams.get('accountId') || '';
   const initialEntityType = (searchParams.get('entityType')?.toUpperCase() as 'CLIENT' | 'BROKER') || 'CLIENT';
   const initialSettlementId = searchParams.get('settlementId') || '';
@@ -131,6 +131,7 @@ export function ReportViewerManager() {
         if (groupBy) params.set('groupBy', groupBy);
         if (entityId) params.set('entityId', entityId);
         if (entityType) params.set('entityType', entityType);
+        if (scriptId) params.set('scriptId', scriptId);
 
         const res = await apiFetch(`/reports/net-position?${params.toString()}`, {
           signal: controller.signal,
@@ -141,6 +142,7 @@ export function ReportViewerManager() {
       } else if (reportType === 'invoice') {
         const params = new URLSearchParams();
         if (entityType) params.set('entityType', entityType);
+        if (scriptId) params.set('scriptId', scriptId);
         if (entityId) params.set('entityId', entityId);
         if (settlementId) params.set('settlementId', settlementId);
 
@@ -207,12 +209,14 @@ export function ReportViewerManager() {
 
       sortedGroups.forEach((g) => {
         const fs = g.financialSummary;
-        const posExpo = fs?.positiveExposure ?? g.positions.filter((p) => p.netQty > 0).reduce((s, p) => s + p.marketValue, 0);
-        const negExpo = fs?.negativeExposure ?? g.positions.filter((p) => p.netQty < 0).reduce((s, p) => s + p.marketValue, 0);
-        const grossExpo = fs?.exposure ?? (posExpo + negExpo);
-        const groupTotal = fs?.totalMtm ?? g.totals.unrealizedPnL ?? 0;
+        const posExpo = fs?.positiveExposure ?? g.positions.filter((p) => p.netQty > 0 && p.marketValue !== null).reduce((s, p) => s + (p.marketValue ?? 0), 0);
+        const negExpo = fs?.negativeExposure ?? g.positions.filter((p) => p.netQty < 0 && p.marketValue !== null).reduce((s, p) => s + (p.marketValue ?? 0), 0);
+        const grossExpo = fs?.exposure ?? (g.totals.marketValue !== null ? posExpo + negExpo : null);
+        const groupTotal = fs?.totalMtm ?? g.totals.unrealizedPnL;
         const accBalance = fs?.accountBalance ?? 0;
-        const outstanding = fs?.outstanding ?? (groupBy === 'SCRIPT' ? groupTotal : accBalance + groupTotal);
+        const outstanding =
+          fs?.outstanding ??
+          (groupTotal === null ? null : groupBy === 'SCRIPT' ? groupTotal : accBalance + groupTotal);
 
         const rows: (string | number)[][] = g.positions.map((p) => {
           const lot = p.marketLot && p.marketLot > 0 ? p.marketLot : 1;
@@ -220,10 +224,11 @@ export function ReportViewerManager() {
             groupBy === 'SCRIPT'
               ? p.clientName || p.clientCode || '-'
               : p.scriptFullName || p.scriptShortName || p.securityName || '-';
+          const isPending = Boolean(p.isValuationPending || (p.isMissingRate && p.netQty !== 0));
 
           return [
             firstCell,
-            p.expiryFormatted || '-',
+            formatDisplayDate(p.expiry || p.expiryFormatted),
             formatQtyWithUnits(p.buyQty, lot),
             p.buyAvgRate > 0 ? p.buyAvgRate.toFixed(2) : '-',
             formatQtyWithUnits(p.sellQty, lot),
@@ -231,7 +236,7 @@ export function ReportViewerManager() {
             formatQtyWithUnits(p.netQty, lot),
             p.netAvgRate > 0 ? p.netAvgRate.toFixed(2) : '-',
             p.closingRate !== null ? p.closingRate.toFixed(2) : 'Pending',
-            p.unrealizedPnL.toFixed(2),
+            isPending || p.unrealizedPnL === null ? 'Pending' : p.unrealizedPnL.toFixed(2),
           ];
         });
         totalRows += rows.length;
@@ -240,26 +245,27 @@ export function ReportViewerManager() {
         const negQ = g.positions.filter((p) => p.netQty < 0).reduce((s, p) => s + p.netQty, 0);
 
         const summaryBox: GroupFinancialSummary = {
-          grossExposure: grossExpo,
+          grossExposure: grossExpo ?? 0,
           positiveExposure: posExpo,
           negativeExposure: negExpo,
           netQty: g.totals.netQty,
           positiveQty: posQ,
           negativeQty: negQ,
-          totalMtm: groupTotal,
+          totalMtm: groupTotal ?? 0,
           accountBalance: accBalance,
-          outstanding,
+          outstanding: outstanding ?? 0,
         };
 
+        const fmtOpt = (v: number | null) => (v === null ? 'Pending' : v.toFixed(2));
         const summaryBoxLines =
           groupBy === 'SCRIPT'
             ? [
-                `Exposure: ${grossExpo.toFixed(2)}    + Expo: ${posExpo.toFixed(2)}    - Expo: ${negExpo.toFixed(2)}`,
-                `NetQ: ${g.totals.netQty}    Total: ${groupTotal.toFixed(2)}`,
+                `Exposure: ${fmtOpt(grossExpo)}    + Expo: ${posExpo.toFixed(2)}    - Expo: ${negExpo.toFixed(2)}`,
+                `NetQ: ${g.totals.netQty}    Total: ${fmtOpt(groupTotal)}`,
               ]
             : [
-                `Exposure: ${grossExpo.toFixed(2)}    + Expo: ${posExpo.toFixed(2)}    - Expo: ${negExpo.toFixed(2)}`,
-                `NetQ: ${g.totals.netQty}    Total: ${groupTotal.toFixed(2)}    A/c Balance: ${accBalance.toFixed(2)}    Outstanding: ${outstanding.toFixed(2)}`,
+                `Exposure: ${fmtOpt(grossExpo)}    + Expo: ${posExpo.toFixed(2)}    - Expo: ${negExpo.toFixed(2)}`,
+                `NetQ: ${g.totals.netQty}    Total: ${fmtOpt(groupTotal)}    A/c Balance: ${accBalance.toFixed(2)}    Outstanding: ${fmtOpt(outstanding)}`,
               ];
 
         const subtotalRow: (string | number)[] = [
@@ -272,13 +278,13 @@ export function ReportViewerManager() {
           g.totals.netQty,
           '-',
           '-',
-          groupTotal.toFixed(2),
+          groupTotal === null ? 'Pending' : groupTotal.toFixed(2),
         ];
 
         groups.push({
           groupTitle: groupBy === 'SCRIPT'
-            ? `Name : ${g.name}    LotSize: ${g.lotSize || 1}    Code : ${g.code}`
-            : `Name : ${g.name}    Code : ${g.code}`,
+            ? `${g.name} · Lot ${g.lotSize || 1} · ${g.code}`
+            : `${g.name} · ${g.code}`,
           rows,
           subtotalRow,
           summaryBox,
@@ -286,6 +292,7 @@ export function ReportViewerManager() {
         });
       });
 
+      const hasAnyPnl = sortedGroups.some((g) => g.totals.unrealizedPnL !== null);
       const grandTotalRow: (string | number)[] = [
         'GRAND TOTAL',
         '-',
@@ -296,7 +303,9 @@ export function ReportViewerManager() {
         sortedGroups.reduce((acc, g) => acc + (g.totals.netQty || 0), 0),
         '-',
         '-',
-        sortedGroups.reduce((acc, g) => acc + (g.totals.unrealizedPnL || 0), 0).toFixed(2),
+        hasAnyPnl
+          ? sortedGroups.reduce((acc, g) => acc + (g.totals.unrealizedPnL ?? 0), 0).toFixed(2)
+          : 'Pending',
       ];
 
       return {
@@ -454,7 +463,7 @@ export function ReportViewerManager() {
         subtitle,
         periodLabel: 'Settlement Period',
         asOfDate: settlementSummaryData?.settlement
-          ? `${formatDateToDDMMYY(settlementSummaryData.settlement.fromDate)} - ${formatDateToDDMMYY(settlementSummaryData.settlement.toDate)}`
+          ? `${formatDisplayDate(settlementSummaryData.settlement.fromDate)} – ${formatDisplayDate(settlementSummaryData.settlement.toDate)}`
           : asOfDate,
         headers,
         alignments,
@@ -602,7 +611,7 @@ export function ReportViewerManager() {
         asOfDate: reportConfig.asOfDate,
         filterSummary: [
           `Format: ${config.format.toUpperCase()}`,
-          `Generated: ${formatDateToDDMMYY(new Date())}`,
+          `Generated: ${formatDisplayDate(new Date())}`,
         ],
         headers: reportConfig.headers,
         columnAlignments: reportConfig.alignments,
@@ -701,7 +710,7 @@ export function ReportViewerManager() {
               </span>
             </h1>
             <p className="text-[10px] text-slate-500 truncate hidden md:block">
-              {reportConfig.periodLabel}: {formatDateToDDMMYY(reportConfig.asOfDate)} · {reportConfig.totalRows} Records
+              {reportConfig.periodLabel}: {formatDisplayDate(reportConfig.asOfDate)} · {reportConfig.totalRows} Records
             </p>
           </div>
         </div>
@@ -1007,13 +1016,13 @@ export function ReportViewerManager() {
                       <div className="text-right text-[11px] space-y-0.5 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 shrink-0 font-sans shadow-2xs">
                         <div>
                           <span className="text-slate-500">{reportConfig.periodLabel}:</span>{' '}
-                          <strong className="text-slate-900 font-mono font-bold whitespace-nowrap">
-                            {formatDateToDDMMYY(reportConfig.asOfDate)}
+                          <strong className="text-slate-900 tabular-nums font-bold whitespace-nowrap">
+                            {formatDisplayDate(reportConfig.asOfDate)}
                           </strong>
                         </div>
                         <div>
                           <span className="text-slate-500">Generated:</span>{' '}
-                          <span className="text-slate-700 font-mono whitespace-nowrap">{formatDateToDDMMYY(new Date())}</span>
+                          <span className="text-slate-700 tabular-nums whitespace-nowrap">{formatDisplayDate(new Date())}</span>
                         </div>
                         <div className="text-[10px] font-semibold text-emerald-700 flex items-center justify-end gap-1">
                           <CheckCircle2 className="w-3 h-3" />
@@ -1176,20 +1185,32 @@ export function ReportViewerManager() {
                               <div className="flex items-center justify-between pt-1 border-t border-slate-200/80 font-bold">
                                 <span>
                                   Total:{' '}
-                                  <span className={cn(g.summaryBox.totalMtm >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                                    {g.summaryBox.totalMtm >= 0 ? 'Cr.' : 'Dr.'} {Math.abs(g.summaryBox.totalMtm).toFixed(2)}
+                                  <span className={cn(g.summaryBox.totalMtm < 0 ? 'text-[#B42318]' : 'text-[#0F172A]')}>
+                                    {Math.abs(g.summaryBox.totalMtm).toFixed(2)}{' '}
+                                    <span className="text-[#64748B] font-medium">
+                                      {g.summaryBox.totalMtm >= 0 ? 'Cr' : 'Dr'}
+                                    </span>
                                   </span>
                                 </span>
                                 {groupBy !== 'SCRIPT' && (
                                   <>
                                     <span>
                                       A/c Balance:{' '}
-                                      <span className={cn(g.summaryBox.accountBalance >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                                        {g.summaryBox.accountBalance >= 0 ? 'Cr.' : 'Dr.'} {Math.abs(g.summaryBox.accountBalance).toFixed(2)}
+                                      <span className={cn(g.summaryBox.accountBalance < 0 ? 'text-[#B42318]' : 'text-[#0F172A]')}>
+                                        {Math.abs(g.summaryBox.accountBalance).toFixed(2)}{' '}
+                                        <span className="text-[#64748B] font-medium">
+                                          {g.summaryBox.accountBalance >= 0 ? 'Cr' : 'Dr'}
+                                        </span>
                                       </span>
                                     </span>
-                                    <span className={cn(g.summaryBox.outstanding >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                                      Outstanding: {g.summaryBox.outstanding >= 0 ? 'Cr.' : 'Dr.'} {Math.abs(g.summaryBox.outstanding).toFixed(2)}
+                                    <span>
+                                      Outstanding:{' '}
+                                      <span className={cn(g.summaryBox.outstanding < 0 ? 'text-[#B42318]' : 'text-[#0F172A]')}>
+                                        {Math.abs(g.summaryBox.outstanding).toFixed(2)}{' '}
+                                        <span className="text-[#64748B] font-medium">
+                                          {g.summaryBox.outstanding >= 0 ? 'Cr' : 'Dr'}
+                                        </span>
+                                      </span>
                                     </span>
                                   </>
                                 )}

@@ -43,26 +43,28 @@ export interface NetPositionItem {
   totalUnits: number; // abs(netQty) * marketLot
   netAvgRate: number;
   closingRate: number | null;
-  marketValue: number; // totalUnits * (closingRate || 0)
-  unrealizedPnL: number;
+  marketValue: number | null; // totalUnits * closingRate, or null when open & missing rate
+  unrealizedPnL: number | null; // null when open & missing rate
   isMissingRate: boolean;
+  isValuationPending: boolean;
   clientId?: string;
   clientCode?: string;
   clientName?: string;
   lotSize?: number;
   netLot?: number;
-  mtmDiff?: number;
+  mtmDiff?: number | null;
 }
 
 export interface NetPositionFinancialSummary {
-  exposure: number;
+  exposure: number | null;
   positiveExposure: number;
   negativeExposure: number;
   netQ: number;
-  totalMtm: number;
+  totalMtm: number | null;
   totalMargin: number;
   accountBalance: number;
-  outstanding: number;
+  outstanding: number | null;
+  isValuationPending: boolean;
 }
 
 export interface NetPositionGroup {
@@ -76,9 +78,11 @@ export interface NetPositionGroup {
     sellQty: number;
     netQty: number;
     totalUnits: number;
-    marketValue: number;
-    unrealizedPnL: number;
+    marketValue: number | null;
+    unrealizedPnL: number | null;
     netLot?: number;
+    missingClosingRatesCount: number;
+    isValuationPending: boolean;
   };
   positions: NetPositionItem[];
   financialSummary?: NetPositionFinancialSummary;
@@ -89,9 +93,21 @@ export interface NetPositionSummary {
   totalOpenContracts: number;
   totalLongContracts: number;
   totalShortContracts: number;
-  totalNotionalMarketValue: number;
-  totalUnrealizedPnL: number;
+  totalNotionalMarketValue: number | null;
+  totalUnrealizedPnL: number | null;
   missingClosingRatesCount: number;
+  pricedOpenPositionsCount: number;
+  isValuationPending: boolean;
+}
+
+export interface ClosingRateFreshnessResponse {
+  totalClosingRates: number;
+  latestClosingRateDate: string | null; // DD MMM YYYY
+  latestClosingRateDateISO: string | null; // YYYY-MM-DD
+  openPositionsCount: number;
+  pricedOpenPositionsCount: number;
+  missingClosingRatesCount: number;
+  status: 'READY' | 'PARTIAL' | 'MISSING' | 'NO_RATES' | 'NO_OPEN_POSITIONS';
 }
 
 export interface NetPositionReportResponse {

@@ -23,13 +23,15 @@ import {
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomCheckbox } from '@/components/ui/CustomCheckbox';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
+import { formatDateToDDMMYY } from '@/utils/dateUtils';
 import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { UniversalDateRangePicker } from '@/components/ui/UniversalDateRangePicker';
 import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
 import { useTopBar } from '@/context/TopBarContext';
 import { notify as toast } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
-import { formatDateForInput, formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDateForInput } from '@/utils/dateUtils';
+import { formatDisplayDate } from '@/utils/formatters';
 import { cn } from '@/utils/cn';
 
 export interface RecycleBinItem {
@@ -201,18 +203,18 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
     fetchItems();
   }, [fetchItems]);
 
-  // Set TopBar header
   useEffect(() => {
     setTopBar({
-      title: 'Recycle Bin & Recovery',
+      title: 'Recycle Bin',
+      description: 'Inspect archived records across modules and restore or permanently delete them.',
       actions: (
         <button
           type="button"
           onClick={fetchItems}
           disabled={isLoading}
-          className="h-9 px-3.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+          className="h-9 px-3.5 bg-white hover:bg-[#F3F5F9] border border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
         >
-          <RefreshCw className={cn('w-3.5 h-3.5 text-slate-500', isLoading && 'animate-spin')} />
+          <RefreshCw className={cn('w-3.5 h-3.5 text-[#475569]', isLoading && 'animate-spin')} />
           <span>Refresh</span>
         </button>
       ),
@@ -579,19 +581,12 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
   };
 
   const formatDeletedDate = (isoStr: string) => {
-    if (!isoStr) return '-';
-    try {
-      const d = new Date(isoStr);
-      if (isNaN(d.getTime())) return isoStr;
-      const day = String(d.getDate()).padStart(2, '0');
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const year = String(d.getFullYear()).slice(-2);
-      const hours = String(d.getHours()).padStart(2, '0');
-      const minutes = String(d.getMinutes()).padStart(2, '0');
-      return `${day}-${month}-${year} ${hours}:${minutes}`;
-    } catch {
-      return isoStr;
-    }
+    if (!isoStr) return '—';
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return isoStr;
+    const hours = String(d.getHours()).padStart(2, '0');
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    return `${formatDisplayDate(d)} · ${hours}:${minutes}`;
   };
 
   const getEntityBadge = (type: string, label: string) => {
@@ -637,7 +632,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
     return (
       <span
         className={cn(
-          'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap',
+          'inline-flex items-center gap-1.5 h-[22px] px-2 rounded-[6px] text-[11px] font-semibold border whitespace-nowrap',
           cfg.cls
         )}
       >
@@ -666,32 +661,10 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
   const isIndeterminate = !isAllSelected && visibleItems.some((i) => selectedIds.has(i.id));
 
   return (
-    <div className="p-3 sm:p-5 w-full space-y-4">
-      {/* ── Header + Category Quick-Switch Strip ───────────────── */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 text-[#2652C8] flex items-center justify-center shrink-0">
-              <RotateCcw className="w-5 h-5 stroke-[2.2]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-                  Recycle Bin & Data Recovery
-                </h1>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                  {counts.all} Archived
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Pick a category to unlock tailored filters (trade date, client, broker, rate date, exchange), inspect records, and restore in one click.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Category Pills — only show non-zero categories + All Items (plus activeTab if 0) */}
-        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-100">
+    <div className="p-3 sm:p-4 w-full space-y-4">
+      {/* Category Quick-Switch Strip (flat, deduplicated from AppHeader) */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {tabs
             .filter((t) => t.id === 'all' || t.count > 0 || t.id === activeTab)
             .map((tab) => {
@@ -707,18 +680,18 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                     setCurrentPage(1);
                   }}
                   className={cn(
-                    'h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 border transition-all cursor-pointer whitespace-nowrap',
+                    'h-8 px-2.5 rounded-[8px] text-[12px] font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap',
                     isActive
-                      ? 'bg-[#2652C8] text-white border-[#2652C8] shadow-xs'
-                      : 'bg-slate-50/80 text-slate-600 border-slate-200/80 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#2358D5] text-white border-[#2358D5]'
+                      : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
                   )}
                 >
-                  <Icon className={cn('w-3.5 h-3.5', isActive ? 'text-white' : 'text-slate-400')} />
+                  <Icon className={cn('w-3.5 h-3.5', isActive ? 'text-white' : 'text-[#64748B]')} />
                   <span>{tab.label}</span>
                   <span
                     className={cn(
-                      'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
-                      isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-600 border border-slate-200/80'
+                      'px-1.5 py-0.5 rounded-[4px] text-[10.5px] tabular-nums font-semibold',
+                      isActive ? 'bg-white/20 text-white' : 'bg-[#F3F5F9] text-[#475569]'
                     )}
                   >
                     {tab.count}
@@ -727,6 +700,9 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
               );
             })}
         </div>
+        <span className="text-[12px] text-[#64748B] tabular-nums shrink-0">
+          {counts.all} archived
+        </span>
       </div>
 
       {/* ── Unified Filter Bar (Global + Contextual Entity Filters) ── */}
@@ -1237,7 +1213,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                             <>
                               {item.details.tradeDate && (
                                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono text-[11px]">
-                                  Date: {formatDateToDDMMYY(item.details.tradeDate)}
+                                  {formatDisplayDate(item.details.tradeDate)}
                                 </span>
                               )}
                               {item.details.tradeType && item.details.tradeType !== 'REGULAR' && (

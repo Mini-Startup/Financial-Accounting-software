@@ -1,19 +1,21 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { FindReplaceMatchState } from '../ui/FindAndReplace';
 import { useRouter } from 'next/navigation';
 import { FormModal } from './FormModal';
 import { TableToolbar } from '../ui/TableToolbar';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
-import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
+import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, Users } from 'lucide-react';
 import { notify } from '@/utils/toastNotify';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { FindAndReplace, type FindReplaceMatchState } from '../ui/FindAndReplace';
+import { ActionMenu } from '../ui/ActionMenu';
+import { EmptyState } from '../ui/EmptyState';
 import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
+import { formatDrCr } from '@/utils/formatters';
 import {
   sortRecords,
   filterRecordsWithAdvanced,
-  replaceValueInRecords,
   type SortDirection,
   type AdvancedCondition,
 } from '@/utils/tableFilter';
@@ -24,6 +26,7 @@ const TABLE_COLUMNS = [
   { key: 'code', label: 'Code / ID', required: true },
   { key: 'name', label: 'Account Name', required: true },
   { key: 'openingBalance', label: 'Opening Balance' },
+  { key: 'mobileNumber', label: 'Contact' },
   { key: 'email', label: 'Email Address', isDefault: false },
   { key: 'bankName', label: 'Bank Name', isDefault: false },
   { key: 'ifscCode', label: 'IFSC Code', isDefault: false },
@@ -62,12 +65,14 @@ export function DataTable({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [findReplaceMatch, setFindReplaceMatch] = useState<FindReplaceMatchState | null>(null);
   const [sortKey, setSortKey] = useState<string | null>('name');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [visibleColumns, setVisibleColumns] = useState<string[]>([
     'code',
     'name',
     'openingBalance',
+    'mobileNumber',
   ]);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
@@ -82,24 +87,13 @@ export function DataTable({
     onConfirm: () => {},
   });
 
-  // Keep local list in sync with props
   useEffect(() => {
     syncWithServer(initialAccounts);
   }, [initialAccounts, syncWithServer]);
 
-  /* Find & Replace disabled outside import flows
-  // Global Ctrl+F / Cmd+F keyboard shortcut to toggle Find & Replace
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
-        e.preventDefault();
-        setIsFindReplaceOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-  */
+  const showCol = (key: string) => visibleColumns.includes(key);
+  const renderedColCount =
+    2 + TABLE_COLUMNS.filter((c) => showCol(c.key)).length;
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -127,28 +121,10 @@ export function DataTable({
     return sortedAccounts.slice(start, start + pageSize);
   }, [sortedAccounts, currentPage, pageSize]);
 
-  // Total calculated strictly on currently visible / filtered records
+  // Total calculated on filtered records
   const totalOpeningBalance = useMemo(() => {
-    return paginatedAccounts.reduce((sum, a) => sum + (Number(a.openingBalance) || 0), 0);
-  }, [paginatedAccounts]);
-
-  const [findReplaceMatch, setFindReplaceMatch] = useState<FindReplaceMatchState | null>(null);
-
-  // Find & Replace handlers
-  const handleReplaceOne = (rowIndex: number, columnKey: string, newValue: string) => {
-    const targetRow = paginatedAccounts[rowIndex];
-    if (!targetRow) return;
-    setAccountsList((prev) =>
-      prev.map((acc) => (acc.id === targetRow.id ? { ...acc, [columnKey]: newValue } : acc))
-    );
-    notify.success(`Replaced value in ${columnKey}`);
-  };
-
-  const handleReplaceAll = (columnKey: string, findVal: string, replaceVal: string) => {
-    const { updatedRecords, count } = replaceValueInRecords(accountsList, columnKey, findVal, replaceVal, true);
-    setAccountsList(updatedRecords);
-    notify.success(`Replaced ${count} occurrences in ${columnKey}`);
-  };
+    return sortedAccounts.reduce((sum, a) => sum + (Number(a.openingBalance) || 0), 0);
+  }, [sortedAccounts]);
 
 
   // Selection handlers
@@ -293,8 +269,7 @@ export function DataTable({
 
   return (
     <div className="space-y-4">
-      {/* Seamless Table Container with Zero Gap between Toolbar and Grid */}
-      <div className="border border-border-light rounded-xl shadow-xs bg-white overflow-hidden relative">
+      <div className="border border-[#E2E8F0] rounded-[12px] bg-white overflow-hidden relative">
         <TableToolbar
           tableName={entityLabel === 'Broker' ? 'Brokers' : 'Clients'}
           records={accountsList}
@@ -303,7 +278,7 @@ export function DataTable({
             setSearchQuery(q);
             setCurrentPage(1);
           }}
-          searchPlaceholder={`Search ${entityLabel.toLowerCase()}s by code, name, contact...`}
+          searchPlaceholder="Filter rows…"
           columns={TABLE_COLUMNS}
           searchColumn={searchColumn}
           onSearchColumnChange={(col) => {
@@ -320,9 +295,6 @@ export function DataTable({
             setAdvancedConditions(conds);
             setCurrentPage(1);
           }}
-          /* showFindReplaceButton={true}
-          isFindReplaceOpen={isFindReplaceOpen}
-          onToggleFindReplace={() => setIsFindReplaceOpen(!isFindReplaceOpen)} */
           selectedCount={selectedIds.size}
           onBulkDelete={canDelete ? handleBulkDelete : undefined}
           onClearSelection={() => setSelectedIds(new Set())}
@@ -338,169 +310,195 @@ export function DataTable({
             onChange: setVisibleColumns,
             storageKey: `fintrack_cols_accounts_${groupName}`,
           }}
-          className="border-0 rounded-t-xl border-b border-border-light"
+          className="border-0 rounded-t-[12px] border-b border-[#E2E8F0]"
         />
 
-        <div className="overflow-x-auto">
-          <table className="data-table w-full">
-            <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs">
+        <div className="overflow-x-auto max-h-[calc(100vh-230px)]">
+          <table className="data-table w-full text-[13px]">
+            <thead className="sticky top-0 z-10 bg-[#F8FAFC] border-b border-[#CBD5E1]">
               <tr>
                 <th style={{ width: '40px' }} className="text-center">
                   <CustomCheckbox
+                    aria-label="Select all visible rows"
                     checked={isAllVisibleSelected}
                     onChange={handleToggleSelectAll}
                   />
                 </th>
-                <th
-                  style={{ width: '130px' }}
-                  onClick={() => handleSort('code')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Code / ID</span>
-                    {sortKey === 'code' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                    )}
-                  </div>
-                </th>
-                <th
-                  onClick={() => handleSort('name')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Name</span>
-                    {sortKey === 'name' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                    )}
-                  </div>
-                </th>
-                <th
-                  style={{ width: '160px' }}
-                  className="text-right cursor-pointer hover:bg-slate-100 select-none"
-                  onClick={() => handleSort('openingBalance')}
-                >
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span>Opening Balance</span>
-                    {sortKey === 'openingBalance' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                    )}
-                  </div>
-                </th>
-                <th>Contact</th>
-                <th style={{ width: '90px' }} className="text-right">Actions</th>
+                {showCol('code') && (
+                  <th
+                    style={{ width: '130px' }}
+                    onClick={() => handleSort('code')}
+                    className="group cursor-pointer hover:bg-slate-100 select-none text-[11px] uppercase tracking-wider text-[#475569]"
+                  >
+                    <div className="flex items-center gap-1">
+                      <span>Code</span>
+                      {sortKey === 'code' ? (
+                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
+                      ) : (
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      )}
+                    </div>
+                  </th>
+                )}
+                {showCol('name') && (
+                  <th
+                    onClick={() => handleSort('name')}
+                    className="group cursor-pointer hover:bg-slate-100 select-none text-[11px] uppercase tracking-wider text-[#475569]"
+                  >
+                    <div className="flex items-center gap-1">
+                      <span>Name</span>
+                      {sortKey === 'name' ? (
+                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
+                      ) : (
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      )}
+                    </div>
+                  </th>
+                )}
+                {showCol('openingBalance') && (
+                  <th
+                    style={{ width: '170px' }}
+                    className="group text-right cursor-pointer hover:bg-slate-100 select-none text-[11px] uppercase tracking-wider text-[#475569]"
+                    onClick={() => handleSort('openingBalance')}
+                  >
+                    <div className="flex items-center justify-end gap-1">
+                      <span>Opening balance</span>
+                      {sortKey === 'openingBalance' ? (
+                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
+                      ) : (
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      )}
+                    </div>
+                  </th>
+                )}
+                {showCol('mobileNumber') && (
+                  <th className="text-[11px] uppercase tracking-wider text-[#475569]">Contact</th>
+                )}
+                {showCol('email') && (
+                  <th className="text-[11px] uppercase tracking-wider text-[#475569]">Email</th>
+                )}
+                {showCol('bankName') && (
+                  <th className="text-[11px] uppercase tracking-wider text-[#475569]">Bank</th>
+                )}
+                {showCol('ifscCode') && (
+                  <th className="text-[11px] uppercase tracking-wider text-[#475569]">IFSC</th>
+                )}
+                <th style={{ width: '64px' }} className="text-right text-[11px] uppercase tracking-wider text-[#475569]">Actions</th>
               </tr>
             </thead>
             <tbody>
               {paginatedAccounts.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400 font-medium">
-                    No {entityLabel.toLowerCase()}s found matching your search.
+                  <td colSpan={renderedColCount} className="p-0">
+                    <EmptyState
+                      compact
+                      icon={<Users className="w-5 h-5" />}
+                      title={`No ${entityLabel.toLowerCase()}s found`}
+                      description={
+                        searchQuery
+                          ? 'Try adjusting your filter query or clearing filters.'
+                          : `Add your first ${entityLabel.toLowerCase()} to start recording trades.`
+                      }
+                    />
                   </td>
                 </tr>
-              ) : null}
-              {paginatedAccounts.map((acc, index) => {
-                const isSelected = selectedIds.has(acc.id);
-                const opBal = Number(acc.openingBalance) || 0;
-                const isMatched = findReplaceMatch?.matchedRowIndices.includes(index);
-                const isActiveMatch = findReplaceMatch?.activeRowIndex === index;
+              ) : (
+                paginatedAccounts.map((acc) => {
+                  const isSelected = selectedIds.has(acc.id);
+                  const bal = formatDrCr(Number(acc.openingBalance) || 0, { currencyCode: 'INR' });
+                  const menuItems = [
+                    ...(canEdit
+                      ? [{ id: 'edit', label: 'Edit', icon: <Edit2 className="w-4 h-4" />, onSelect: () => setEditingAccount(acc) }]
+                      : []),
+                    ...(canDelete
+                      ? [{ id: 'delete', label: 'Delete', icon: <Trash2 className="w-4 h-4" />, variant: 'danger' as const, dividerBefore: canEdit, onSelect: () => handleDeleteSingle(acc.id) }]
+                      : []),
+                  ];
 
-                return (
-                  <tr
-                    key={acc.id}
-                    ref={(el) => {
-                      if (isActiveMatch && el) {
-                        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                      }
-                    }}
-                    onClick={() => canEdit && setEditingAccount(acc)}
-                    className={cn(
-                      'cursor-pointer transition-colors',
-                      isSelected && 'bg-emerald-50/40 hover:bg-emerald-50/60',
-                      !isSelected && isMatched && !isActiveMatch && 'bg-amber-50/60 hover:bg-amber-100/60',
-                      isActiveMatch && 'bg-amber-100/90 ring-2 ring-amber-400 font-semibold shadow-xs',
-                      !isSelected && !isMatched && !isActiveMatch && 'hover:bg-slate-50/70'
-                    )}
-                  >
-                    <td className="text-center" onClick={(e) => e.stopPropagation()}>
-                      <CustomCheckbox
-                        checked={isSelected}
-                        onChange={() => handleToggleRow(acc.id)}
-                      />
-                    </td>
-                    <td className="font-mono font-bold text-slate-800">
-                      {renderWithDiff('code', acc.code || acc.id.substring(0, 8), isActiveMatch)}
-                    </td>
-                    <td className="font-medium text-slate-900">
-                      {renderWithDiff('name', acc.name, isActiveMatch)}
-                    </td>
-                    <td className="text-right font-mono font-bold">
-                      {opBal === 0 ? (
-                        <span className="text-slate-400">₹0.00</span>
-                      ) : opBal < 0 ? (
-                        <span className="text-negative">
-                          -₹{Math.abs(opBal).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Dr)
-                        </span>
-                      ) : (
-                        <span className="text-(--color-forest)">
-                          +₹{opBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Cr)
-                        </span>
+                  return (
+                    <tr
+                      key={acc.id}
+                      onClick={() => canEdit && setEditingAccount(acc)}
+                      className={cn(
+                        'cursor-pointer transition-colors',
+                        isSelected
+                          ? 'bg-[#EAF0FD]/70 shadow-[inset_2px_0_0_#2358D5] hover:bg-[#EAF0FD]'
+                          : 'hover:bg-[#F8FAFC]'
                       )}
-                    </td>
-                    <td className="text-slate-500 text-xs">
-                      {renderWithDiff('mobileNumber', acc.mobileNumber || acc.whatsappNumber || acc.email || '—', isActiveMatch)}
-                    </td>
-                    <td className="text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1.5">
-                        {canEdit && (
-                          <button
-                            onClick={() => setEditingAccount(acc)}
-                            className="p-1.5 text-slate-400 hover:text-emerald-600 transition-colors rounded-md hover:bg-slate-100"
-                            title="Edit"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                        )}
-                        {canDelete && (
-                          <button
-                            onClick={() => handleDeleteSingle(acc.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors rounded-md hover:bg-red-50"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                    >
+                      <td className="text-center" onClick={(e) => e.stopPropagation()}>
+                        <CustomCheckbox
+                          aria-label={`Select ${acc.name}`}
+                          checked={isSelected}
+                          onChange={() => handleToggleRow(acc.id)}
+                        />
+                      </td>
+                      {showCol('code') && (
+                        <td className="code-mono text-[#475569]">
+                          {acc.code || acc.id.substring(0, 8)}
+                        </td>
+                      )}
+                      {showCol('name') && (
+                        <td className="font-medium text-[#0F172A]">{acc.name}</td>
+                      )}
+                      {showCol('openingBalance') && (
+                        <td className="text-right tabular-nums whitespace-nowrap">
+                          {bal.isZero ? (
+                            <span className="text-[#64748B]">₹0.00</span>
+                          ) : (
+                            <span className="inline-flex items-baseline gap-1">
+                              <span className={cn('font-medium', bal.side === 'Dr' ? 'text-[#B42318]' : 'text-[#0F172A]')}>
+                                {bal.amount}
+                              </span>
+                              <span className="text-[11px] font-medium text-[#64748B]">{bal.side}</span>
+                            </span>
+                          )}
+                        </td>
+                      )}
+                      {showCol('mobileNumber') && (
+                        <td className="text-[#475569] tabular-nums">
+                          {acc.mobileNumber || acc.whatsappNumber || acc.email || '—'}
+                        </td>
+                      )}
+                      {showCol('email') && (
+                        <td className="text-[#475569]">{acc.email || '—'}</td>
+                      )}
+                      {showCol('bankName') && (
+                        <td className="text-[#475569]">{acc.bankName || '—'}</td>
+                      )}
+                      {showCol('ifscCode') && (
+                        <td className="code-mono text-[#475569]">{acc.ifscCode || '—'}</td>
+                      )}
+                      <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                        {menuItems.length > 0 && <ActionMenu items={menuItems} />}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
-            {/* Sticky Total / Summary Row */}
-            <tfoot className="sticky bottom-0 bg-slate-100/95 border-t-2 border-slate-300 font-bold text-xs text-slate-800">
+            <tfoot className="sticky bottom-0 bg-[#F8FAFC] border-t border-[#CBD5E1] text-[12px] text-[#475569]">
               <tr>
-                <td className="py-2.5 px-4 text-center" colSpan={3}>
-                  Total Records: {totalItems} (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
+                <td className="py-2.5 px-4 font-medium" colSpan={Math.max(1, renderedColCount - 2)}>
+                  Total {entityLabel.toLowerCase()}s: <span className="font-semibold text-[#0F172A] tabular-nums">{totalItems}</span>
+                  <span className="text-[#64748B] ml-2">
+                    (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
+                  </span>
                 </td>
-                <td className="py-2.5 px-4 text-right font-mono font-bold">
-                  {totalOpeningBalance === 0 ? (
-                    <span className="text-slate-500">₹0.00</span>
-                  ) : totalOpeningBalance < 0 ? (
-                    <span className="text-negative">
-                      -₹{Math.abs(totalOpeningBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Dr)
-                    </span>
-                  ) : (
-                    <span className="text-(--color-forest)">
-                      +₹{totalOpeningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Cr)
-                    </span>
-                  )}
+                <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap" colSpan={2}>
+                  {(() => {
+                    const tot = formatDrCr(totalOpeningBalance, { currencyCode: 'INR' });
+                    if (tot.isZero) return <span className="text-[#64748B]">₹0.00</span>;
+                    return (
+                      <span className="inline-flex items-baseline gap-1 font-semibold">
+                        <span className={tot.side === 'Dr' ? 'text-[#B42318]' : 'text-[#0F172A]'}>
+                          {tot.amount}
+                        </span>
+                        <span className="text-[11px] font-medium text-[#64748B]">{tot.side}</span>
+                      </span>
+                    );
+                  })()}
                 </td>
-                <td className="py-2.5 px-4" colSpan={2}></td>
               </tr>
             </tfoot>
           </table>

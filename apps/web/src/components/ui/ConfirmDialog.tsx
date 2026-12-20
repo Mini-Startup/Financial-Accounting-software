@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { AlertTriangle, Trash2, Info, X, RefreshCw, CheckCircle2, ShieldAlert } from 'lucide-react';
+import * as React from 'react';
+import { AlertTriangle, Trash2, Info, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useDebouncedAction } from '@/hooks/useDebouncedAction';
+import { Modal } from './Modal';
+import { Button } from './button';
+import { Input } from './input';
 
 export interface ConfirmDialogProps {
   isOpen: boolean;
@@ -13,46 +15,39 @@ export interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: 'danger' | 'warning' | 'info' | 'success' | 'security';
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
+  /** Optional typed confirmation phrase required before Confirm activates */
+  requireTypedText?: string;
+  typedTextPlaceholder?: string;
 }
 
 const variantConfig = {
   danger: {
     icon: Trash2,
-    iconColor: 'text-rose-600',
-    aura: 'from-rose-200/50 via-rose-50/20 to-transparent',
-    confirmBtn: 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-200',
-    iconBg: 'bg-rose-50 border-rose-100',
+    iconWrap: 'bg-[#FDECEA] text-[#B42318] border-[#F5C2BE]',
+    confirmVariant: 'danger' as const,
   },
   warning: {
     icon: AlertTriangle,
-    iconColor: 'text-amber-600',
-    aura: 'from-amber-200/50 via-amber-50/20 to-transparent',
-    confirmBtn: 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-200',
-    iconBg: 'bg-amber-50 border-amber-100',
+    iconWrap: 'bg-[#FEF3E2] text-[#93370D] border-[#F8DFB8]',
+    confirmVariant: 'primary' as const,
   },
   info: {
     icon: Info,
-    iconColor: 'text-blue-600',
-    aura: 'from-blue-200/50 via-blue-50/20 to-transparent',
-    confirmBtn: 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-200',
-    iconBg: 'bg-blue-50 border-blue-100',
+    iconWrap: 'bg-[#EAF1FE] text-[#1849A9] border-[#C8DCFC]',
+    confirmVariant: 'primary' as const,
   },
   success: {
     icon: CheckCircle2,
-    iconColor: 'text-emerald-600',
-    aura: 'from-emerald-200/50 via-emerald-50/20 to-transparent',
-    confirmBtn: 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-200',
-    iconBg: 'bg-emerald-50 border-emerald-100',
+    iconWrap: 'bg-[#E8F6EE] text-[#067647] border-[#C5E8D5]',
+    confirmVariant: 'success' as const,
   },
   security: {
     icon: ShieldAlert,
-    iconColor: 'text-purple-600',
-    aura: 'from-purple-200/50 via-purple-50/20 to-transparent',
-    confirmBtn: 'bg-indigo-950 hover:bg-indigo-900 text-white shadow-indigo-200',
-    iconBg: 'bg-purple-50 border-purple-100',
+    iconWrap: 'bg-[#EEF2FF] text-[#3730A3] border-[#C7D2FE]',
+    confirmVariant: 'danger' as const,
   },
 };
 
@@ -66,8 +61,18 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   isLoading = false,
+  requireTypedText,
+  typedTextPlaceholder,
 }: ConfirmDialogProps) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = React.useRef<HTMLButtonElement>(null);
+  const [typedValue, setTypedValue] = React.useState('');
+
+  React.useEffect(() => {
+    if (!isOpen) {
+      setTypedValue('');
+    }
+  }, [isOpen]);
+
   const config = variantConfig[variant] || variantConfig.danger;
   const IconComponent = config.icon;
 
@@ -76,102 +81,76 @@ export function ConfirmDialog({
   }, 400);
 
   const isBusy = isLoading || isConfirming;
+  const typedMatches =
+    !requireTypedText ||
+    typedValue.trim().toLowerCase() === requireTypedText.trim().toLowerCase();
+  const canConfirm = !isBusy && typedMatches;
 
-  useEffect(() => {
-    if (isOpen) {
-      cancelRef.current?.focus();
-    }
-  }, [isOpen]);
+  const handleConfirmClick = () => {
+    if (!canConfirm) return;
+    debouncedConfirm();
+  };
 
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isLoading) {
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [isOpen, isLoading, onCancel]);
-
-  if (!isOpen || typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-999999 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !isLoading) onCancel();
-      }}
-    >
-      {/* Modal Container: Matching Image 3 Reference */}
-      <div className="bg-white border border-slate-200/90 rounded-3xl w-full max-w-sm sm:max-w-md shadow-2xl overflow-hidden relative animate-in zoom-in-95 duration-150">
-        {/* Soft Ambient Radial Gradient Aura at Top */}
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onCancel}
+      size="sm"
+      preventClose={isBusy}
+      initialFocusRef={cancelRef}
+      onSubmit={canConfirm ? handleConfirmClick : undefined}
+      icon={
         <div
           className={cn(
-            'absolute -top-12 left-1/2 -translate-x-1/2 w-72 h-44 rounded-2xl blur-2xl pointer-events-none bg-gradient-to-b opacity-80',
-            config.aura
+            'w-9 h-9 rounded-[8px] border flex items-center justify-center',
+            config.iconWrap
           )}
-        />
-
-        {/* Close Button */}
-        <button
-          onClick={onCancel}
-          disabled={isLoading}
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer z-10 disabled:opacity-50"
-          title="Dismiss"
         >
-          <X className="w-4 h-4" />
-        </button>
-
-        {/* Content Body */}
-        <div className="px-6 pt-9 pb-6 text-center relative z-1">
-          {/* Central Icon Badge */}
-          <div className="w-14 h-14 rounded-xl bg-white shadow-md border border-slate-100 flex items-center justify-center mx-auto mb-4">
-            <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center border', config.iconBg)}>
-              <IconComponent className={cn('w-5 h-5 stroke-[2]', config.iconColor)} />
-            </div>
-          </div>
-
-          {/* Centered Typography */}
-          <h3 className="text-lg font-bold text-slate-900 tracking-tight">
-            {title}
-          </h3>
-          <div className="text-sm text-slate-500 mt-2 leading-relaxed max-w-xs mx-auto">
-            {message}
-          </div>
-
-          {/* Action Buttons: Clean Rounded Pills with Debounce and Spin Feedback */}
-          <div className="mt-7 flex items-center justify-center gap-3">
-            <button
-              ref={cancelRef}
-              onClick={onCancel}
-              disabled={isBusy}
-              className="px-5 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] disabled:opacity-50"
-            >
-              {cancelLabel}
-            </button>
-            <button
-              onClick={debouncedConfirm}
-              disabled={isBusy}
-              className={cn(
-                'px-6 py-2.5 rounded-lg font-semibold text-xs transition-all duration-150 shadow-sm flex items-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed',
-                config.confirmBtn
-              )}
-            >
-              {isBusy ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Processing…</span>
-                </>
-              ) : (
-                confirmLabel
-              )}
-            </button>
-          </div>
+          <IconComponent className="w-4 h-4 stroke-[2]" />
         </div>
+      }
+      title={title}
+      footer={
+        <>
+          <Button
+            ref={cancelRef}
+            variant="secondary"
+            onClick={onCancel}
+            disabled={isBusy}
+          >
+            {cancelLabel}
+          </Button>
+          <Button
+            variant={config.confirmVariant}
+            onClick={handleConfirmClick}
+            disabled={!canConfirm}
+            isLoading={isBusy}
+            loadingText="Processing…"
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="text-[13px] text-[#475569] leading-relaxed text-left">
+        {message}
       </div>
-    </div>,
-    document.body
+
+      {requireTypedText && (
+        <div className="mt-4 space-y-1.5 text-left">
+          <label className="block text-[12px] font-medium text-[#475569]">
+            Type <span className="font-mono font-semibold text-[#0F172A]">{requireTypedText}</span> to confirm
+          </label>
+          <Input
+            value={typedValue}
+            onChange={(e) => setTypedValue(e.target.value)}
+            placeholder={typedTextPlaceholder || requireTypedText}
+            disabled={isBusy}
+            mono
+            autoComplete="off"
+          />
+        </div>
+      )}
+    </Modal>
   );
 }

@@ -5,16 +5,17 @@ import { notify as toast } from '@/utils/toastNotify';
 import { ExchangeFormModal } from './ExchangeFormModal';
 import { ExchangeDeleteModal } from './ExchangeDeleteModal';
 import { TableToolbar } from '@/components/ui/TableToolbar';
-import { FindAndReplace } from '@/components/ui/FindAndReplace';
+import { ActionMenu } from '@/components/ui/ActionMenu';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
 import {
   sortRecords,
   filterRecordsWithAdvanced,
-  replaceValueInRecords,
   type SortDirection,
   type AdvancedCondition,
 } from '@/utils/tableFilter';
-import { ChevronUp, ChevronDown, ChevronsUpDown, Pencil, Trash2 } from 'lucide-react';
+import { ChevronUp, ChevronDown, ChevronsUpDown, Pencil, Trash2, Building2 } from 'lucide-react';
 
 const EXCHANGE_COLUMNS = [
   { key: 'code', label: 'Code' },
@@ -49,20 +50,6 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
     syncWithServer(initialExchanges);
   }, [initialExchanges, syncWithServer]);
 
-  /* Find & Replace disabled outside import flows
-  // Global Ctrl+F / Cmd+F keyboard shortcut to toggle Find & Replace
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
-        e.preventDefault();
-        setIsFindReplaceOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-  */
-
   const handleSort = (key: string) => {
     if (sortKey === key) {
       setSortDir(sortDir === 'asc' ? 'desc' : sortDir === 'desc' ? null : 'asc');
@@ -86,24 +73,12 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
     return sortedExchanges.slice(start, start + pageSize);
   }, [sortedExchanges, currentPage, pageSize]);
 
-  const handleReplaceOne = (rowIndex: number, columnKey: string, newValue: string) => {
-    const target = paginatedExchanges[rowIndex];
-    if (!target) return;
-    setExchangesList((prev) =>
-      prev.map((e) => (e.id === target.id ? { ...e, [columnKey]: newValue } : e))
-    );
-    toast.success(`Updated ${columnKey}`);
-  };
-
-  const handleReplaceAll = (columnKey: string, findVal: string, replaceVal: string) => {
-    const { updatedRecords, count } = replaceValueInRecords(exchangesList, columnKey, findVal, replaceVal, true);
-    setExchangesList(updatedRecords);
-    toast.success(`Replaced ${count} occurrences in ${columnKey}`);
-  };
+  const handleReplaceOne = () => {};
+  const handleReplaceAll = () => {};
 
   return (
     <>
-    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
+    <div className="border border-[#E2E8F0] rounded-[12px] bg-white overflow-hidden relative">
       <TableToolbar
         tableName="Exchanges"
         records={exchangesList}
@@ -112,7 +87,7 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
           setSearchQuery(q);
           setCurrentPage(1);
         }}
-        searchPlaceholder="Search exchange code or name..."
+        searchPlaceholder="Filter rows…"
         columns={EXCHANGE_COLUMNS}
         searchColumn={searchColumn}
         onSearchColumnChange={(col) => {
@@ -124,66 +99,58 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
           setAdvancedConditions(conds);
           setCurrentPage(1);
         }}
-        /* showFindReplaceButton={true}
-        isFindReplaceOpen={isFindReplaceOpen}
-        onToggleFindReplace={() => setIsFindReplaceOpen(!isFindReplaceOpen)} */
         currentPage={currentPage}
         pageSize={pageSize}
         totalItems={sortedExchanges.length}
         onPageChange={setCurrentPage}
         onPageSizeChange={setPageSize}
         pageSizeOptions={[25, 50, 100, 200, { value: 999999, label: 'All' }]}
+        className="border-0 rounded-t-[12px] border-b border-[#E2E8F0]"
       />
 
-      {/* Find & Replace disabled outside import flows
-      {isFindReplaceOpen && (
-        <FindAndReplace
-          data={paginatedExchanges}
-          columns={EXCHANGE_COLUMNS}
-          onReplaceOne={handleReplaceOne}
-          onReplaceAll={handleReplaceAll}
-          onClose={() => setIsFindReplaceOpen(false)}
-        />
-      )} */}
-
-      <div className="overflow-x-auto rounded-b-xl">
-        <table className="data-table data-table-dense w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs select-none">
+      <div className="overflow-x-auto max-h-[calc(100vh-230px)]">
+        <table className="data-table w-full text-[13px]">
+          <thead className="sticky top-0 z-10 bg-[#F8FAFC] border-b border-[#CBD5E1] select-none">
             <tr className="whitespace-nowrap">
               <th
                 onClick={() => handleSort('code')}
-                className="cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px]"
+                className="group cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-semibold uppercase tracking-wider text-[#475569] text-[11px]"
               >
-                <div className="flex items-center gap-1.5">
-                  <span>Exchange Code</span>
+                <div className="flex items-center gap-1">
+                  <span>Exchange code</span>
                   {sortKey === 'code' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
+                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
               <th
                 onClick={() => handleSort('name')}
-                className="cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px]"
+                className="group cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-semibold uppercase tracking-wider text-[#475569] text-[11px]"
               >
-                <div className="flex items-center gap-1.5">
-                  <span>Exchange Full Name</span>
+                <div className="flex items-center gap-1">
+                  <span>Exchange name</span>
                   {sortKey === 'name' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
+                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
-              <th className="text-right py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px] w-28">Actions</th>
+              <th className="text-right py-2.5 px-4 font-semibold uppercase tracking-wider text-[#475569] text-[11px] w-16">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 bg-white font-sans">
+          <tbody className="divide-y divide-[#E2E8F0] bg-white">
             {paginatedExchanges.length === 0 ? (
               <tr>
-                <td colSpan={3} className="py-12 text-center text-slate-400 font-medium">
-                  No exchanges match search criteria.
+                <td colSpan={3} className="p-0">
+                  <EmptyState
+                    compact
+                    icon={<Building2 className="w-5 h-5" />}
+                    title="No exchanges found"
+                    description={searchQuery ? 'Try adjusting your filter query.' : 'Add an exchange code to map scripts and trade imports.'}
+                  />
                 </td>
               </tr>
             ) : null}
@@ -191,46 +158,31 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
               <tr
                 key={exc.id}
                 onClick={() => setEditingExchange(exc)}
-                className="hover:bg-slate-50 transition-colors cursor-pointer select-none whitespace-nowrap group"
+                className="hover:bg-[#F8FAFC] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <td className="py-2.5 px-4">
-                  <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200/80 shadow-2xs inline-block">
-                    {exc.code}
-                  </span>
+                  <Badge variant="category" uppercase>{exc.code}</Badge>
                 </td>
-                <td className="py-2.5 px-4">
-                  <span className="text-slate-800 font-medium text-xs">
-                    {exc.name || '—'}
-                  </span>
+                <td className="py-2.5 px-4 text-[#0F172A] font-medium">
+                  {exc.name || '—'}
                 </td>
                 <td className="text-right py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center justify-end gap-1.5">
-                    <button 
-                      onClick={() => setEditingExchange(exc)}
-                      className="p-1.5 text-slate-400 hover:text-[#2652C8] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                      title="Edit Exchange"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button 
-                      onClick={() => setDeleteTargetExchange(exc)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                      title="Delete Exchange"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <ActionMenu
+                    items={[
+                      { id: 'edit', label: 'Edit', icon: <Pencil className="w-4 h-4" />, onSelect: () => setEditingExchange(exc) },
+                      { id: 'delete', label: 'Delete', icon: <Trash2 className="w-4 h-4" />, variant: 'danger', dividerBefore: true, onSelect: () => setDeleteTargetExchange(exc) },
+                    ]}
+                  />
                 </td>
               </tr>
             ))}
           </tbody>
-          {/* Summary / Total Footer */}
-          <tfoot className="border-t border-slate-200 bg-slate-50/80 font-medium text-xs text-slate-600">
+          <tfoot className="sticky bottom-0 border-t border-[#CBD5E1] bg-[#F8FAFC] text-[12px] text-[#475569]">
             <tr>
-              <td className="py-2.5 px-4 font-bold text-slate-700" colSpan={2}>
-                Total Exchanges: <span className="font-mono font-bold text-slate-900">{sortedExchanges.length}</span>
+              <td className="py-2 px-4 font-medium" colSpan={2}>
+                Total exchanges: <span className="font-semibold text-[#0F172A] tabular-nums">{sortedExchanges.length}</span>
               </td>
-              <td className="py-2.5 px-4 text-right text-slate-500 font-normal">
+              <td className="py-2 px-4 text-right text-[#64748B] tabular-nums">
                 Page {currentPage} of {Math.max(1, Math.ceil(sortedExchanges.length / pageSize))}
               </td>
             </tr>

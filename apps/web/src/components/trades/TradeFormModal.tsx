@@ -2,12 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { calculateTradeRates, type TradeRateResult } from '@/utils/brokerage';
-import { validateExpiryAgainstTradeDate, formatDateForInput, formatDateToDDMMYY } from '@/utils/dateUtils';
+import { validateExpiryAgainstTradeDate } from '@/utils/dateUtils';
+import {
+  formatDisplayDate,
+  formatDateForInput,
+  formatMoney,
+  formatQty,
+  formatRate,
+  getLocalISODate,
+} from '@/utils/formatters';
 import { generateSecurityName, formatExpiryToDDMMMYY } from '@/utils/securityName';
 import { validateTradeForm } from '@/utils/validators';
-import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
-import { useScrollLock } from '../../hooks/useScrollLock';
-import { X, Lock, Trash2, ShieldCheck, RotateCcw, Check, Sparkles, Loader2, ArrowUpDown, Plus } from 'lucide-react';
+import { Lock, Trash2, RotateCcw, ArrowUpDown, Plus } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { notify } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
@@ -16,15 +22,15 @@ import { UniversalDatePicker } from '../ui/UniversalDatePicker';
 import { ExpiryDropdown } from '../ui/ExpiryDropdown';
 import { formatCurrencySymbol } from '@/utils/currency';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { Modal } from '../ui/Modal';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { FormField } from '../ui/FormField';
+import { SegmentedControl } from '../ui/SegmentedControl';
+import { ErrorSummary, type ErrorSummaryItem } from '../ui/ErrorSummary';
+import { Alert } from '../ui/Alert';
+import { Badge } from '../ui/badge';
 import { FormModal as AccountFormModal } from '../accounts/FormModal';
-
-function todayISO() {
-  const d = new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
 
 export interface TradeFormModalProps {
   exchanges?: any[];
@@ -38,60 +44,73 @@ export interface TradeFormModalProps {
   onDelete?: (id: string) => Promise<void>;
 }
 
+const TRADE_FIELD_LABELS: Record<string, string> = {
+  scriptId: 'Script',
+  tradeDate: 'Trade date',
+  accountId: 'Client account',
+  clientId: 'Client account',
+  brokerId: 'Broker account',
+  quantity: 'Quantity',
+  rate: 'Market rate',
+  marketRate: 'Market rate',
+  expiryDate: 'Expiry date',
+};
+
 export function TradeFormModal({
   exchanges: _exchanges = [],
   scripts = [],
   clients = [],
   brokers = [],
   initialTrade,
-  initialMode = 'view',
+  initialMode: _initialMode = 'view',
   onClose,
   onSave,
   onDelete,
 }: TradeFormModalProps) {
   const [quickAccountType, setQuickAccountType] = useState<'CLIENT' | 'BROKER' | null>(null);
-  useScrollLock(true);
-  const modalRef = useOutsideClickClose<HTMLDivElement>(() => {
-    if (!quickAccountType) onClose();
-  });
   const quantityInputRef = useRef<HTMLInputElement>(null);
 
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
   const isLocked = Boolean(
     initialTrade?.settlementId != null ||
-    (initialTrade?.source === 'SYSTEM' && (
-      initialTrade?.tradeType === 'CARRY_FORWARD' ||
-      initialTrade?.tradeType === 'BACK_FORWARD' ||
-      initialTrade?.tradeType === 'SETTLEMENT'
-    ))
+      (initialTrade?.source === 'SYSTEM' &&
+        (initialTrade?.tradeType === 'CARRY_FORWARD' ||
+          initialTrade?.tradeType === 'BACK_FORWARD' ||
+          initialTrade?.tradeType === 'SETTLEMENT'))
   );
 
-  // Original snapshot for change detection & discard changes
+  // Original snapshot for dirty tracking & discard
   const originalValues = useMemo(() => {
+    const rawSide =
+      initialTrade?.transactionType === 'SELL' ||
+      (initialTrade?.quantity != null && Number(initialTrade.quantity) < 0)
+        ? 'SELL'
+        : 'BUY';
     return {
       scriptId: initialTrade?.scriptId || initialTrade?.script?.id || '',
       tradeType: initialTrade?.tradeType || 'INTERNAL',
       date: initialTrade?.tradeDate
-        ? (formatDateForInput(initialTrade.tradeDate) || todayISO())
-        : todayISO(),
-      expiryDate: initialTrade?.expiry || '',
-      quantity: initialTrade?.quantity != null
-        ? String(initialTrade.transactionType === 'SELL' ? -Math.abs(initialTrade.quantity) : initialTrade.quantity)
-        : '',
+        ? formatDateForInput(initialTrade.tradeDate) || getLocalISODate()
+        : getLocalISODate(),
+      expiryDate: initialTrade?.expiry ? formatDateForInput(initialTrade.expiry) || initialTrade.expiry : '',
+      side: rawSide as 'BUY' | 'SELL',
+      quantity:
+        initialTrade?.quantity != null ? String(Math.abs(Number(initialTrade.quantity))) : '',
       clientId: initialTrade?.accountId || initialTrade?.account?.id || '',
       brokerId: initialTrade?.brokerId || initialTrade?.broker?.id || '',
       marketRate: initialTrade?.rate != null ? String(initialTrade.rate) : '',
     };
   }, [initialTrade]);
 
-  // Form states
   const [scriptId, setScriptId] = useState(originalValues.scriptId);
   const [tradeType, setTradeType] = useState(originalValues.tradeType);
   const [date, setDate] = useState(originalValues.date);
   const [expiryDate, setExpiryDate] = useState(originalValues.expiryDate);
+  const [side, setSide] = useState<'BUY' | 'SELL'>(originalValues.side);
   const [quantity, setQuantity] = useState(originalValues.quantity);
   const [clientId, setClientId] = useState(originalValues.clientId);
   const [brokerId, setBrokerId] = useState(originalValues.brokerId);
@@ -101,7 +120,6 @@ export function TradeFormModal({
   const [localClients, setLocalClients] = useState<any[]>(clients);
   const [localBrokers, setLocalBrokers] = useState<any[]>(brokers);
   const hasAutoSelectedExpiryRef = useRef<boolean>(false);
-  const [isCustomExpiry, setIsCustomExpiry] = useState<boolean>(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -112,28 +130,26 @@ export function TradeFormModal({
     setLocalBrokers(brokers);
   }, [brokers]);
 
-  // Reset form to original values whenever initialTrade changes
   useEffect(() => {
     setScriptId(originalValues.scriptId);
     setTradeType(originalValues.tradeType);
     setDate(originalValues.date);
     setExpiryDate(originalValues.expiryDate);
+    setSide(originalValues.side);
     setQuantity(originalValues.quantity);
     setClientId(originalValues.clientId);
     setBrokerId(originalValues.brokerId);
     setMarketRate(originalValues.marketRate);
     setTouched({});
+    setHasAttemptedSubmit(false);
   }, [originalValues]);
 
-  // Fetch active expiry dates
   const fetchExpiries = useCallback(async () => {
     try {
       const res = await apiFetch('/expiry-dates?activeOnly=true');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data)) {
-          setExpiryList(data);
-        }
+        if (Array.isArray(data)) setExpiryList(data);
       }
     } catch (err) {
       console.error('Failed to load active expiry dates:', err);
@@ -142,27 +158,29 @@ export function TradeFormModal({
 
   useEffect(() => {
     fetchExpiries();
-    const handleExpiriesUpdated = () => {
-      fetchExpiries();
-    };
+    const handleExpiriesUpdated = () => fetchExpiries();
     window.addEventListener('expiry-dates-updated', handleExpiriesUpdated);
     return () => window.removeEventListener('expiry-dates-updated', handleExpiriesUpdated);
   }, [fetchExpiries]);
 
   const [clientRule, setClientRule] = useState<any | null>(null);
-  const [brokerRule, setBrokerRule] = useState<any | null>(null);
   const [calc, setCalc] = useState<TradeRateResult | null>(null);
 
-  // Derive entities
-  const script = useMemo(() => (scripts || []).find((s) => s.id === scriptId), [scripts, scriptId]);
+  const script = useMemo(
+    () => (scripts || []).find((s) => s.id === scriptId),
+    [scripts, scriptId]
+  );
   const exchangeId = useMemo(
-    () => script?.exchangeId || script?.exchange?.id || initialTrade?.exchangeId || initialTrade?.exchange?.id || '',
+    () =>
+      script?.exchangeId ||
+      script?.exchange?.id ||
+      initialTrade?.exchangeId ||
+      initialTrade?.exchange?.id ||
+      '',
     [script, initialTrade]
   );
-  const client = useMemo(() => (localClients || []).find((c) => c.id === clientId), [localClients, clientId]);
-  const broker = useMemo(() => (localBrokers || []).find((b) => b.id === brokerId), [localBrokers, brokerId]);
-
-  const currSym = formatCurrencySymbol(script?.currency?.symbol, script?.currency?.code);
+  const currencyCode = script?.currency?.code || initialTrade?.script?.currency?.code || 'USD';
+  const currSym = formatCurrencySymbol(script?.currency?.symbol, currencyCode);
 
   const expiryOptions = useMemo(() => {
     const tradeDateNorm = formatDateForInput(date);
@@ -176,26 +194,25 @@ export function TradeFormModal({
         return true;
       })
       .sort((a: string, b: string) => b.localeCompare(a))
-      .map((expNorm: string) => {
-        const formatted = formatDateToDDMMYY(expNorm);
-        const code = formatExpiryToDDMMMYY(expNorm);
-        return {
-          value: expNorm,
-          label: formatted,
-          sublabel: code ? `Exchange Code: ${code}` : undefined,
-        };
-      });
+      .map((expNorm: string) => ({
+        value: expNorm,
+        label: formatDisplayDate(expNorm),
+        sublabel: formatExpiryToDDMMMYY(expNorm) || undefined,
+      }));
   }, [expiryList, date]);
 
-  // Auto-select nearest active expiry date ONCE when creating a new trade
   useEffect(() => {
-    if (!initialTrade && !hasAutoSelectedExpiryRef.current && !expiryDate && expiryOptions.length > 0) {
+    if (
+      !initialTrade &&
+      !hasAutoSelectedExpiryRef.current &&
+      !expiryDate &&
+      expiryOptions.length > 0
+    ) {
       hasAutoSelectedExpiryRef.current = true;
       setExpiryDate(expiryOptions[0].value);
     }
   }, [initialTrade, expiryDate, expiryOptions]);
 
-  // Live Canonical Security Name Generator
   const liveSecurityName = useMemo(() => {
     if (!script) return initialTrade?.securityName || '';
     return generateSecurityName({
@@ -207,125 +224,122 @@ export function TradeFormModal({
     });
   }, [script, expiryDate, initialTrade]);
 
-  // Calculate dirty state
   const isDirty = useMemo(() => {
-    if (!initialTrade) return true;
     return (
       scriptId !== originalValues.scriptId ||
       tradeType !== originalValues.tradeType ||
       date !== originalValues.date ||
       expiryDate !== originalValues.expiryDate ||
+      side !== originalValues.side ||
       quantity !== originalValues.quantity ||
       clientId !== originalValues.clientId ||
       brokerId !== originalValues.brokerId ||
       marketRate !== originalValues.marketRate
     );
-  }, [initialTrade, originalValues, scriptId, tradeType, date, expiryDate, quantity, clientId, brokerId, marketRate]);
+  }, [
+    originalValues,
+    scriptId,
+    tradeType,
+    date,
+    expiryDate,
+    side,
+    quantity,
+    clientId,
+    brokerId,
+    marketRate,
+  ]);
 
-  // Handle discarding edits
   const handleDiscardChanges = () => {
     setScriptId(originalValues.scriptId);
     setTradeType(originalValues.tradeType);
     setDate(originalValues.date);
     setExpiryDate(originalValues.expiryDate);
+    setSide(originalValues.side);
     setQuantity(originalValues.quantity);
     setClientId(originalValues.clientId);
     setBrokerId(originalValues.brokerId);
     setMarketRate(originalValues.marketRate);
     setTouched({});
+    setHasAttemptedSubmit(false);
   };
 
-  // Fetch active brokerage rules for client
   useEffect(() => {
     if (!clientId) {
       setClientRule(null);
       return;
     }
-
     let active = true;
-
-    const fetchRules = async () => {
-      try {
-        const scriptQuery = scriptId ? `&scriptId=${encodeURIComponent(scriptId)}` : '';
-        const res = await apiFetch(`/brokerages/resolve?accountId=${encodeURIComponent(clientId)}&appliesTo=CLIENT${scriptQuery}`);
-        if (active) {
-          if (res.ok) {
-            const data = await res.json();
-            setClientRule(data);
-          } else {
-            setClientRule(null);
-          }
-        }
-      } catch (err) {
-        console.error('Failed to fetch client brokerage rule:', err);
+    const scriptQuery = scriptId ? `&scriptId=${encodeURIComponent(scriptId)}` : '';
+    apiFetch(
+      `/brokerages/resolve?accountId=${encodeURIComponent(clientId)}&appliesTo=CLIENT${scriptQuery}`
+    )
+      .then(async (res) => {
+        if (!active) return;
+        setClientRule(res.ok ? await res.json() : null);
+      })
+      .catch(() => {
         if (active) setClientRule(null);
-      }
+      });
+    return () => {
+      active = false;
     };
-
-    fetchRules();
-    return () => { active = false; };
   }, [clientId, scriptId]);
 
-  // Recalculate Trade Rates dynamically
   useEffect(() => {
-    const qtyNum = parseFloat(quantity);
+    const qtyNum = Math.abs(parseFloat(quantity));
     const rateNum = parseFloat(marketRate);
-
-    if (isNaN(qtyNum) || qtyNum === 0 || isNaN(rateNum) || rateNum <= 0) {
+    if (isNaN(qtyNum) || qtyNum <= 0 || isNaN(rateNum) || rateNum <= 0) {
       setCalc(null);
       return;
     }
-
-    const transactionType = qtyNum >= 0 ? 'BUY' : 'SELL';
-    const absQty = Math.abs(qtyNum);
     const lot = script?.lotSize || initialTrade?.marketLot || 1;
+    setCalc(
+      calculateTradeRates({
+        rate: rateNum,
+        quantity: qtyNum,
+        marketLot: lot,
+        side,
+        tradeType,
+        clientRule,
+        brokerBrokerage: initialTrade?.brokerBrokerage ?? 0,
+      })
+    );
+  }, [quantity, marketRate, script, side, tradeType, clientRule, initialTrade]);
 
-    const res = calculateTradeRates({
-      rate: rateNum,
-      quantity: absQty,
-      marketLot: lot,
-      side: transactionType,
-      tradeType,
-      clientRule,
-      brokerBrokerage: initialTrade?.brokerBrokerage ?? 0,
-    });
-
-    setCalc(res);
-  }, [quantity, marketRate, script, tradeType, clientRule, initialTrade]);
-
-  // Metrics fallback: always displays stable calculation values
   const displayMetrics = useMemo(() => {
     if (calc) return calc;
     if (!initialTrade) return null;
-
     const lot = script?.lotSize || initialTrade?.marketLot || 1;
-    const parsedQty = parseFloat(quantity);
-    const qty = !isNaN(parsedQty) ? Math.abs(parsedQty) : Math.abs(initialTrade?.quantity || 0);
+    const parsedQty = Math.abs(parseFloat(quantity));
+    const qty = !isNaN(parsedQty) ? parsedQty : Math.abs(Number(initialTrade?.quantity) || 0);
     const totalUnits = qty * lot;
-    const side = !isNaN(parsedQty) ? (parsedQty >= 0 ? 'BUY' : 'SELL') : (initialTrade?.transactionType || 'BUY');
-    const cRate = initialTrade?.clientRate != null ? Number(initialTrade.clientRate) : (initialTrade?.rate != null ? Number(initialTrade.rate) + (initialTrade.clientBrokerage || 0) : 0);
-    const bRate = initialTrade?.brokerRate != null ? Number(initialTrade.brokerRate) : (initialTrade?.rate != null ? Number(initialTrade.rate) + (initialTrade.brokerBrokerage || 0) : 0);
-
+    const cRate =
+      initialTrade?.clientRate != null
+        ? Number(initialTrade.clientRate)
+        : Number(initialTrade?.rate || 0) + Number(initialTrade?.clientBrokerage || 0);
+    const bRate =
+      initialTrade?.brokerRate != null
+        ? Number(initialTrade.brokerRate)
+        : Number(initialTrade?.rate || 0) + Number(initialTrade?.brokerBrokerage || 0);
     return {
       clientRate: cRate,
-      clientBrokerage: initialTrade?.clientBrokerage || 0,
+      clientBrokerage: Number(initialTrade?.clientBrokerage || 0),
       brokerRate: bRate,
-      brokerBrokerage: initialTrade?.brokerBrokerage || 0,
+      brokerBrokerage: Number(initialTrade?.brokerBrokerage || 0),
       side,
       marketLot: lot,
       totalUnits,
     };
-  }, [calc, initialTrade, script, quantity]);
+  }, [calc, initialTrade, script, quantity, side]);
 
-  // Total gross/net trade value
-  const netTradeValue = useMemo(() => {
-    if (!displayMetrics) return null;
-    return displayMetrics.totalUnits * displayMetrics.clientRate;
-  }, [displayMetrics]);
+  const netTradeValue = displayMetrics
+    ? displayMetrics.totalUnits * displayMetrics.clientRate
+    : null;
 
   // Validation
   const errors = useMemo(() => {
-    const qtyNum = parseFloat(quantity);
+    const absQty = parseFloat(quantity);
+    const signedQty = isNaN(absQty) || absQty <= 0 ? 0 : side === 'SELL' ? -absQty : absQty;
     const rateNum = parseFloat(marketRate);
 
     const clientRes = validateTradeForm({
@@ -334,8 +348,8 @@ export function TradeFormModal({
       exchangeId: exchangeId || undefined,
       brokerId: brokerId || undefined,
       rate: isNaN(rateNum) ? 0 : rateNum,
-      quantity: isNaN(qtyNum) ? 0 : qtyNum,
-      transactionType: qtyNum >= 0 ? 'BUY' : 'SELL',
+      quantity: signedQty,
+      transactionType: side,
       tradeDate: date,
     });
 
@@ -343,105 +357,87 @@ export function TradeFormModal({
     if (!clientRes.isValid) {
       Object.assign(errMap, clientRes.errors);
     }
-
+    if (!brokerId) {
+      errMap.brokerId = 'Broker account is required';
+    }
+    if (!quantity || isNaN(absQty) || absQty <= 0) {
+      errMap.quantity = 'Enter a positive integer quantity';
+    }
+    if (!marketRate || isNaN(rateNum) || rateNum <= 0) {
+      errMap.rate = 'Enter a market rate greater than 0';
+    }
     if (!expiryDate) {
       errMap.expiryDate = 'Expiry date is required';
     } else if (date) {
       const expErr = validateExpiryAgainstTradeDate(date, expiryDate);
       if (expErr) errMap.expiryDate = expErr;
     }
-
     return errMap;
-  }, [clientId, scriptId, exchangeId, brokerId, marketRate, quantity, date, expiryDate]);
+  }, [clientId, scriptId, exchangeId, brokerId, marketRate, quantity, side, date, expiryDate]);
 
-  const qtyNumeric = parseFloat(quantity);
-  const isFormValid =
-    Object.keys(errors).length === 0 &&
-    Boolean(scriptId && clientId && brokerId && marketRate && expiryDate) &&
-    !isNaN(qtyNumeric) &&
-    qtyNumeric !== 0;
+  const errorSummaryItems: ErrorSummaryItem[] = useMemo(() => {
+    if (!hasAttemptedSubmit) return [];
+    return Object.entries(errors).map(([field, message]) => ({
+      field,
+      label: TRADE_FIELD_LABELS[field] || field,
+      message,
+    }));
+  }, [errors, hasAttemptedSubmit]);
 
   const handleBlur = (field: string) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
   };
 
-  const handleSave = async (e?: React.FormEvent, keepOpen = false) => {
-    if (e) e.preventDefault();
-    if (isLocked) return;
+  const showError = (field: string) => Boolean((touched[field] || hasAttemptedSubmit) && errors[field]);
 
+  const handleSave = async (keepOpen = false) => {
+    if (isLocked) return;
+    setHasAttemptedSubmit(true);
     setTouched({
       scriptId: true,
       tradeDate: true,
-      clientId: true,
+      accountId: true,
       brokerId: true,
       quantity: true,
-      marketRate: true,
+      rate: true,
       expiryDate: true,
     });
 
-    if (!isFormValid) {
-      const errorEntries = Object.entries(errors);
-      const tradeFieldLabels: Record<string, string> = {
-        scriptId: 'Script',
-        tradeDate: 'Trade Date',
-        clientId: 'Client Account',
-        brokerId: 'Broker Account',
-        quantity: 'Quantity',
-        marketRate: 'Market Rate',
-        expiryDate: 'Expiry Date',
-      };
-      const errorList = errorEntries.map(([key, msg]) => {
-        const fieldTitle = tradeFieldLabels[key] || key;
-        return `${fieldTitle}: ${msg}`;
-      });
-
-      notify.error('Validation Error', {
-        description: errorList.length === 1 ? errorList[0] : undefined,
-        errors: errorList.length > 1 ? errorList : undefined,
-        duration: 7000,
-      });
-
-      const firstKey = errorEntries[0]?.[0] || 'trade';
+    if (Object.keys(errors).length > 0) {
+      const firstKey = Object.keys(errors)[0];
       setTimeout(() => {
-        const el = document.querySelector(`[name="${firstKey}"]`) || document.querySelector(`#${firstKey}`);
-        if (el) (el as HTMLElement).focus();
-      }, 50);
+        const el =
+          document.getElementById(`trade-field-${firstKey}`) ||
+          document.querySelector(`[name="${firstKey}"]`);
+        if (el instanceof HTMLElement) el.focus();
+      }, 40);
       return;
     }
 
-    const qtyNum = parseFloat(quantity);
+    const absQty = Math.abs(parseFloat(quantity));
     const rateNum = parseFloat(marketRate);
-
-    if (expiryDate && date) {
-      const dateErr = validateExpiryAgainstTradeDate(date, expiryDate);
-      if (dateErr) {
-        notify.error('Invalid Date Configuration', { description: dateErr });
-        return;
-      }
-    }
 
     setIsSaving(true);
     try {
       const isEdit = Boolean(initialTrade?.id);
-      const endpoint = isEdit
-        ? `/trades/${initialTrade.id}`
-        : `/trades`;
+      const endpoint = isEdit ? `/trades/${initialTrade.id}` : '/trades';
       const method = isEdit ? 'PUT' : 'POST';
 
       const res = await apiFetch(endpoint, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          tradeNumber: initialTrade?.tradeNumber || `TRD-${Date.now().toString().slice(-6)}`,
+          tradeNumber:
+            initialTrade?.tradeNumber || `TRD-${Date.now().toString().slice(-6)}`,
           tradeDate: date,
-          tradeType: tradeType,
+          tradeType,
           expiry: expiryDate || null,
           accountId: clientId,
-          brokerId: brokerId,
-          scriptId: scriptId,
-          exchangeId: exchangeId,
-          transactionType: qtyNum >= 0 ? 'BUY' : 'SELL',
-          quantity: Math.abs(qtyNum),
+          brokerId,
+          scriptId,
+          exchangeId,
+          transactionType: side,
+          quantity: absQty,
           rate: rateNum,
           marketLot: script?.lotSize || 1,
           remarks: initialTrade?.remarks || 'Manual Entry',
@@ -451,7 +447,7 @@ export function TradeFormModal({
       });
 
       if (!res.ok) {
-        const err = await res.json();
+        const err = await res.json().catch(() => ({}));
         throw new Error(err.message || 'Failed to save trade');
       }
 
@@ -464,20 +460,21 @@ export function TradeFormModal({
       }
       onSave(savedData, keepOpen);
 
-      if (!isEdit) {
-        if (keepOpen) {
-          notify.success(`Trade ${savedData.tradeNumber || ''} added successfully!`, {
-            description: 'Ready for next trade entry.',
-          });
-          setQuantity('');
-          setMarketRate('');
-          setTimeout(() => quantityInputRef.current?.focus(), 50);
-        } else {
-          notify.success(`Trade ${savedData.tradeNumber || ''} added successfully!`);
-          onClose();
-        }
+      if (!isEdit && keepOpen) {
+        notify.success(`Trade ${savedData.tradeNumber || ''} added`, {
+          description: 'Ready for next trade entry.',
+        });
+        setQuantity('');
+        setMarketRate('');
+        setTouched({});
+        setHasAttemptedSubmit(false);
+        setTimeout(() => quantityInputRef.current?.focus(), 40);
       } else {
-        notify.success(`Trade ${savedData.tradeNumber || ''} updated successfully`);
+        notify.success(
+          isEdit
+            ? `Trade ${savedData.tradeNumber || ''} updated`
+            : `Trade ${savedData.tradeNumber || ''} added`
+        );
         onClose();
       }
     } catch (err: any) {
@@ -487,7 +484,6 @@ export function TradeFormModal({
     }
   };
 
-  // Delete trade handler
   const handleDeleteTrade = async () => {
     if (!initialTrade?.id || isLocked) return;
     setIsDeleting(true);
@@ -495,11 +491,11 @@ export function TradeFormModal({
       if (onDelete) {
         await onDelete(initialTrade.id);
       } else {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/trades/${initialTrade.id}`, {
+        const res = await apiFetch(`/trades/${initialTrade.id}`, {
           method: 'DELETE',
         });
         if (!res.ok) {
-          const err = await res.json();
+          const err = await res.json().catch(() => ({}));
           throw new Error(err.message || 'Failed to delete trade');
         }
         notify.success(`Trade ${initialTrade.tradeNumber || ''} deleted`);
@@ -513,487 +509,384 @@ export function TradeFormModal({
     }
   };
 
-  const qtyNumber = parseFloat(quantity);
-  const isBuy = quantity.startsWith('-')
-    ? false
-    : !isNaN(qtyNumber)
-      ? qtyNumber >= 0
-      : initialTrade?.transactionType !== 'SELL';
-  const isExistingTrade = Boolean(initialTrade);
+  const isExisting = Boolean(initialTrade?.id);
 
-  // Toggle side (BUY <-> SELL) by inverting quantity sign
-  const handleToggleSide = (newSide: 'BUY' | 'SELL') => {
-    if (isLocked) return;
-    const currentAbs = Math.abs(parseFloat(quantity) || 0);
-    if (currentAbs === 0) {
-      setQuantity(newSide === 'BUY' ? '' : '-');
-    } else {
-      setQuantity(newSide === 'BUY' ? String(currentAbs) : String(-currentAbs));
-    }
-    handleBlur('quantity');
-  };
-
-  return (
-    <div
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150"
-    >
-      <div
-        ref={modalRef}
-        className="w-full max-w-2xl max-h-[92vh] flex flex-col p-0 overflow-hidden shadow-2xl border border-slate-200/90 bg-white rounded-2xl animate-in zoom-in-95 duration-150"
-      >
-        {/* Executive Modal Header */}
-        <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#2652C8] flex items-center justify-center shrink-0 border border-blue-100/60 shadow-2xs">
-              <ArrowUpDown className="w-4 h-4 stroke-[2.2]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900 tracking-tight leading-tight">
-                  {!initialTrade ? 'Add New Trade' : isDirty ? 'Edit Trade Details' : 'Trade Specifications'}
-                </h2>
-                {initialTrade?.tradeNumber && (
-                  <span className="text-xs font-mono font-bold text-slate-700 bg-white border border-slate-200 rounded px-2 py-0.5 shadow-2xs">
-                    #{initialTrade.tradeNumber}
-                  </span>
-                )}
-                {isLocked && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300 rounded px-2 py-0.5">
-                    <Lock className="w-3 h-3 text-amber-600" /> Locked Record
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Enter trade details, execution rates &amp; client/broker assignments
-              </p>
-            </div>
-          </div>
-          <button
+  const footer = (
+    <div className="w-full flex items-center justify-between gap-2">
+      <div>
+        {isExisting && (
+          <Button
             type="button"
-            onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
-            title="Close"
+            variant="subtle-danger"
+            size="md"
+            disabled={isLocked || isDeleting}
+            disabledReason={isLocked ? 'Settled trades cannot be deleted' : undefined}
+            onClick={() => setIsConfirmDeleteOpen(true)}
+            icon={<Trash2 className="w-3.5 h-3.5" />}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Content Body */}
-        <form
-          id="tradeForm"
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSave(e, false);
-          }}
-          className="flex-1 flex flex-col min-h-0"
-        >
-          <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-white">
-            {/* Locked Notification */}
-            {isLocked && (
-              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg flex items-center gap-3 text-amber-800 text-xs animate-in fade-in">
-                <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-                <div>
-                  <span className="font-bold">Locked Settlement Record:</span> This trade was processed by a settlement cycle and is locked against modifications or deletion.
-                </div>
-              </div>
-            )}
-
-            {/* Row 1: Script & Trade Type */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Script <span className="text-rose-500">*</span>
-                </label>
-                <div className={cn(touched.scriptId && errors.scriptId && 'rounded-lg ring-2 ring-rose-200 border-rose-400')}>
-                  <UniversalDropdown
-                    value={scriptId}
-                    options={(scripts || []).map((s) => ({
-                      value: s.id,
-                      label: `${s.shortName || s.name || s.symbol || 'Unnamed'}${s.exchange?.code ? ` (${s.exchange.code})` : ''}`,
-                      sublabel: s.fullName,
-                    }))}
-                    onChange={(val) => {
-                      setScriptId(val);
-                      handleBlur('scriptId');
-                    }}
-                    placeholder="Select Script..."
-                    disabled={isLocked}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Trade Type <span className="text-rose-500">*</span>
-                </label>
-                <UniversalDropdown
-                  value={tradeType}
-                  options={[
-                    { value: 'INTERNAL', label: 'Internal Trade' },
-                    { value: 'CARRY_FORWARD', label: 'Carry Forward' },
-                    { value: 'BACK_FORWARD', label: 'Backforward' },
-                    { value: 'SETTLEMENT', label: 'Settlement' },
-                  ]}
-                  onChange={(val) => setTradeType(val)}
-                  placeholder="Select Type..."
-                  disabled={isLocked}
-                />
-              </div>
-            </div>
-
-            {/* Row 2: Date & Expiry */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Trade Date <span className="text-rose-500">*</span>
-                </label>
-                <div className={cn(touched.tradeDate && errors.tradeDate && 'rounded-lg ring-2 ring-rose-200 border-rose-400')}>
-                  <UniversalDatePicker
-                    value={date}
-                    onChange={(newDate) => {
-                      setDate(newDate);
-                      handleBlur('tradeDate');
-                    }}
-                    placeholder="DD-MM-YY"
-                    disabled={isLocked}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Expiry Date <span className="text-rose-500">*</span>
-                </label>
-                <div className={cn(touched.expiryDate && errors.expiryDate && 'rounded-lg ring-2 ring-rose-200 border-rose-400')}>
-                  <ExpiryDropdown
-                    value={expiryDate}
-                    onChange={(newDate) => {
-                      setExpiryDate(newDate);
-                      handleBlur('expiryDate');
-                    }}
-                    tradeDate={date}
-                    disabled={isLocked}
-                    placeholder="Select Expiry..."
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Row 3: Client & Broker */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Client Account <span className="text-rose-500">*</span>
-                </label>
-                <div className={cn(touched.clientId && errors.accountId && 'rounded-lg ring-2 ring-rose-200 border-rose-400')}>
-                  <UniversalDropdown
-                    value={clientId}
-                    options={(localClients || []).map((c) => ({
-                      value: c.id,
-                      label: `${c.code ? `${c.code} - ` : ''}${c.name || 'Unnamed'}`,
-                    }))}
-                    onChange={(val) => {
-                      setClientId(val);
-                      handleBlur('clientId');
-                    }}
-                    placeholder="Select Client..."
-                    disabled={isLocked}
-                    searchable={true}
-                    stickyTopOption={!isLocked ? {
-                      value: '__add_client__',
-                      label: 'Add New Client...',
-                      sublabel: 'Create client account',
-                      icon: <Plus className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />,
-                      onClick: () => setQuickAccountType('CLIENT'),
-                    } : undefined}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Broker Account <span className="text-rose-500">*</span>
-                </label>
-                <div className={cn(touched.brokerId && !brokerId && 'rounded-lg ring-2 ring-rose-200 border-rose-400')}>
-                  <UniversalDropdown
-                    value={brokerId}
-                    options={(localBrokers || []).map((b) => ({
-                      value: b.id,
-                      label: `${b.code ? `${b.code} - ` : ''}${b.name || 'Unnamed'}`,
-                    }))}
-                    onChange={(val) => {
-                      setBrokerId(val);
-                      handleBlur('brokerId');
-                    }}
-                    placeholder="Select Broker..."
-                    disabled={isLocked}
-                    searchable={true}
-                    stickyTopOption={!isLocked ? {
-                      value: '__add_broker__',
-                      label: 'Add New Broker...',
-                      sublabel: 'Create broker account',
-                      icon: <Plus className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />,
-                      onClick: () => setQuickAccountType('BROKER'),
-                    } : undefined}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Row 4: Side & Quantity + Market Rate */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Side &amp; Quantity <span className="text-rose-500">*</span>
-                </label>
-                <div className="flex gap-2">
-                  <div className="grid grid-cols-2 p-1 bg-slate-100/90 rounded-lg border border-slate-200/90 gap-1 h-10 select-none w-36 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSide('BUY')}
-                      disabled={isLocked}
-                      className={cn(
-                        'text-xs font-bold rounded-md transition-all cursor-pointer flex items-center justify-center',
-                        isBuy
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-emerald-700 hover:bg-white/50'
-                      )}
-                    >
-                      BUY
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSide('SELL')}
-                      disabled={isLocked}
-                      className={cn(
-                        'text-xs font-bold rounded-md transition-all cursor-pointer flex items-center justify-center',
-                        !isBuy
-                          ? 'bg-rose-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-rose-700 hover:bg-white/50'
-                      )}
-                    >
-                      SELL
-                    </button>
-                  </div>
-                  <input
-                    ref={quantityInputRef}
-                    type="text"
-                    inputMode="numeric"
-                    value={quantity}
-                    onChange={(e) => {
-                      const val = e.target.value.trim();
-                      if (val === '' || val === '-' || /^-?\d+$/.test(val)) {
-                        setQuantity(val);
-                      }
-                    }}
-                    onBlur={() => handleBlur('quantity')}
-                    placeholder="Qty (use - for Sell)"
-                    disabled={isLocked}
-                    className={cn(
-                      'w-full h-10 px-3.5 text-sm font-mono font-bold rounded-lg border transition-all duration-150 outline-none',
-                      touched.quantity && errors.quantity
-                        ? 'border-rose-400 ring-2 ring-rose-100 bg-rose-50/20'
-                        : 'border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15',
-                      isLocked && 'opacity-60 bg-slate-100/50 cursor-not-allowed'
-                    )}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Market Rate <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-xs font-bold text-slate-400 select-none">
-                    {currSym}
-                  </span>
-                  <input
-                    type="number"
-                    step="0.0001"
-                    min="0"
-                    value={marketRate}
-                    onChange={(e) => setMarketRate(e.target.value)}
-                    onBlur={() => handleBlur('marketRate')}
-                    placeholder="0.00"
-                    disabled={isLocked}
-                    className={cn(
-                      'w-full h-10 pl-8 pr-3.5 text-sm font-mono font-bold rounded-lg border transition-all duration-150 outline-none',
-                      touched.marketRate && errors.rate
-                        ? 'border-rose-400 ring-2 ring-rose-100 bg-rose-50/20'
-                        : 'border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15',
-                      isLocked && 'opacity-60 bg-slate-100/50 cursor-not-allowed'
-                    )}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Canonical Security Banner */}
-            {liveSecurityName && (
-              <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200/90 rounded-xl flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-semibold text-slate-500 uppercase tracking-wider text-[10px] shrink-0">Security:</span>
-                  <span className="font-mono font-bold text-slate-900 truncate">
-                    {liveSecurityName}
-                  </span>
-                </div>
-                <span className="text-[10px] bg-blue-50 text-[#2652C8] px-2 py-0.5 rounded border border-blue-200/60 font-semibold font-sans shrink-0 ml-2">
-                  Canonical
-                </span>
-              </div>
-            )}
-
-            {/* Calculated Rate & Execution Summary */}
-            {displayMetrics && (
-              <div className="p-3.5 bg-slate-50/80 border border-slate-200/90 rounded-xl space-y-2.5 animate-in fade-in duration-150">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
-                  <span>Calculated Rates &amp; Execution</span>
-                  <span className="font-mono font-normal normal-case text-slate-400">
-                    {displayMetrics.side} • Lot: {displayMetrics.marketLot} • {displayMetrics.totalUnits.toLocaleString()} units
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div className="bg-white border border-slate-200/90 rounded-lg p-2.5 shadow-2xs">
-                    <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Client Rate</div>
-                    <div className="font-mono text-sm font-bold text-slate-900 mt-0.5">
-                      {currSym}{displayMetrics.clientRate.toFixed(2)}
-                    </div>
-                    <div className="text-[10px] font-mono text-slate-400 mt-0.5">
-                      {displayMetrics.clientBrokerage > 0 ? `+${currSym}${displayMetrics.clientBrokerage.toFixed(2)} brk` : '0 brk'}
-                    </div>
-                  </div>
-                  <div className="bg-white border border-slate-200/90 rounded-lg p-2.5 shadow-2xs">
-                    <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Broker Rate</div>
-                    <div className="font-mono text-sm font-bold text-slate-900 mt-0.5">
-                      {currSym}{displayMetrics.brokerRate.toFixed(2)}
-                    </div>
-                    <div className="text-[10px] font-mono text-slate-400 mt-0.5">
-                      {displayMetrics.brokerBrokerage > 0 ? `+${currSym}${displayMetrics.brokerBrokerage.toFixed(2)} brk` : '0 brk'}
-                    </div>
-                  </div>
-                  <div className="bg-white border border-slate-200/90 rounded-lg p-2.5 shadow-2xs">
-                    <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Total Value</div>
-                    <div className="font-mono text-sm font-bold text-[#2652C8] mt-0.5">
-                      {currSym}{netTradeValue ? netTradeValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
-                    </div>
-                    <div className="text-[10px] font-mono text-slate-400 mt-0.5">
-                      Net Trade Value
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Dynamic Footer Bar */}
-          <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-between gap-3 shrink-0 rounded-b-2xl">
-            {/* Left Action: Delete Trade (Only for existing trades) */}
-            <div>
-              {initialTrade?.id && (
-                <button
-                  type="button"
-                  onClick={() => setIsConfirmDeleteOpen(true)}
-                  disabled={isLocked || isDeleting}
-                  className={cn(
-                    'flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer',
-                    isLocked
-                      ? 'opacity-40 cursor-not-allowed bg-slate-100 border-slate-200 text-slate-400'
-                      : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200 active:scale-[0.98]'
-                  )}
-                  title={isLocked ? 'Settled trades cannot be deleted' : 'Delete this trade'}
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Delete</span>
-                </button>
-              )}
-            </div>
-
-            {/* Right Action: Cancel / Discard Changes / Save */}
-            <div className="flex items-center gap-2.5">
-              {!initialTrade ? (
-                // Add New Trade Mode: Dual Action Buttons
-                <>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="h-9 px-4 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 hover:text-slate-900 transition-all duration-150 shadow-2xs cursor-pointer active:scale-[0.98]"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSave(undefined, true)}
-                    disabled={isSaving || !isFormValid}
-                    className="h-9 px-4 text-xs font-semibold rounded-lg text-[#2652C8] bg-blue-50 hover:bg-blue-100/80 border border-blue-200 hover:-translate-y-0.5 transition-all duration-150 shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none"
-                  >
-                    {isSaving ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : null}
-                    <span>Save &amp; Add More</span>
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSaving || !isFormValid}
-                    className="h-9 px-5 text-xs font-semibold rounded-lg text-white bg-[#2652C8] hover:bg-[#1E42A8] hover:-translate-y-0.5 hover:shadow-sm transition-all duration-150 shadow-xs flex items-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none"
-                  >
-                    {isSaving ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                        <span>Saving…</span>
-                      </>
-                    ) : (
-                      'Save Trade'
-                    )}
-                  </button>
-                </>
-              ) : isDirty ? (
-                // Existing Trade with Dirty Edits
-                <>
-                  <button
-                    type="button"
-                    onClick={handleDiscardChanges}
-                    className="h-9 px-4 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 hover:text-slate-900 transition-all duration-150 shadow-2xs cursor-pointer active:scale-[0.98] flex items-center gap-1.5"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Discard</span>
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSaving || isLocked || !isFormValid}
-                    className="h-9 px-5 text-xs font-semibold rounded-lg text-white bg-[#2652C8] hover:bg-[#1E42A8] hover:-translate-y-0.5 hover:shadow-sm transition-all duration-150 shadow-xs flex items-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none"
-                  >
-                    {isSaving ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                        <span>Saving…</span>
-                      </>
-                    ) : (
-                      'Save Changes'
-                    )}
-                  </button>
-                </>
-              ) : (
-                // Existing Trade with Clean / Unchanged View
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="h-9 px-5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-all duration-150 shadow-2xs cursor-pointer active:scale-[0.98]"
-                >
-                  Close
-                </button>
-              )}
-            </div>
-          </div>
-        </form>
+            Delete
+          </Button>
+        )}
       </div>
 
-      {/* Full Client / Broker Creation Modal */}
+      <div className="flex items-center gap-2">
+        {isExisting && isDirty && !isLocked && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            onClick={handleDiscardChanges}
+            icon={<RotateCcw className="w-3.5 h-3.5" />}
+          >
+            Discard
+          </Button>
+        )}
+        <Button type="button" variant="secondary" size="md" onClick={onClose}>
+          {isExisting && !isDirty ? 'Close' : 'Cancel'}
+        </Button>
+        {!isExisting && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            loading={isSaving}
+            onClick={() => handleSave(true)}
+          >
+            Save &amp; add more
+          </Button>
+        )}
+        {!isLocked && (!isExisting || isDirty) && (
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            loading={isSaving}
+            onClick={() => handleSave(false)}
+          >
+            {isExisting ? 'Save changes' : 'Save trade'}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <Modal
+        isOpen={true}
+        onClose={onClose}
+        size="md"
+        icon={<ArrowUpDown className="w-4 h-4" />}
+        title={
+          <span className="flex items-center gap-2 flex-wrap">
+            <span>{!isExisting ? 'Add trade' : isDirty ? 'Edit trade' : 'Trade details'}</span>
+            {initialTrade?.tradeNumber && (
+              <span className="font-mono text-[12px] font-medium text-[#475569] bg-[#F1F5F9] border border-[#E2E8F0] px-1.5 py-0.5 rounded-[4px]">
+                #{initialTrade.tradeNumber}
+              </span>
+            )}
+            {isLocked && (
+              <Badge variant="flag">
+                <Lock className="w-3 h-3" />
+                Locked
+              </Badge>
+            )}
+          </span>
+        }
+        description="Enter execution details, client/broker assignment, and rate."
+        isDirty={!isLocked && isDirty && !quickAccountType}
+        preventClose={isSaving || isDeleting || Boolean(quickAccountType)}
+        onSubmit={() => {
+          if (!isLocked) handleSave(false);
+        }}
+        onSubmitAndNew={() => {
+          if (!isExisting && !isLocked) handleSave(true);
+        }}
+        footer={footer}
+      >
+        <div className="space-y-4">
+          {isLocked && (
+            <Alert variant="warning" title="Locked settlement record">
+              This trade belongs to a completed settlement cycle and cannot be modified or deleted.
+            </Alert>
+          )}
+
+          {errorSummaryItems.length > 0 && (
+            <ErrorSummary
+              errors={errorSummaryItems}
+              onJumpToField={(field) => {
+                const el = document.getElementById(`trade-field-${field}`);
+                if (el instanceof HTMLElement) el.focus();
+              }}
+            />
+          )}
+
+          {/* Script & Trade Type */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <FormField
+              label="Script"
+              required
+              error={showError('scriptId') ? errors.scriptId : undefined}
+            >
+              <UniversalDropdown
+                value={scriptId}
+                options={(scripts || []).map((s) => ({
+                  value: s.id,
+                  label: `${s.shortName || s.name || 'Unnamed'}${s.exchange?.code ? ` (${s.exchange.code})` : ''}`,
+                  sublabel: s.fullName,
+                }))}
+                onChange={(val) => {
+                  setScriptId(val);
+                  handleBlur('scriptId');
+                }}
+                placeholder="Select script…"
+                disabled={isLocked}
+              />
+            </FormField>
+
+            <FormField label="Trade type" required>
+              <UniversalDropdown
+                value={tradeType}
+                options={[
+                  { value: 'INTERNAL', label: 'Internal trade' },
+                  { value: 'CARRY_FORWARD', label: 'Carry forward' },
+                  { value: 'BACK_FORWARD', label: 'Back forward' },
+                  { value: 'SETTLEMENT', label: 'Settlement' },
+                ]}
+                onChange={(val) => setTradeType(val)}
+                placeholder="Select type…"
+                disabled={isLocked}
+                searchable={false}
+              />
+            </FormField>
+          </div>
+
+          {/* Date & Expiry */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <FormField
+              label="Trade date"
+              required
+              error={showError('tradeDate') ? errors.tradeDate : undefined}
+            >
+              <UniversalDatePicker
+                value={date}
+                onChange={(newDate) => {
+                  setDate(newDate);
+                  handleBlur('tradeDate');
+                }}
+                placeholder="DD-MM-YYYY"
+                disabled={isLocked}
+              />
+            </FormField>
+
+            <FormField
+              label="Expiry date"
+              required
+              error={showError('expiryDate') ? errors.expiryDate : undefined}
+            >
+              <ExpiryDropdown
+                value={expiryDate}
+                onChange={(newDate) => {
+                  setExpiryDate(newDate);
+                  handleBlur('expiryDate');
+                }}
+                tradeDate={date}
+                disabled={isLocked}
+                placeholder="Select expiry…"
+              />
+            </FormField>
+          </div>
+
+          {/* Client & Broker */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <FormField
+              label="Client account"
+              required
+              error={showError('accountId') ? errors.accountId : undefined}
+            >
+              <UniversalDropdown
+                value={clientId}
+                options={(localClients || []).map((c) => ({
+                  value: c.id,
+                  label: c.name || c.code || 'Unnamed',
+                  sublabel: c.code ? `Code: ${c.code}` : undefined,
+                }))}
+                onChange={(val) => {
+                  setClientId(val);
+                  handleBlur('accountId');
+                }}
+                placeholder="Select client…"
+                disabled={isLocked}
+                searchable={true}
+                stickyTopOption={
+                  !isLocked
+                    ? {
+                        value: '__add_client__',
+                        label: 'Add new client…',
+                        sublabel: 'Create client account',
+                        icon: <Plus className="w-3.5 h-3.5 text-[#2358D5] shrink-0" />,
+                        onClick: () => setQuickAccountType('CLIENT'),
+                      }
+                    : undefined
+                }
+              />
+            </FormField>
+
+            <FormField
+              label="Broker account"
+              required
+              error={showError('brokerId') ? errors.brokerId : undefined}
+            >
+              <UniversalDropdown
+                value={brokerId}
+                options={(localBrokers || []).map((b) => ({
+                  value: b.id,
+                  label: b.name || b.code || 'Unnamed',
+                  sublabel: b.code ? `Code: ${b.code}` : undefined,
+                }))}
+                onChange={(val) => {
+                  setBrokerId(val);
+                  handleBlur('brokerId');
+                }}
+                placeholder="Select broker…"
+                disabled={isLocked}
+                searchable={true}
+                stickyTopOption={
+                  !isLocked
+                    ? {
+                        value: '__add_broker__',
+                        label: 'Add new broker…',
+                        sublabel: 'Create broker account',
+                        icon: <Plus className="w-3.5 h-3.5 text-[#2358D5] shrink-0" />,
+                        onClick: () => setQuickAccountType('BROKER'),
+                      }
+                    : undefined
+                }
+              />
+            </FormField>
+          </div>
+
+          {/* Side (decoupled SegmentedControl), Quantity & Market Rate */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <FormField label="Side" required>
+              <SegmentedControl<'BUY' | 'SELL'>
+                options={[
+                  { value: 'BUY', label: 'BUY', disabled: isLocked },
+                  { value: 'SELL', label: 'SELL', disabled: isLocked },
+                ]}
+                value={side}
+                onChange={(v) => setSide(v)}
+                fullWidth
+                size="md"
+              />
+            </FormField>
+
+            <FormField
+              label="Quantity"
+              htmlFor="trade-field-quantity"
+              required
+              helperText="Positive whole lots"
+              error={showError('quantity') ? errors.quantity : undefined}
+            >
+              <Input
+                ref={quantityInputRef}
+                id="trade-field-quantity"
+                name="quantity"
+                type="text"
+                inputMode="numeric"
+                tabular
+                value={quantity}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/\D/g, '');
+                  setQuantity(val);
+                }}
+                onBlur={() => handleBlur('quantity')}
+                placeholder="e.g. 10"
+                disabled={isLocked}
+                error={showError('quantity')}
+              />
+            </FormField>
+
+            <FormField
+              label="Market rate"
+              htmlFor="trade-field-rate"
+              required
+              error={showError('rate') ? errors.rate : undefined}
+            >
+              <Input
+                id="trade-field-rate"
+                name="rate"
+                type="number"
+                step="0.0001"
+                min="0"
+                tabular
+                prefix={currSym.trim()}
+                value={marketRate}
+                onChange={(e) => setMarketRate(e.target.value)}
+                onBlur={() => handleBlur('rate')}
+                placeholder="0.00"
+                disabled={isLocked}
+                error={showError('rate')}
+              />
+            </FormField>
+          </div>
+
+          {/* Live Canonical Security Preview */}
+          {liveSecurityName && (
+            <div className="px-3 py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[8px] flex items-center justify-between gap-2 text-[12.5px]">
+              <div className="min-w-0">
+                <span className="text-[11px] text-[#64748B] block leading-tight">
+                  Canonical security name
+                </span>
+                <span className="font-medium text-[#0F172A] truncate block">
+                  {liveSecurityName}
+                </span>
+              </div>
+              <Badge variant={side === 'BUY' ? 'buy' : 'sell'} uppercase>
+                {side}
+              </Badge>
+            </div>
+          )}
+
+          {/* Calculated Execution Summary */}
+          {displayMetrics && (
+            <div className="grid grid-cols-3 gap-2.5 p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[8px] tabular-nums">
+              <div>
+                <div className="text-[11px] text-[#64748B]">Client rate</div>
+                <div className="text-[13.5px] font-semibold text-[#0F172A] mt-0.5">
+                  {formatRate(displayMetrics.clientRate, { currencyCode })}
+                </div>
+                <div className="text-[11px] text-[#64748B]">
+                  {displayMetrics.clientBrokerage > 0
+                    ? `+${formatRate(displayMetrics.clientBrokerage, { currencyCode })} brk`
+                    : 'No brokerage'}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#64748B]">Broker rate</div>
+                <div className="text-[13.5px] font-semibold text-[#0F172A] mt-0.5">
+                  {formatRate(displayMetrics.brokerRate, { currencyCode })}
+                </div>
+                <div className="text-[11px] text-[#64748B]">
+                  {displayMetrics.brokerBrokerage > 0
+                    ? `+${formatRate(displayMetrics.brokerBrokerage, { currencyCode })} brk`
+                    : 'No brokerage'}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#64748B]">Net value</div>
+                <div className="text-[13.5px] font-semibold text-[#2358D5] mt-0.5">
+                  {formatMoney(netTradeValue ?? 0, currencyCode)}
+                </div>
+                <div className="text-[11px] text-[#64748B]">
+                  Lot {formatQty(displayMetrics.marketLot)} · {formatQty(displayMetrics.totalUnits)} units
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
+
       {quickAccountType && (
         <AccountFormModal
           entityLabel={quickAccountType === 'CLIENT' ? 'Client' : 'Broker'}
@@ -1015,24 +908,22 @@ export function TradeFormModal({
         />
       )}
 
-      {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={isConfirmDeleteOpen}
-        title="Delete Trade"
+        title="Delete trade"
         message={
-          <div>
-            <p>Are you sure you want to delete trade <strong className="font-mono">{initialTrade?.tradeNumber}</strong>?</p>
-            <p className="text-xs text-slate-500 mt-2">
-              This trade will be soft-deleted and removed from live position calculations.
-            </p>
-          </div>
+          <span>
+            Delete trade{' '}
+            <strong className="font-mono">{initialTrade?.tradeNumber}</strong>? It will be
+            soft-deleted and removed from live position calculations.
+          </span>
         }
-        confirmLabel={isDeleting ? 'Deleting...' : 'Delete Trade'}
+        confirmLabel={isDeleting ? 'Deleting…' : 'Delete trade'}
         variant="danger"
         isLoading={isDeleting}
         onConfirm={handleDeleteTrade}
         onCancel={() => setIsConfirmDeleteOpen(false)}
       />
-    </div>
+    </>
   );
 }

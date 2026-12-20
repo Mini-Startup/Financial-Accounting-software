@@ -40,9 +40,10 @@ import {
   type FileImportTemplateOption,
 } from '../../lib/tradeParser/templateDetector';
 import { formatCurrencySymbol } from '@/utils/currency';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDisplayDate, getLocalISODate } from '@/utils/formatters';
 import { useTopBar } from '@/context/TopBarContext';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/cn';
 
 
@@ -88,30 +89,32 @@ export function ClosingRatePageManager({
       title: 'Closing Rates',
       actions: (
         <div className="flex items-center gap-2">
-          <UniversalTooltip content="Add a new daily closing rate">
-            <button
-              type="button"
-              onClick={() => setIsAdding(true)}
-              className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Add Closing Rate</span>
-            </button>
-          </UniversalTooltip>
           <UniversalTooltip content="Import closing rates & verify positions from CSV">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={() => {
                 const url = new URL(window.location.href);
                 url.searchParams.set('import', 'true');
                 window.history.pushState({}, '', url.toString());
                 setIsImportModalOpen(true);
               }}
-              className="h-9 px-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+              icon={<UploadCloud className="w-3.5 h-3.5 text-[#475569]" />}
             >
-              <UploadCloud className="w-3.5 h-3.5 text-blue-600" />
-              <span>Import Position File</span>
-            </button>
+              Import position file
+            </Button>
+          </UniversalTooltip>
+          <UniversalTooltip content="Add a new daily closing rate">
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => setIsAdding(true)}
+              icon={<Plus className="w-3.5 h-3.5" />}
+            >
+              Add closing rate
+            </Button>
           </UniversalTooltip>
         </div>
       ),
@@ -134,7 +137,7 @@ export function ClosingRatePageManager({
   }, [isAddParam]);
 
   // Open Position Import states
-  const [importDate, setImportDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [importDate, setImportDate] = useState<string>(() => getLocalISODate());
   const [fileName, setFileName] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [rawOpenPositionRows, setRawOpenPositionRows] = useState<OpenPositionParsedRow[]>([]);
@@ -411,15 +414,14 @@ export function ClosingRatePageManager({
 
         // ── Auto-Detect Template if AUTO is selected ──
         let activeTemplate = closingRateTemplates.find((t) => t.code === selectedTemplateCode);
+        let autoDetectedName: string | null = null;
         if (selectedTemplateCode === 'AUTO') {
           const detected = detectFileTemplate(text, closingRateTemplates);
           if (detected) {
             activeTemplate = detected;
+            autoDetectedName = detected.name;
             setSelectedTemplateCode(detected.code);
             setDetectedTemplate(detected);
-            notify.info('Template Auto-Detected', {
-              description: `Detected format: ${detected.name}`,
-            });
           } else {
             activeTemplate = closingRateTemplates[0];
             setSelectedTemplateCode(closingRateTemplates[0]?.code || 'BROKER_OPEN_POSITIONS');
@@ -432,7 +434,8 @@ export function ClosingRatePageManager({
           setFileValidationError(validation);
           setRawOpenPositionRows([]);
           setParsedItems([]);
-          notify.error(validation.isCrossFileMismatch ? 'Wrong File Uploaded' : 'Invalid Closing Rate File Format', {
+          notify.error(validation.isCrossFileMismatch ? 'Wrong file uploaded' : 'Invalid closing rate file', {
+            id: 'closing-rate-import',
             description: validation.errors[0] || 'File format does not match Open Position schema.',
             duration: 8000,
           });
@@ -443,7 +446,7 @@ export function ClosingRatePageManager({
         setFileValidationError(null);
         const rawRows = parseClosingRatesWithDynamicTemplate(text, activeTemplate);
         if (rawRows.length === 0) {
-          toast.error('No valid rows found in CSV file.');
+          toast.error('No valid rows found in CSV file.', { id: 'closing-rate-import' });
           setIsProcessing(false);
           return;
         }
@@ -451,8 +454,11 @@ export function ClosingRatePageManager({
         setRawOpenPositionRows(rawRows);
         const items = processClosingRates(rawRows, exchanges, localScripts);
         setParsedItems(items);
-        notify.success('Rates Extracted Successfully', {
-          description: `Extracted ${items.length} unique closing rates from ${rawRows.length} open position rows.`,
+        notify.success(`Extracted ${items.length} unique closing rates`, {
+          id: 'closing-rate-import',
+          description: autoDetectedName
+            ? `From ${rawRows.length} rows (${autoDetectedName}).`
+            : `From ${rawRows.length} open position rows.`,
         });
       } catch (err: any) {
         console.error(err);
@@ -661,8 +667,8 @@ export function ClosingRatePageManager({
       }
 
       const result = await res.json();
-      notify.success('Rates Imported', {
-        description: `Successfully imported ${result.importedCount} closing rates for ${importDate}!`,
+      notify.success('Rates imported', {
+        description: `Imported ${result.importedCount} closing rates for ${formatDisplayDate(importDate)}.`,
       });
       setDuplicateCheckModal(null);
       handleImportBack();
@@ -910,34 +916,26 @@ export function ClosingRatePageManager({
         >
           <div
             className={cn(
-              "flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden transition-[width,max-width,height] duration-300 ease-out",
+              "flex flex-col bg-white rounded-[12px] shadow-[0_20px_50px_rgba(15,23,42,0.18)] border border-[#E2E8F0] overflow-hidden transition-[width,max-width,height] duration-200 ease-out",
               parsedItems.length > 0
                 ? "w-[98vw] max-w-7xl h-[94vh]"
-                : "w-[580px] max-w-[95vw] h-[520px]"
+                : "w-[560px] max-w-[95vw] max-h-[90vh]"
             )}
           >
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-200/90 bg-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-[#2652C8] shadow-2xs">
-                  <FileSpreadsheet className="w-5 h-5 stroke-[2.2]" />
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] bg-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#475569]">
+                  <FileSpreadsheet className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="text-base font-extrabold tracking-tight text-slate-900 font-display">
-                      Open Position Import (Closing Rates)
-                    </h2>
-                    {parsedItems.length > 0 && (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/90 rounded-full px-2.5 py-0.5 shadow-2xs">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        Data Preserved
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  <h2 className="text-[15px] font-semibold tracking-tight text-[#0F172A]">
+                    Import closing rates
+                  </h2>
+                  <p className="text-[12px] text-[#64748B] mt-0.5">
                     {parsedItems.length > 0
-                      ? 'Review extracted closing rates, verify against settlement, and commit to ledger.'
-                      : 'Upload daily Open Position CSV file to extract closing rates & verify positions.'}
+                      ? 'Review extracted closing rates, verify against open positions, and import.'
+                      : 'Upload a daily Open Position CSV file to extract closing rates.'}
                   </p>
                 </div>
               </div>
@@ -1186,7 +1184,7 @@ export function ClosingRatePageManager({
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                     <div className="leading-relaxed">
                       <span className="font-bold">
-                        {mismatchItems.length} closing rate{mismatchItems.length === 1 ? '' : 's'} for {formatDateToDDMMYY(importDate)} already exist in DB with a different price.
+                        {mismatchItems.length} closing rate{mismatchItems.length === 1 ? '' : 's'} for {formatDisplayDate(importDate)} already exist in DB with a different price.
                       </span>{' '}
                       They are highlighted in red and kept selected to <span className="font-semibold underline">override the existing DB data</span>. Existing DB values are shown in the Reason / Details column.
                     </div>
@@ -1368,7 +1366,7 @@ export function ClosingRatePageManager({
                               <td className="py-3 px-4 font-mono font-semibold text-blue-700">{item.commodityCode}</td>
                               <td className="py-3 px-4 font-semibold text-slate-900">{item.scriptFullName || '—'}</td>
                               <td className="py-3 px-4 font-mono text-slate-800 font-bold">{item.securityName}</td>
-                              <td className="py-3 px-4 font-mono text-slate-600">{formatDateToDDMMYY(item.expiryDate) || item.delMonth || '—'}</td>
+                              <td className="py-3 px-4 tabular-nums text-[#475569]">{item.expiryDate ? formatDisplayDate(item.expiryDate) : item.delMonth || '—'}</td>
                               <td className={cn(
                                 'py-3 px-4 text-right font-mono font-bold',
                                 isMismatch ? 'text-rose-700' : 'text-slate-900'
@@ -1530,8 +1528,8 @@ export function ClosingRatePageManager({
                     <ShieldAlert className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-bold text-slate-900">Closing Rates Import Verification</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">Date: {importDate}</p>
+                    <h3 className="text-base font-semibold text-[#0F172A]">Closing rates import verification</h3>
+                    <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">Date: {formatDisplayDate(importDate)}</p>
                   </div>
                 </div>
                 <button

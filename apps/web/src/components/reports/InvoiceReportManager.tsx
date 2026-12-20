@@ -2,47 +2,45 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { notify as toast } from '@/utils/toastNotify';
-import { 
-  FileText, Search, User, Briefcase, ExternalLink, 
-  RotateCcw, ArrowUpDown, ChevronDown, CheckCircle2,
-  Calendar, Layers, Download
-} from 'lucide-react';
+import { FileText, Search, User, Briefcase, CheckCircle2, Calendar } from 'lucide-react';
 import { ReportHeader } from './ReportHeader';
 import { MarketLotFallbackAlert } from './MarketLotFallbackAlert';
 import { UniversalDropdown, type DropdownOption } from '@/components/ui/UniversalDropdown';
-import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { FilterBar } from '@/components/ui/FilterBar';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { apiFetch } from '@/utils/apiClient';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
-import { formatCurrencySymbol } from '@/utils/currency';
+import {
+  formatDisplayDate,
+  formatDisplayDateRange,
+  formatMoney,
+  formatRate,
+  formatQty,
+  formatDrCr,
+  EMPTY_PLACEHOLDER,
+} from '@/utils/formatters';
 import { cn } from '@/utils/cn';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { downloadReportPdf, type PdfExportGroup, type PdfExportKpi } from '@/lib/pdf/reportPdfGenerator';
 import { downloadReportExcel } from '@/lib/excel/reportExcelGenerator';
-import type { 
-  InvoiceReportResponse, 
-  InvoiceEntityGroup, 
-  InvoiceScriptGroup, 
-  InvoiceTradeLeg 
-} from './types';
+import type { InvoiceReportResponse, InvoiceEntityGroup } from './types';
 
 export function InvoiceReportManager() {
-  // Filters & State (with smart pre-selected defaults)
   const [entityType, setEntityType] = useState<'CLIENT' | 'BROKER'>('CLIENT');
   const [selectedEntityId, setSelectedEntityId] = useState<string>('ALL');
   const [selectedSettlementId, setSelectedSettlementId] = useState<string>('LATEST');
   const [searchTerm, setSearchTerm] = useState<string>('');
 
-  // Data states
   const [invoiceData, setInvoiceData] = useState<InvoiceReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Options
   const [settlementOptions, setSettlementOptions] = useState<DropdownOption[]>([]);
   const [entityOptions, setEntityOptions] = useState<DropdownOption[]>([
     { value: 'ALL', label: 'All Clients' },
   ]);
 
-  // Load settlements list
   useEffect(() => {
     async function loadSettlements() {
       try {
@@ -54,14 +52,12 @@ export function InvoiceReportManager() {
               { value: 'LATEST', label: `Latest (${list[0].name})` },
               ...list.map((s: any) => ({
                 value: s.id,
-                label: `${s.name} (${formatDateToDDMMYY(s.fromDate)} - ${formatDateToDDMMYY(s.toDate)})`,
+                label: `${s.name} (${formatDisplayDateRange(s.fromDate, s.toDate)})`,
               })),
             ];
             setSettlementOptions(opts);
           } else {
-            setSettlementOptions([
-              { value: 'LATEST', label: 'Live / Unsettled Trades' },
-            ]);
+            setSettlementOptions([{ value: 'LATEST', label: 'Live / Unsettled Trades' }]);
           }
         }
       } catch (err) {
@@ -71,7 +67,6 @@ export function InvoiceReportManager() {
     loadSettlements();
   }, []);
 
-  // Load counterparty accounts (Clients / Brokers)
   useEffect(() => {
     async function loadAccounts() {
       try {
@@ -79,29 +74,20 @@ export function InvoiceReportManager() {
         if (res.ok) {
           const accs = await res.json();
           if (Array.isArray(accs)) {
-            if (entityType === 'CLIENT') {
-              const clients: DropdownOption[] = [
-                { value: 'ALL', label: 'All Clients' },
-                ...accs
-                  .filter((a: any) => !a.group?.name?.toUpperCase()?.includes('BROKER'))
-                  .map((a: any) => ({
-                    value: a.id,
-                    label: `${a.code} - ${a.name}`,
-                  })),
-              ];
-              setEntityOptions(clients);
-            } else {
-              const brokers: DropdownOption[] = [
-                { value: 'ALL', label: 'All Brokers' },
-                ...accs
-                  .filter((a: any) => a.group?.name?.toUpperCase()?.includes('BROKER'))
-                  .map((a: any) => ({
-                    value: a.id,
-                    label: `${a.code} - ${a.name}`,
-                  })),
-              ];
-              setEntityOptions(brokers);
-            }
+            const isBrokerGroup = (a: any) => {
+              const g = String(a.group?.name || '').toUpperCase();
+              return g.includes('BROKER') || g.includes('CREDITOR');
+            };
+            const list = accs
+              .filter((a: any) => (entityType === 'CLIENT' ? !isBrokerGroup(a) : isBrokerGroup(a)))
+              .map((a: any) => ({
+                value: a.id,
+                label: `${a.code} — ${a.name}`,
+              }));
+            setEntityOptions([
+              { value: 'ALL', label: entityType === 'CLIENT' ? 'All Clients' : 'All Brokers' },
+              ...list,
+            ]);
           }
         }
       } catch (err) {
@@ -111,7 +97,6 @@ export function InvoiceReportManager() {
     loadAccounts();
   }, [entityType]);
 
-  // Fetch invoice report data with pre-thought defaults
   const fetchInvoiceReport = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -140,26 +125,21 @@ export function InvoiceReportManager() {
     }
   }, [entityType, selectedEntityId, selectedSettlementId]);
 
-  // Zero-click automatic initial loading
   useEffect(() => {
     fetchInvoiceReport();
   }, [fetchInvoiceReport]);
 
-  // Handle "Preview Report" in standalone viewer
   const handlePreviewReport = useCallback(() => {
     const params = new URLSearchParams();
     params.set('type', 'invoice');
     params.set('entityType', entityType);
-    if (selectedEntityId && selectedEntityId !== 'ALL') {
-      params.set('entityId', selectedEntityId);
-    }
+    if (selectedEntityId && selectedEntityId !== 'ALL') params.set('entityId', selectedEntityId);
     if (selectedSettlementId && selectedSettlementId !== 'LATEST') {
       params.set('settlementId', selectedSettlementId);
     }
     window.open(`/report-viewer?${params.toString()}`, '_blank');
   }, [entityType, selectedEntityId, selectedSettlementId]);
 
-  // Handle direct PDF export
   const handleExportPdf = useCallback(() => {
     if (!invoiceData?.invoices || invoiceData.invoices.length === 0) {
       toast.error('No invoice data available to export');
@@ -195,7 +175,9 @@ export function InvoiceReportManager() {
       { label: 'Settlement Cycle', value: invoiceData.settlementName || 'Latest' },
       {
         label: 'Total Net Settlement',
-        value: invoiceData.invoices.reduce((acc, inv) => acc + inv.netPayableOrReceivable, 0).toLocaleString('en-US', { minimumFractionDigits: 2 }),
+        value: invoiceData.invoices
+          .reduce((acc, inv) => acc + inv.netPayableOrReceivable, 0)
+          .toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
       },
     ];
 
@@ -213,8 +195,7 @@ export function InvoiceReportManager() {
     toast.success('Invoice report downloaded as PDF');
   }, [invoiceData, entityType]);
 
-  // Handle direct Excel export
-  const handleExportCsv = useCallback(() => {
+  const handleExportExcel = useCallback(() => {
     if (!invoiceData?.invoices || invoiceData.invoices.length === 0) {
       toast.error('No invoice data available to export');
       return;
@@ -248,7 +229,6 @@ export function InvoiceReportManager() {
     toast.success('Invoice report downloaded as Excel');
   }, [invoiceData, entityType]);
 
-  // Filter invoices by search term
   const filteredInvoices = useMemo(() => {
     if (!invoiceData?.invoices) return [];
     if (!searchTerm.trim()) return invoiceData.invoices;
@@ -257,323 +237,297 @@ export function InvoiceReportManager() {
     return invoiceData.invoices
       .map((inv) => {
         const matchesEntity =
-          inv.entityCode.toLowerCase().includes(q) ||
-          inv.entityName.toLowerCase().includes(q);
-
+          inv.entityCode.toLowerCase().includes(q) || inv.entityName.toLowerCase().includes(q);
         const matchingScripts = inv.scripts.filter(
           (s) =>
             s.securityName.toLowerCase().includes(q) ||
             s.exchangeCode.toLowerCase().includes(q) ||
             s.trades.some((t) => t.scripName.toLowerCase().includes(q))
         );
-
         if (matchesEntity) return inv;
-        if (matchingScripts.length > 0) {
-          return {
-            ...inv,
-            scripts: matchingScripts,
-          };
-        }
+        if (matchingScripts.length > 0) return { ...inv, scripts: matchingScripts };
         return null;
       })
       .filter(Boolean) as InvoiceEntityGroup[];
   }, [invoiceData, searchTerm]);
 
-  // Formatting helpers
-  const formatNum = (val: number | null | undefined, decimals = 2) => {
-    if (val === null || val === undefined) return '—';
-    return Number(val).toLocaleString('en-US', {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    });
-  };
-
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 w-full max-w-[1600px] mx-auto">
       <ReportHeader
-        title="Invoice Report (Futures Bill)"
-        subtitle="Bilateral settled trade invoices and futures bills grouped by client, broker, and script."
+        title="Invoice Report"
+        subtitle="Bilateral settled trade invoices and futures bills grouped by counterparty and script"
         isLoading={isLoading}
         onRefresh={fetchInvoiceReport}
         onPreviewReport={handlePreviewReport}
         onExportPdf={handleExportPdf}
-        onExportCsv={handleExportCsv}
+        onExportCsv={handleExportExcel}
         onPrint={() => window.print()}
       />
 
       <MarketLotFallbackAlert scripts={invoiceData?.lotFallbackScripts} />
 
-      {/* ── Control & Filter Toolbar ────────────────────────────────────────── */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Left: Entity Type Toggle & Entity Dropdown */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="inline-flex rounded-lg border border-slate-200 p-1 bg-slate-50 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setEntityType('CLIENT');
-                  setSelectedEntityId('ALL');
-                }}
-                className={cn(
-                  'px-3.5 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5',
-                  entityType === 'CLIENT'
-                    ? 'bg-white text-[#2652C8] shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
-                )}
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>Client Invoice</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEntityType('BROKER');
-                  setSelectedEntityId('ALL');
-                }}
-                className={cn(
-                  'px-3.5 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5',
-                  entityType === 'BROKER'
-                    ? 'bg-white text-[#2652C8] shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
-                )}
-              >
-                <Briefcase className="w-3.5 h-3.5" />
-                <span>Broker Invoice</span>
-              </button>
-            </div>
+      <FilterBar className="print:hidden">
+        <SegmentedControl
+          aria-label="Invoice entity type"
+          value={entityType}
+          onChange={(val) => {
+            setEntityType(val);
+            setSelectedEntityId('ALL');
+          }}
+          options={[
+            { value: 'CLIENT', label: 'Client', icon: <User className="w-3.5 h-3.5" /> },
+            { value: 'BROKER', label: 'Broker', icon: <Briefcase className="w-3.5 h-3.5" /> },
+          ]}
+        />
 
-            {/* Entity Selection Dropdown */}
-            <div className="w-60">
-              <UniversalDropdown
-                value={selectedEntityId}
-                options={entityOptions}
-                onChange={(val) => setSelectedEntityId(val)}
-                placeholder={entityType === 'CLIENT' ? 'Select Client' : 'Select Broker'}
-              />
-            </div>
-
-            {/* Settlement Cycle Selector */}
-            <div className="w-64">
-              <UniversalDropdown
-                value={selectedSettlementId}
-                options={settlementOptions}
-                onChange={(val) => setSelectedSettlementId(val)}
-                placeholder="Settlement Cycle"
-              />
-            </div>
-          </div>
-
-          {/* Right: Search Input */}
-          <div className="relative w-full lg:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search scrip, code, or name..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full text-xs pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-[#2652C8] focus:bg-white transition-all font-medium text-slate-900 placeholder:text-slate-400"
-            />
-          </div>
+        <div className="w-60">
+          <UniversalDropdown
+            prefix={entityType === 'CLIENT' ? 'Client' : 'Broker'}
+            value={selectedEntityId}
+            options={entityOptions}
+            onChange={(val) => setSelectedEntityId(val)}
+            placeholder={entityType === 'CLIENT' ? 'All Clients' : 'All Brokers'}
+          />
         </div>
-      </div>
 
-      {/* ── Main Invoices View ─────────────────────────────────────────────── */}
+        <div className="w-72">
+          <UniversalDropdown
+            prefix="Cycle"
+            value={selectedSettlementId}
+            options={settlementOptions}
+            onChange={(val) => setSelectedSettlementId(val)}
+            placeholder="Settlement cycle"
+          />
+        </div>
+
+        <div className="flex-1 min-w-[200px] max-w-xs ml-auto">
+          <Input
+            data-table-filter-input="true"
+            inputSize="md"
+            prefix={<Search className="w-3.5 h-3.5 text-[#64748B]" />}
+            placeholder="Filter rows…"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+      </FilterBar>
+
       {isLoading ? (
         <div className="space-y-4">
           {[0, 1].map((idx) => (
             <div
               key={idx}
-              className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-6 space-y-4"
+              className="bg-white rounded-[12px] border border-[#E2E8F0] p-5 space-y-3"
             >
-              <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                <div className="space-y-2">
-                  <Skeleton className="h-5 w-44" />
-                  <Skeleton className="h-3.5 w-28" />
+              <div className="flex items-center justify-between gap-4 border-b border-[#E2E8F0] pb-3">
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-44" />
+                  <Skeleton className="h-3 w-28" />
                 </div>
-                <Skeleton className="h-8 w-32 rounded-lg" />
+                <Skeleton className="h-7 w-40" />
               </div>
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {[0, 1, 2, 3].map((r) => (
-                  <div key={r} className="grid grid-cols-6 gap-3">
-                    <Skeleton className="h-4 col-span-2" />
-                    <Skeleton className="h-4" />
-                    <Skeleton className="h-4" />
-                    <Skeleton className="h-4" />
-                    <Skeleton className="h-4" />
-                  </div>
+                  <Skeleton key={r} className="h-8 w-full" />
                 ))}
               </div>
             </div>
           ))}
         </div>
       ) : filteredInvoices.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-3xl border border-slate-200/90 shadow-2xs space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#2652C8] mx-auto shadow-2xs">
-            <FileText className="w-6 h-6" />
-          </div>
-          <div className="text-base font-bold text-slate-900">No Settled Trades Found</div>
-          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-            No closed or settled trades matched the selected filters for this settlement period. Invoices exclusively reflect fully settled positions. Select another settlement cycle above or execute pending settlements to generate bilateral futures bills.
-          </p>
-        </div>
+        <EmptyState
+          icon={<FileText className="w-5 h-5" />}
+          title="No settled trades found"
+          description="No closed or settled trades matched the selected filters for this period. Select another settlement cycle above or execute pending settlements."
+        />
       ) : (
-        <div className="space-y-6">
-          {filteredInvoices.map((invoice) => (
-            <div
-              key={invoice.entityId}
-              className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden transition-all"
-            >
-              {/* Invoice Header (Client info & settlement period) */}
-              <div className="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#2652C8] font-bold text-xs font-mono whitespace-nowrap shrink-0 shadow-2xs">
-                    {invoice.entityCode}
-                  </span>
-                  <h3 className="text-sm font-bold text-slate-900 truncate">{invoice.entityName}</h3>
+        <div className="space-y-4">
+          {filteredInvoices.map((invoice) => {
+            const billBal = formatDrCr(invoice.netPayableOrReceivable, {
+              showSymbol: false,
+              decimals: 2,
+              side: invoice.balanceType === 'Nil' ? null : invoice.balanceType,
+            });
+            const isNegativeSigned = invoice.totalNetAmount < 0;
+
+            return (
+              <div
+                key={invoice.entityId}
+                className="bg-white rounded-[12px] border border-[#E2E8F0] overflow-hidden"
+              >
+                {/* Invoice header */}
+                <div className="px-4 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <h3 className="text-[14px] font-semibold text-[#0F172A] truncate">
+                      {invoice.entityName}
+                    </h3>
+                    <span className="font-mono text-[12px] text-[#64748B] shrink-0">
+                      {invoice.entityCode}
+                    </span>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5 text-[12px] text-[#475569] tabular-nums shrink-0">
+                    <Calendar className="w-3.5 h-3.5 text-[#64748B]" />
+                    <span>
+                      {formatDisplayDateRange(invoice.settlementFromDate, invoice.settlementToDate)}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-700 bg-white px-3 py-1.5 rounded-full border border-slate-200/80 shadow-2xs shrink-0">
-                  <Calendar className="w-3.5 h-3.5 text-[#2652C8]" />
-                  <span>Futures Bill From : {invoice.settlementFromDate} to {invoice.settlementToDate}</span>
-                </div>
-              </div>
+                {/* Data table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13px] border-collapse">
+                    <thead>
+                      <tr className="bg-[#F8FAFC] border-b border-[#CBD5E1] text-[#475569] font-semibold uppercase text-[11px] tracking-[0.04em] select-none whitespace-nowrap">
+                        <th className="py-2.5 px-4 text-left">Exchange</th>
+                        <th className="py-2.5 px-3 text-left">Expiry</th>
+                        <th className="py-2.5 px-3 text-left">Scrip</th>
+                        <th className="py-2.5 px-3 text-center w-14">Flag</th>
+                        <th className="py-2.5 px-3 text-left">Date</th>
+                        <th className="py-2.5 px-3 text-right text-[#067647]">Buy Qty</th>
+                        <th className="py-2.5 px-3 text-right text-[#B42318]">Sell Qty</th>
+                        <th className="py-2.5 px-3 text-right">Net Rate</th>
+                        <th className="py-2.5 px-4 text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {invoice.scripts.map((scriptGroup) => (
+                        <React.Fragment key={scriptGroup.securityName}>
+                          {scriptGroup.trades.map((trade, idx) => (
+                            <tr key={trade.id || idx} className="hover:bg-[#F1F5F9]/60 transition-colors">
+                              <td className="py-2 px-4 font-mono text-[12px] text-[#475569]">
+                                {trade.exchangeCode}
+                              </td>
+                              <td className="py-2 px-3 tabular-nums text-[#475569] whitespace-nowrap">
+                                {formatDisplayDate(trade.expiryFormatted)}
+                              </td>
+                              <td className="py-2 px-3 font-medium text-[#0F172A]">
+                                {trade.scripName}
+                              </td>
+                              <td className="py-2 px-3 text-center">
+                                {trade.tradeTypeFlag === 'B' ? (
+                                  <Badge variant="flag">BF</Badge>
+                                ) : trade.tradeTypeFlag === 'C' ? (
+                                  <Badge variant="flag">CF</Badge>
+                                ) : (
+                                  <span className="text-[#CBD5E1]">{EMPTY_PLACEHOLDER}</span>
+                                )}
+                              </td>
+                              <td className="py-2 px-3 tabular-nums text-[#475569] whitespace-nowrap">
+                                {formatDisplayDate(trade.tradeDateFormatted)}
+                              </td>
+                              <td className="py-2 px-3 text-right tabular-nums font-medium text-[#067647]">
+                                {trade.buyQty !== null ? formatQty(trade.buyQty) : EMPTY_PLACEHOLDER}
+                              </td>
+                              <td className="py-2 px-3 text-right tabular-nums font-medium text-[#B42318]">
+                                {trade.sellQty !== null ? formatQty(trade.sellQty) : EMPTY_PLACEHOLDER}
+                              </td>
+                              <td className="py-2 px-3 text-right tabular-nums text-[#0F172A]">
+                                {formatRate(trade.netRate, { minDecimals: 2, maxDecimals: 4, showSymbol: false })}
+                              </td>
+                              <td
+                                className={cn(
+                                  'py-2 px-4 text-right tabular-nums font-medium',
+                                  trade.amount < 0 ? 'text-[#B42318]' : 'text-[#0F172A]'
+                                )}
+                              >
+                                {formatMoney(trade.amount, null, { showSymbol: false, decimals: 2 })}
+                              </td>
+                            </tr>
+                          ))}
 
-              {/* Data Table: Script-by-Script Breakdown */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50/95 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px] tracking-wider select-none">
-                      <th className="py-2.5 px-4 text-left">Exchange</th>
-                      <th className="py-2.5 px-4 text-left">Exp. Date</th>
-                      <th className="py-2.5 px-4 text-left">Scrip</th>
-                      <th className="py-2.5 px-4 text-center w-12">Flag</th>
-                      <th className="py-2.5 px-4 text-left">Date</th>
-                      <th className="py-2.5 px-4 text-right font-mono text-emerald-700">Quantity Buy</th>
-                      <th className="py-2.5 px-4 text-right font-mono text-rose-700">Quantity Sell</th>
-                      <th className="py-2.5 px-4 text-right font-mono">Net Rate</th>
-                      <th className="py-2.5 px-4 text-right font-mono">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {invoice.scripts.map((scriptGroup) => (
-                      <React.Fragment key={scriptGroup.securityName}>
-                        {/* Trade Legs for this Script */}
-                        {scriptGroup.trades.map((trade, idx) => (
-                          <tr key={trade.id || idx} className="hover:bg-slate-50/70 transition-colors">
-                            <td className="py-2 px-4 font-mono font-medium text-slate-600">
-                              {trade.exchangeCode}
+                          {/* Script subtotal row — full-width border, NO single-cell colored underline */}
+                          <tr className="bg-[#F8FAFC] border-t border-b border-[#CBD5E1] font-semibold text-[#0F172A]">
+                            <td className="py-2 px-4 font-mono text-[12px] text-[#475569]">
+                              {scriptGroup.exchangeCode}
                             </td>
-                            <td className="py-2 px-4 font-mono text-slate-600">
-                              {trade.expiryFormatted}
-                            </td>
-                            <td className="py-2 px-4 font-bold text-slate-900 font-mono">
-                              {trade.scripName}
-                            </td>
-                            <td className="py-2 px-4 text-center">
-                              {trade.tradeTypeFlag === 'B' ? (
-                                <span className="inline-block px-2 py-0.5 bg-blue-100 text-blue-700 font-mono font-bold text-[10px] rounded-full border border-blue-200" title="Back Forwarded Trade">
-                                  BF
-                                </span>
-                              ) : trade.tradeTypeFlag === 'C' ? (
-                                <span className="inline-block px-2 py-0.5 bg-amber-100 text-amber-700 font-mono font-bold text-[10px] rounded-full border border-amber-200" title="Carry Forwarded Trade">
-                                  CF
-                                </span>
+                            <td className="py-2 px-3" colSpan={2}>
+                              {/* Fix B13: guard Net = zero badge strictly on isNetZero */}
+                              {scriptGroup.isNetZero ? (
+                                <Badge variant="success">
+                                  <CheckCircle2 className="w-3 h-3 mr-1" />
+                                  Net = 0
+                                </Badge>
                               ) : (
-                                <span className="text-slate-300 font-mono">-</span>
+                                <Badge variant="neutral">
+                                  Net {formatQty(scriptGroup.totalBuyQty - scriptGroup.totalSellQty, { showPlus: true })}
+                                </Badge>
                               )}
                             </td>
-                            <td className="py-2 px-4 font-mono text-slate-600">
-                              {trade.tradeDateFormatted}
+                            <td className="py-2 px-3 text-center text-[#94A3B8] text-[11px]">
+                              Subtotal
                             </td>
-                            <td className="py-2 px-4 text-right font-mono font-semibold text-emerald-700">
-                              {trade.buyQty !== null ? formatNum(trade.buyQty, 0) : '—'}
+                            <td className="py-2 px-3" />
+                            <td className="py-2 px-3 text-right tabular-nums text-[#067647]">
+                              {formatQty(scriptGroup.totalBuyQty)}
                             </td>
-                            <td className="py-2 px-4 text-right font-mono font-semibold text-rose-700">
-                              {trade.sellQty !== null ? formatNum(trade.sellQty, 0) : '—'}
+                            <td className="py-2 px-3 text-right tabular-nums text-[#B42318]">
+                              {formatQty(scriptGroup.totalSellQty)}
                             </td>
-                            <td className="py-2 px-4 text-right font-mono text-slate-800">
-                              {formatNum(trade.netRate, 4)}
-                            </td>
-                            <td className={cn(
-                              "py-2 px-4 text-right font-mono font-bold",
-                              trade.amount < 0 ? "text-rose-600" : "text-emerald-700"
-                            )}>
-                              {formatNum(trade.amount, 4)}
+                            <td className="py-2 px-3" />
+                            <td
+                              className={cn(
+                                'py-2 px-4 text-right tabular-nums font-semibold',
+                                scriptGroup.netAmount < 0 ? 'text-[#B42318]' : 'text-[#0F172A]'
+                              )}
+                            >
+                              {formatMoney(scriptGroup.netAmount, null, {
+                                showSymbol: false,
+                                decimals: 2,
+                              })}
                             </td>
                           </tr>
-                        ))}
-
-                        {/* Script Summary Subtotal Row */}
-                        <tr className="bg-slate-50/90 font-bold border-t border-b border-slate-200 text-slate-900">
-                          <td className="py-2.5 px-4 font-mono text-slate-600">
-                            {scriptGroup.exchangeCode}
-                          </td>
-                          <td className="py-2.5 px-4" colSpan={2}>
-                            <div className="flex items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-emerald-100/70 text-emerald-800 border border-emerald-300/80">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                Net = zero
-                              </span>
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-4 text-center align-middle">
-                            <span className="inline-flex items-center justify-center font-mono font-bold text-slate-400 leading-none">
-                              ***
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-4"></td>
-                          <td className="py-2.5 px-4 text-right font-mono font-bold text-emerald-800">
-                            {formatNum(scriptGroup.totalBuyQty, 0)}
-                          </td>
-                          <td className="py-2.5 px-4 text-right font-mono font-bold text-rose-800">
-                            {formatNum(scriptGroup.totalSellQty, 0)}
-                          </td>
-                          <td className="py-2.5 px-4"></td>
-                          <td className={cn(
-                            "py-2.5 px-4 text-right font-mono font-extrabold text-sm border-b-2",
-                            scriptGroup.netAmount < 0 
-                              ? "text-rose-700 border-rose-300" 
-                              : "text-emerald-700 border-emerald-300"
-                          )}>
-                            {formatNum(scriptGroup.netAmount, 4)}
-                          </td>
-                        </tr>
-                      </React.Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Invoice Footer / Summary Card */}
-              <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="text-xs text-slate-500 font-medium">
-                  Total {invoice.scripts.length} settled script position(s) in this futures bill.
+                        </React.Fragment>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
 
-                <div className="flex items-center gap-6">
-                  <div className="text-right">
-                    <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Quantity</div>
-                    <div className="text-xs font-mono font-bold text-slate-900 mt-0.5">
-                      Buy: {formatNum(invoice.totalBuyQty, 0)} | Sell: {formatNum(invoice.totalSellQty, 0)}
-                    </div>
+                {/* Flat summary footer with neutral Dr/Cr suffix */}
+                <div className="px-4 py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-[12px] text-[#64748B]">
+                    <span className="tabular-nums font-medium text-[#0F172A]">
+                      {invoice.scripts.length}
+                    </span>{' '}
+                    script{invoice.scripts.length === 1 ? '' : 's'} in bill
                   </div>
 
-                  <div className="text-right pl-6 border-l border-slate-200">
-                    <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      {invoice.balanceType === 'Dr' ? 'Net Receivable (Dr.)' : 'Net Payable (Cr.)'}
+                  <div className="flex items-center gap-6 tabular-nums">
+                    <div className="text-right">
+                      <div className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.04em]">
+                        Total Qty
+                      </div>
+                      <div className="text-[13px] font-medium text-[#0F172A]">
+                        <span className="text-[#067647]">Buy {formatQty(invoice.totalBuyQty)}</span>
+                        <span className="text-[#CBD5E1] mx-1.5">·</span>
+                        <span className="text-[#B42318]">Sell {formatQty(invoice.totalSellQty)}</span>
+                      </div>
                     </div>
-                    <div className={cn(
-                      "text-base font-mono font-extrabold mt-0.5",
-                      invoice.balanceType === 'Dr' ? "text-emerald-700" : "text-rose-700"
-                    )}>
-                      {formatNum(invoice.netPayableOrReceivable, 4)} {invoice.balanceType}
+
+                    <div className="text-right pl-6 border-l border-[#E2E8F0]">
+                      <div className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.04em]">
+                        {invoice.balanceType === 'Dr'
+                          ? 'Net Receivable'
+                          : invoice.balanceType === 'Cr'
+                          ? 'Net Payable'
+                          : 'Net Balance'}
+                      </div>
+                      <div className="text-[15px] font-semibold mt-0.5 inline-flex items-baseline gap-1.5">
+                        <span className={cn(isNegativeSigned ? 'text-[#B42318]' : 'text-[#0F172A]')}>
+                          {billBal.amount}
+                        </span>
+                        {billBal.side && (
+                          <span className="text-[12px] font-medium text-[#64748B]">
+                            {billBal.side}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

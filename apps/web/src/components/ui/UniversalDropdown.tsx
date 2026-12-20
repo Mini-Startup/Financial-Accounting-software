@@ -31,6 +31,7 @@ export interface UniversalDropdownProps {
   disabled?: boolean;
   loading?: boolean;
   clearable?: boolean;
+  prefix?: React.ReactNode;
   stickyTopOption?: StickyTopOption;
   onAddClick?: () => void;
   addLabel?: string;
@@ -121,6 +122,7 @@ export function UniversalDropdown({
   disabled = false,
   loading = false,
   clearable = false,
+  prefix,
   stickyTopOption,
   onAddClick,
   addLabel = 'Add New',
@@ -231,7 +233,7 @@ export function UniversalDropdown({
     const spaceAbove = rect.top;
     const openUpward = spaceBelow < menuEstimatedHeight && spaceAbove > spaceBelow;
 
-    const minWidth = Math.max(rect.width, 180);
+    const minWidth = Math.max(rect.width, 140);
     const maxWidth = Math.max(minWidth, Math.min(440, window.innerWidth - 24));
     let left = rect.left;
     if (left + minWidth > window.innerWidth - 12) {
@@ -392,18 +394,18 @@ export function UniversalDropdown({
     >
       <div
         className={cn(
-          'w-full min-h-9.5 px-2.5 py-1 rounded-lg text-xs text-slate-800',
-          'flex items-center justify-between gap-1.5 transition-all duration-150 select-none',
+          'w-full h-[36px] min-w-[140px] px-2.5 rounded-[8px] text-[13px] text-[#0F172A]',
+          'flex items-center justify-between gap-1.5 transition-colors duration-150 select-none',
           searchable ? 'cursor-text' : 'cursor-pointer',
           variant === 'seamless'
             ? cn(
-                'border border-transparent bg-slate-50/70 hover:bg-slate-100/90 hover:border-slate-300 shadow-none',
-                isOpen && 'border-[#2652C8] ring-2 ring-blue-100 bg-white shadow-2xs'
+                'border border-transparent bg-[#F8FAFC] hover:bg-[#F1F5F9] hover:border-[#CBD5E1]',
+                isOpen && 'border-[#2358D5] ring-2 ring-[#2358D5]/25 bg-white'
               )
             : cn(
-                'bg-white border border-slate-300 shadow-2xs',
-                isOpen && 'border-blue-500 ring-2 ring-blue-100',
-                !disabled && 'hover:border-slate-400'
+                'bg-white border border-[#CBD5E1]',
+                isOpen && 'border-[#2358D5] ring-2 ring-[#2358D5]/25',
+                !disabled && 'hover:border-[#94A3B8]'
               ),
           triggerClassName
         )}
@@ -420,6 +422,13 @@ export function UniversalDropdown({
           }
         }}
       >
+        {/* Optional Prefix */}
+        {prefix !== undefined && (
+          <span className="text-[12px] text-[#64748B] shrink-0 inline-flex items-center select-none">
+            {prefix}
+          </span>
+        )}
+
         {/* Main Typable Search / Display Input or static label */}
         {loading ? (
           <div className="flex items-center gap-2 text-slate-400 select-none truncate">
@@ -489,7 +498,7 @@ export function UniversalDropdown({
             <ChevronDown
               className={cn(
                 'w-4 h-4 transition-transform duration-200',
-                isOpen ? 'rotate-180 text-blue-600' : 'text-slate-400'
+                isOpen ? 'rotate-180 text-[#2358D5]' : 'text-[#64748B]'
               )}
             />
           </button>
@@ -573,9 +582,9 @@ export function UniversalDropdown({
                       onMouseEnter={() => setHighlightedIndex(idx)}
                       className={cn(
                         'px-3 py-2 text-xs flex items-center justify-between cursor-pointer select-none transition-colors',
-                        isSelected && 'bg-blue-50 text-blue-700 font-semibold',
-                        !isSelected && isHighlighted && 'bg-slate-100 text-slate-900',
-                        !isSelected && !isHighlighted && 'text-slate-700 hover:bg-slate-50'
+                        isSelected && 'bg-[#EAF0FD] text-[#2358D5] font-semibold',
+                        !isSelected && isHighlighted && 'bg-[#F1F5F9] text-[#0F172A]',
+                        !isSelected && !isHighlighted && 'text-[#334155] hover:bg-[#F8FAFC]'
                       )}
                     >
                       <div className="flex flex-col min-w-0 flex-1 mr-2">
@@ -589,7 +598,7 @@ export function UniversalDropdown({
                         )}
                       </div>
                       {isSelected && (
-                        <Check className="w-3.5 h-3.5 text-blue-600 shrink-0 stroke-[2.5]" />
+                        <Check className="w-3.5 h-3.5 text-[#2358D5] shrink-0 stroke-[2.5]" />
                       )}
                     </div>
                   );

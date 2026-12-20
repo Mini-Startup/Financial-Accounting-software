@@ -1,11 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
-import { X, Building2 } from 'lucide-react';
-import { notify as toast } from '@/utils/toastNotify';
-import { useScrollLock } from '../../hooks/useScrollLock';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { FormField } from '@/components/ui/FormField';
+import { notify } from '@/utils/toastNotify';
+import { apiFetch } from '@/utils/apiClient';
+import { maskCode, validateCode } from '@/utils/validators';
 
 export function ExchangeFormModal({
   initialData,
@@ -16,39 +19,56 @@ export function ExchangeFormModal({
   onClose: () => void;
   onSuccess?: (saved?: any) => void;
 }) {
-  useScrollLock(true);
   const router = useRouter();
-  const modalRef = useOutsideClickClose<HTMLDivElement>(onClose);
-  const [formData, setFormData] = useState({
+  const codeInputRef = useRef<HTMLInputElement>(null);
+
+  const [baseline, setBaseline] = useState({
     code: initialData?.code || '',
     name: initialData?.name || initialData?.code || '',
   });
+  const [formData, setFormData] = useState(baseline);
+  const [touched, setTouched] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (initialData) {
-      setFormData({
+      const next = {
         code: initialData.code || '',
         name: initialData.name || initialData.code || '',
-      });
+      };
+      setFormData(next);
+      setBaseline(next);
     }
   }, [initialData]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const isDirty = useMemo(
+    () => formData.code !== baseline.code || formData.name !== baseline.name,
+    [formData, baseline]
+  );
+
+  const codeCheck = useMemo(() => validateCode(formData.code), [formData.code]);
+  const codeError = touched && !codeCheck.isValid ? codeCheck.error || null : null;
+
+  const isEditing = Boolean(initialData?.id);
+
+  const handleSubmit = async (saveAndAddMore = false) => {
+    if (isSubmitting) return;
+    setTouched(true);
+    if (!codeCheck.isValid) {
+      codeInputRef.current?.focus();
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const url = initialData?.id
-        ? `${process.env.NEXT_PUBLIC_API_URL}/exchanges/${initialData.id}`
-        : `${process.env.NEXT_PUBLIC_API_URL}/exchanges`;
-
+      const url = initialData?.id ? `/exchanges/${initialData.id}` : '/exchanges';
       const payload = {
         code: formData.code.trim().toUpperCase(),
         name: formData.name.trim() || formData.code.trim().toUpperCase(),
         isActive: true,
       };
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: initialData?.id ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -56,122 +76,111 @@ export function ExchangeFormModal({
 
       if (res.ok) {
         const saved = await res.json();
-        toast.success(initialData?.id ? 'Exchange updated' : `Exchange '${payload.code}' created successfully`);
+        notify.success(
+          initialData?.id
+            ? 'Exchange updated'
+            : `Exchange '${payload.code}' created`
+        );
         if (onSuccess) {
           onSuccess(saved);
         } else {
           router.refresh();
         }
 
-        if (initialData?.id) {
+        if (isEditing || !saveAndAddMore) {
           onClose();
         } else {
-          setFormData({
-            code: '',
-            name: '',
-          });
+          const empty = { code: '', name: '' };
+          setFormData(empty);
+          setBaseline(empty);
+          setTouched(false);
+          setTimeout(() => codeInputRef.current?.focus(), 40);
         }
       } else {
-        const err = await res.json();
-        toast.error(err.message || 'Save failed.');
+        const err = await res.json().catch(() => ({}));
+        notify.error(err.message || 'Failed to save exchange');
       }
     } catch (err: any) {
-      console.error(err);
-      toast.error('Save failed: ' + (err.message || 'Network error'));
+      notify.error(err.message || 'Network error while saving exchange');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleChange = (e: any) => {
-    setFormData((prev: any) => ({ ...prev, [e.target.name]: e.target.value }));
-  };
-
   return (
-    <div
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-100000 flex items-center justify-center p-4 sm:p-6 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150"
-    >
-      <div
-        ref={modalRef}
-        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-lg flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
-      >
-        {/* Clean Modal Header — No redundant badge */}
-        <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#2652C8] flex items-center justify-center shrink-0 border border-blue-100/60 shadow-2xs">
-              <Building2 className="w-4 h-4 stroke-[2]" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 tracking-tight leading-tight">
-                {initialData?.id ? 'Edit Exchange' : 'Create New Exchange'}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">Market exchange definition (e.g. SGX, NSE, DGCX)</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
-            title="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <form id="exchangeForm" onSubmit={handleSubmit} className="flex-1 flex flex-col">
-          <div className="p-5 space-y-3.5 bg-white">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                Exchange Code <span className="text-rose-500">*</span>
-              </label>
-              <input
-                required
-                autoFocus
-                name="code"
-                value={formData.code}
-                onChange={handleChange}
-                placeholder="e.g. SGX"
-                className="w-36 h-9 px-3 text-xs uppercase font-mono font-bold rounded-lg border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15 outline-none transition-all"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                Exchange Full Name
-              </label>
-              <input
-                name="name"
-                value={formData.name}
-                onChange={handleChange}
-                placeholder="e.g. Singapore Exchange"
-                className="w-full h-9 px-3 text-xs rounded-lg border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:border-[#2652C8] focus:ring-2 focus:ring-[#2652C8]/15 outline-none transition-all"
-              />
-            </div>
-          </div>
-
-          {/* Unified Modal Footer */}
-          <div className="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-end gap-3 shrink-0 rounded-b-2xl">
-            <button
+    <Modal
+      isOpen
+      onClose={onClose}
+      size="sm"
+      isDirty={isDirty}
+      preventClose={isSubmitting}
+      onSubmit={() => handleSubmit(false)}
+      onSubmitAndNew={!isEditing ? () => handleSubmit(true) : undefined}
+      initialFocusRef={codeInputRef}
+      title={isEditing ? 'Edit exchange' : 'New exchange'}
+      description="Market exchange code and display name (e.g. SGX, NSE, DGCX)"
+      footer={
+        <div className="flex items-center justify-end gap-2 w-full">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
+            Cancel
+          </Button>
+          {!isEditing && (
+            <Button
               type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="h-9 px-4 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 hover:text-slate-900 transition-colors shadow-2xs cursor-pointer"
+              variant="secondary"
+              onClick={() => handleSubmit(true)}
+              loading={isSubmitting}
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="exchangeForm"
-              disabled={isSubmitting || !formData.code.trim()}
-              className="h-9 px-5 text-xs font-semibold rounded-lg text-white bg-[#2652C8] hover:bg-[#1E42A8] transition-colors shadow-xs flex items-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              {isSubmitting ? 'Saving...' : initialData?.id ? 'Update Exchange' : 'Save Exchange'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+              Save &amp; Add Another
+            </Button>
+          )}
+          <Button
+            type="submit"
+            form="exchangeModalForm"
+            variant="primary"
+            loading={isSubmitting}
+            loadingText="Saving…"
+          >
+            {isEditing ? 'Update exchange' : 'Save exchange'}
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id="exchangeModalForm"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSubmit(false);
+        }}
+        className="space-y-4"
+      >
+        <FormField label="Exchange code" htmlFor="ex-code" required error={codeError}>
+          <Input
+            ref={codeInputRef}
+            id="ex-code"
+            name="code"
+            mono
+            value={formData.code}
+            error={Boolean(codeError)}
+            onChange={(e) =>
+              setFormData((prev) => ({ ...prev, code: maskCode(e.target.value) }))
+            }
+            onBlur={() => setTouched(true)}
+            placeholder="SGX"
+          />
+        </FormField>
+
+        <FormField label="Full name" htmlFor="ex-name">
+          <Input
+            id="ex-name"
+            name="name"
+            value={formData.name}
+            onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
+            placeholder="Singapore Exchange"
+          />
+        </FormField>
+      </form>
+    </Modal>
   );
 }

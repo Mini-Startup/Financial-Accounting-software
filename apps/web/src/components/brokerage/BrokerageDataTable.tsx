@@ -5,16 +5,18 @@ import { notify as toast } from '@/utils/toastNotify';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TableToolbar } from '@/components/ui/TableToolbar';
 import { CustomCheckbox } from '@/components/ui/CustomCheckbox';
-import { FindAndReplace } from '@/components/ui/FindAndReplace';
+import { ActionMenu } from '@/components/ui/ActionMenu';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
+import { formatMoney, formatRate } from '@/utils/formatters';
 import {
   sortRecords,
   filterRecordsWithAdvanced,
-  replaceValueInRecords,
   type SortDirection,
   type AdvancedCondition,
 } from '@/utils/tableFilter';
-import { ChevronUp, ChevronDown, ChevronsUpDown, Trash2, Edit } from 'lucide-react';
-import { formatCurrencySymbol } from '@/utils/currency';
+import { ChevronUp, ChevronDown, ChevronsUpDown, Trash2, Edit, Percent } from 'lucide-react';
 import { apiFetch } from '@/utils/apiClient';
 import { cn } from '@/utils/cn';
 import { BrokerageFormModal } from './BrokerageFormModal';
@@ -38,7 +40,11 @@ export function BrokerageDataTable({
   scripts?: any[];
 }) {
   const router = useRouter();
-  const [brokeragesList, setBrokeragesList] = useState<any[]>(initialBrokerages);
+  const {
+    items: brokeragesList,
+    removeEntity,
+    syncWithServer,
+  } = useOptimisticEntityList<any>(initialBrokerages);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [editingRule, setEditingRule] = useState<any | null>(null);
@@ -46,33 +52,17 @@ export function BrokerageDataTable({
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isConfirmBulkOpen, setIsConfirmBulkOpen] = useState(false);
 
-  // Search, Sort, Pagination
   const [searchQuery, setSearchQuery] = useState('');
   const [searchColumn, setSearchColumn] = useState('ALL');
   const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
-  const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false);
   const [sortKey, setSortKey] = useState<string | null>('account.name');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
   useEffect(() => {
-    setBrokeragesList(initialBrokerages);
-  }, [initialBrokerages]);
-
-  /* Find & Replace disabled outside import flows
-  // Global Ctrl+F / Cmd+F keyboard shortcut to toggle Find & Replace
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
-        e.preventDefault();
-        setIsFindReplaceOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-  */
+    syncWithServer(initialBrokerages);
+  }, [initialBrokerages, syncWithServer]);
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -142,14 +132,16 @@ export function BrokerageDataTable({
         body: JSON.stringify({ ids }),
       });
       if (res.ok) {
-        toast.success(`${ids.length} brokerage rules deleted successfully`);
+        ids.forEach((id) => removeEntity(id));
+        toast.success(`${ids.length} brokerage rules deleted`);
       } else {
-        // Fallback to Promise.all
+        // Fallback to per-id delete
         let successCount = 0;
         let lastErrorMessage = '';
         for (const id of ids) {
           const deleteRes = await apiFetch(`/brokerages/${id}`, { method: 'DELETE' });
           if (deleteRes.ok) {
+            removeEntity(id);
             successCount++;
           } else {
             const err = await deleteRes.json().catch(() => ({}));
@@ -173,21 +165,6 @@ export function BrokerageDataTable({
     }
   };
 
-  const handleReplaceOne = (rowIndex: number, columnKey: string, newValue: string) => {
-    const target = paginatedBrokerages[rowIndex];
-    if (!target) return;
-    setBrokeragesList((prev) =>
-      prev.map((b) => (b.id === target.id ? { ...b, [columnKey]: newValue } : b))
-    );
-    toast.success(`Updated ${columnKey}`);
-  };
-
-  const handleReplaceAll = (columnKey: string, findVal: string, replaceVal: string) => {
-    const { updatedRecords, count } = replaceValueInRecords(brokeragesList, columnKey, findVal, replaceVal, true);
-    setBrokeragesList(updatedRecords);
-    toast.success(`Replaced ${count} occurrences in ${columnKey}`);
-  };
-
   const confirmDelete = async () => {
     if (!deleteTargetId) return;
     setIsDeleting(true);
@@ -196,7 +173,8 @@ export function BrokerageDataTable({
         method: 'DELETE',
       });
       if (res.ok) {
-        toast.success('Brokerage rule deleted successfully');
+        removeEntity(deleteTargetId);
+        toast.success('Brokerage rule deleted');
         setDeleteTargetId(null);
         router.refresh();
       } else {
@@ -204,7 +182,6 @@ export function BrokerageDataTable({
         throw new Error(err.message || 'Failed to delete brokerage rule');
       }
     } catch (e: any) {
-      console.error(e);
       toast.error(e.message || 'Failed to delete right now.');
     } finally {
       setIsDeleting(false);
@@ -213,7 +190,7 @@ export function BrokerageDataTable({
 
   return (
     <>
-      <div className="space-y-2">
+      <div className="border border-[#E2E8F0] rounded-[12px] bg-white overflow-hidden relative">
         <TableToolbar
           tableName="Brokerage"
           records={brokeragesList}
@@ -222,7 +199,7 @@ export function BrokerageDataTable({
             setSearchQuery(q);
             setCurrentPage(1);
           }}
-          searchPlaceholder="Search brokerage rules..."
+          searchPlaceholder="Filter rows…"
           columns={BROKERAGE_COLUMNS}
           searchColumn={searchColumn}
           onSearchColumnChange={(col) => {
@@ -234,9 +211,6 @@ export function BrokerageDataTable({
             setAdvancedConditions(conds);
             setCurrentPage(1);
           }}
-          /* showFindReplaceButton={true}
-          isFindReplaceOpen={isFindReplaceOpen}
-          onToggleFindReplace={() => setIsFindReplaceOpen(!isFindReplaceOpen)} */
           selectedCount={selectedIds.size}
           onBulkDelete={handleBulkDelete}
           onClearSelection={() => setSelectedIds(new Set())}
@@ -247,196 +221,176 @@ export function BrokerageDataTable({
           onPageChange={setCurrentPage}
           onPageSizeChange={setPageSize}
           pageSizeOptions={[25, 50, 100, 200, { value: 999999, label: 'All' }]}
+          className="border-0 rounded-t-[12px] border-b border-[#E2E8F0]"
         />
 
-        {/* Find & Replace disabled outside import flows
-        {isFindReplaceOpen && (
-          <FindAndReplace
-            data={paginatedBrokerages}
-            columns={BROKERAGE_COLUMNS}
-            onReplaceOne={handleReplaceOne}
-            onReplaceAll={handleReplaceAll}
-            onClose={() => setIsFindReplaceOpen(false)}
-          />
-        )} */}
-
-        <div className="card shadow-xs border border-slate-200 rounded-xl bg-white p-0 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700 select-none">
+        <div className="overflow-x-auto max-h-[calc(100vh-260px)]">
+          <table className="data-table w-full text-[13px]">
+            <thead className="sticky top-0 z-10 bg-[#F8FAFC] border-b border-[#CBD5E1] select-none">
+              <tr>
+                <th style={{ width: '40px' }} className="text-center px-4 py-2.5">
+                  <CustomCheckbox
+                    aria-label="Select all visible rules"
+                    checked={isAllVisibleSelected}
+                    onChange={handleToggleSelectAll}
+                  />
+                </th>
+                <th
+                  onClick={() => handleSort('account.name')}
+                  className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-[#475569]"
+                >
+                  <div className="flex items-center gap-1">
+                    <span>Account</span>
+                    {sortKey === 'account.name' ? (
+                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
+                    ) : (
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    )}
+                  </div>
+                </th>
+                <th
+                  onClick={() => handleSort('appliesTo')}
+                  className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-[#475569]"
+                >
+                  <div className="flex items-center gap-1">
+                    <span>Applies to</span>
+                    {sortKey === 'appliesTo' ? (
+                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
+                    ) : (
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    )}
+                  </div>
+                </th>
+                <th
+                  onClick={() => handleSort('script.shortName')}
+                  className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-[#475569]"
+                >
+                  <div className="flex items-center gap-1">
+                    <span>Script</span>
+                    {sortKey === 'script.shortName' ? (
+                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
+                    ) : (
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    )}
+                  </div>
+                </th>
+                <th
+                  onClick={() => handleSort('direction')}
+                  className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-[#475569]"
+                >
+                  <div className="flex items-center gap-1">
+                    <span>Direction</span>
+                    {sortKey === 'direction' ? (
+                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2358D5]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2358D5]" />
+                    ) : (
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    )}
+                  </div>
+                </th>
+                <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-[#475569]">Qty</th>
+                <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-[#475569]">Brokerage</th>
+                <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-[#475569]">Per qty rate</th>
+                <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-[#475569] w-16">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-[#E2E8F0]">
+              {paginatedBrokerages.length === 0 ? (
                 <tr>
-                  <th style={{ width: '40px' }} className="text-center px-4 py-3.5">
-                    <CustomCheckbox
-                      checked={isAllVisibleSelected}
-                      onChange={handleToggleSelectAll}
+                  <td colSpan={9} className="p-0">
+                    <EmptyState
+                      compact
+                      icon={<Percent className="w-5 h-5" />}
+                      title="No brokerage rules found"
+                      description={searchQuery ? 'Try adjusting your filter query.' : 'Add a client or broker tariff rule to auto-calculate brokerage.'}
                     />
-                  </th>
-                  <th
-                    onClick={() => handleSort('account.name')}
-                    className="cursor-pointer hover:bg-slate-100 select-none px-6 py-3.5 text-left uppercase tracking-wider"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span>Account</span>
-                      {sortKey === 'account.name' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
-                    </div>
-                  </th>
-                  <th
-                    onClick={() => handleSort('appliesTo')}
-                    className="cursor-pointer hover:bg-slate-100 select-none px-6 py-3.5 text-left uppercase tracking-wider"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span>Applies To</span>
-                      {sortKey === 'appliesTo' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
-                    </div>
-                  </th>
-                  <th
-                    onClick={() => handleSort('script.shortName')}
-                    className="cursor-pointer hover:bg-slate-100 select-none px-6 py-3.5 text-left uppercase tracking-wider"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span>Script</span>
-                      {sortKey === 'script.shortName' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
-                    </div>
-                  </th>
-                  <th
-                    onClick={() => handleSort('direction')}
-                    className="cursor-pointer hover:bg-slate-100 select-none px-6 py-3.5 text-left uppercase tracking-wider"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span>Direction</span>
-                      {sortKey === 'direction' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
-                      )}
-                    </div>
-                  </th>
-                  <th className="px-6 py-3.5 text-right uppercase tracking-wider">Quantity</th>
-                  <th className="px-6 py-3.5 text-right uppercase tracking-wider">Brokerage</th>
-                  <th className="px-6 py-3.5 text-right uppercase tracking-wider">Per Qty Rate</th>
-                  <th className="px-6 py-3.5 text-right uppercase tracking-wider">Actions</th>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="bg-transparent divide-y divide-slate-100">
-                {paginatedBrokerages.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="px-6 py-8 text-center text-slate-400 font-medium text-sm">
-                      No brokerage rules match search criteria.
+              ) : null}
+              {paginatedBrokerages.map((rule) => {
+                const isSelected = selectedIds.has(rule.id);
+                const accName = rule.account?.name || rule.account?.fldName || 'Unnamed';
+                const accCode = rule.account?.code || rule.account?.fldClient || '';
+                const isScriptSpecific = rule.scope === 'SCRIPT' && rule.script;
+                const scriptObj = rule.script || scripts.find((s) => s.id === rule.scriptId);
+                const currCode = scriptObj?.currency?.code || 'USD';
+                const perUnit = rule.quantity > 0 ? rule.brokerage / rule.quantity : 0;
+
+                return (
+                  <tr
+                    key={rule.id}
+                    onClick={() => setEditingRule(rule)}
+                    className={cn(
+                      'cursor-pointer transition-colors',
+                      isSelected
+                        ? 'bg-[#EAF0FD]/70 shadow-[inset_2px_0_0_#2358D5] hover:bg-[#EAF0FD]'
+                        : 'hover:bg-[#F8FAFC]'
+                    )}
+                  >
+                    <td className="px-4 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
+                      <CustomCheckbox
+                        aria-label={`Select rule for ${accName}`}
+                        checked={isSelected}
+                        onChange={() => handleToggleRow(rule.id)}
+                      />
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <div className="font-medium text-[#0F172A]">{accName}</div>
+                      {accCode && <div className="text-[11px] code-mono text-[#64748B]">{accCode}</div>}
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <Badge variant={rule.appliesTo === 'CLIENT' ? 'info' : 'flag'} uppercase>
+                        {rule.appliesTo}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      {isScriptSpecific ? (
+                        <div className="flex items-center gap-1.5">
+                          <span className="code-mono text-[#0F172A]">{rule.script.shortName}</span>
+                          <span className="text-[12px] text-[#64748B] truncate max-w-44">{rule.script.fullName}</span>
+                          {rule.script.exchange && (
+                            <Badge variant="category" uppercase>{rule.script.exchange.code}</Badge>
+                          )}
+                        </div>
+                      ) : (
+                        <Badge variant="neutral">All scripts (default)</Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <Badge
+                        variant={
+                          rule.direction === 'BUY'
+                            ? 'buy'
+                            : rule.direction === 'SELL'
+                            ? 'sell'
+                            : 'neutral'
+                        }
+                        uppercase
+                      >
+                        {rule.direction}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-right tabular-nums text-[#0F172A]">
+                      {rule.quantity}
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-right tabular-nums font-medium text-[#0F172A]">
+                      {formatMoney(rule.brokerage, currCode)}
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-right tabular-nums font-medium text-[#2358D5]">
+                      {formatRate(perUnit, { currencyCode: currCode, showSymbol: true, minDecimals: 4, maxDecimals: 4 })}
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                      <ActionMenu
+                        items={[
+                          { id: 'edit', label: 'Edit', icon: <Edit className="w-4 h-4" />, onSelect: () => setEditingRule(rule) },
+                          { id: 'delete', label: 'Delete', icon: <Trash2 className="w-4 h-4" />, variant: 'danger', dividerBefore: true, onSelect: () => setDeleteTargetId(rule.id) },
+                        ]}
+                      />
                     </td>
                   </tr>
-                ) : null}
-                {paginatedBrokerages.map((rule) => {
-                  const isSelected = selectedIds.has(rule.id);
-                  const accName = rule.account?.name || rule.account?.fldName || 'Unnamed';
-                  const accCode = rule.account?.code || rule.account?.fldClient || '';
-                  const isScriptSpecific = rule.scope === 'SCRIPT' && rule.script;
-                  const scriptObj = rule.script || scripts.find((s) => s.id === rule.scriptId);
-                  const currSym = formatCurrencySymbol(scriptObj?.currency?.symbol, scriptObj?.currency?.code);
-                  const perUnit = rule.quantity > 0 ? (rule.brokerage / rule.quantity).toFixed(4) : '0';
-
-                  return (
-                    <tr
-                      key={rule.id}
-                      onClick={() => setEditingRule(rule)}
-                      className={cn(
-                        'cursor-pointer transition-colors',
-                        isSelected ? 'bg-emerald-50/50 hover:bg-emerald-50/70' : 'hover:bg-slate-50/70'
-                      )}
-                    >
-                      <td className="px-4 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
-                        <CustomCheckbox
-                          checked={isSelected}
-                          onChange={() => handleToggleRow(rule.id)}
-                        />
-                      </td>
-                      <td className="px-6 py-3.5 whitespace-nowrap text-xs text-slate-800">
-                        <div className="font-semibold">{accName}</div>
-                        {accCode && <div className="text-[10px] text-slate-400 font-mono">{accCode}</div>}
-                      </td>
-                      <td className="px-6 py-3.5 whitespace-nowrap text-xs">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
-                            rule.appliesTo === 'CLIENT'
-                              ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                              : 'bg-purple-50 text-purple-700 border border-purple-200'
-                          }`}
-                        >
-                          {rule.appliesTo}
-                        </span>
-                      </td>
-                      <td className="px-6 py-3.5 whitespace-nowrap text-xs text-slate-700">
-                        {isScriptSpecific ? (
-                          <div>
-                            <span className="font-semibold text-slate-900">{rule.script.shortName}</span>
-                            <span className="text-[11px] text-slate-500 ml-1.5">({rule.script.fullName})</span>
-                            {rule.script.exchange && (
-                              <span className="ml-1.5 text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-600 font-mono">
-                                {rule.script.exchange.code}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600">
-                            All Scripts (Default)
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-6 py-3.5 whitespace-nowrap text-xs">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
-                            rule.direction === 'BUY'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : rule.direction === 'SELL'
-                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                              : 'bg-slate-100 text-slate-700 border border-slate-200'
-                          }`}
-                        >
-                          {rule.direction}
-                        </span>
-                      </td>
-                      <td className="px-6 py-3.5 whitespace-nowrap text-xs text-right font-mono font-medium text-slate-800">
-                        {rule.quantity}
-                      </td>
-                      <td className="px-6 py-3.5 whitespace-nowrap text-xs text-right font-mono font-semibold text-slate-900">
-                        {currSym}{Number(rule.brokerage).toLocaleString()}
-                      </td>
-                      <td className="px-6 py-3.5 whitespace-nowrap text-xs text-right font-mono text-blue-600 font-bold">
-                        {currSym}{perUnit}
-                      </td>
-                      <td className="px-6 py-3.5 whitespace-nowrap text-right text-xs font-medium space-x-2" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          onClick={() => setEditingRule(rule)}
-                          className="text-slate-500 hover:text-blue-600 p-1 hover:bg-slate-100 rounded transition inline-flex items-center"
-                          title="Edit rule"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setDeleteTargetId(rule.id)}
-                          className="text-slate-400 hover:text-rose-600 p-1 hover:bg-rose-50 rounded transition inline-flex items-center"
-                          title="Delete rule"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { UserButton } from '@clerk/nextjs';
@@ -55,6 +55,14 @@ export function AppHeader() {
   const { config } = useTopBar();
   const { openModal, searchTriggerRef } = useTableSearch();
   const { hasFeature } = usePermissions();
+  const [isMac, setIsMac] = useState(false);
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined') {
+      const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform || '';
+      setIsMac(/mac|iphone|ipad|ipod/i.test(platform));
+    }
+  }, []);
 
   const canSeeRecycleBin = hasFeature('RECYCLE_BIN');
   const canSeeSettings = hasFeature('USER_MANAGEMENT') || hasFeature('FILE_IMPORT_RULES');
@@ -108,7 +116,7 @@ export function AppHeader() {
       {/* Left Zone: Exact w-14 slot aligns hamburger on collapsed sidebar axis (x=28px), +15% logo/wordmark | +5% direct page name */}
       <div className="flex items-center min-w-0 shrink-0 max-w-[44vw]">
         <div className="w-14 h-14 flex items-center justify-center shrink-0">
-          <UniversalTooltip content="Toggle sidebar ([)" side="bottom" delayMs={250}>
+          <UniversalTooltip content="Toggle sidebar" shortcut="[" side="bottom">
             <button
               type="button"
               onClick={handleToggleSidebar}
@@ -141,33 +149,45 @@ export function AppHeader() {
 
       {/* Center Zone: Prominent Global Search Pill taking major space */}
       <div className="flex-1 flex justify-center min-w-0 px-1 sm:px-4">
-        <button
-          ref={searchTriggerRef}
-          id="fintrack-global-search-trigger"
-          type="button"
-          onClick={() => openModal('app')}
-          className="w-full max-w-2xl h-9.5 px-3.5 rounded-xl bg-white/12 hover:bg-white/18 border border-white/18 hover:border-white/30 text-blue-100 hover:text-white flex items-center justify-between gap-2 transition-all duration-150 cursor-pointer group active:scale-[0.99] shadow-2xs"
-          title="Command Center Search (Ctrl+K)"
+        <UniversalTooltip
+          content="Search & Command Center"
+          shortcut={isMac ? '⌘K' : 'Ctrl K'}
+          side="bottom"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Search className="w-4 h-4 text-blue-200/90 group-hover:text-white shrink-0 transition-colors" />
-            <span className="text-xs sm:text-[13px] text-blue-100/85 group-hover:text-white font-medium truncate">
-              Search pages, clients, brokers, scripts, actions...
-            </span>
-          </div>
-          <div className="hidden md:flex items-center gap-1 shrink-0">
-            <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-white/12 border border-white/20 text-blue-100 font-semibold flex items-center gap-0.5">
-              <Command className="w-2.5 h-2.5" />
-              <span>K</span>
-            </kbd>
-          </div>
-        </button>
+          <button
+            ref={searchTriggerRef}
+            id="fintrack-global-search-trigger"
+            type="button"
+            onClick={() => openModal('app')}
+            className="w-full max-w-2xl h-9.5 px-3.5 rounded-xl bg-white/12 hover:bg-white/18 border border-white/18 hover:border-white/30 text-blue-100 hover:text-white flex items-center justify-between gap-2 transition-all duration-150 cursor-pointer group active:scale-[0.99] shadow-2xs"
+            aria-label="Search pages, clients, brokers, scripts, actions"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Search className="w-4 h-4 text-blue-200/90 group-hover:text-white shrink-0 transition-colors" />
+              <span className="text-xs sm:text-[13px] text-blue-100/85 group-hover:text-white font-medium truncate">
+                Search pages, clients, brokers, scripts, actions...
+              </span>
+            </div>
+            <div className="hidden md:flex items-center gap-1 shrink-0">
+              <kbd className="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-white/12 border border-white/20 text-blue-100 font-medium flex items-center gap-0.5">
+                {isMac ? (
+                  <>
+                    <Command className="w-2.5 h-2.5" />
+                    <span>K</span>
+                  </>
+                ) : (
+                  <span>Ctrl K</span>
+                )}
+              </kbd>
+            </div>
+          </button>
+        </UniversalTooltip>
       </div>
 
       {/* Right Corner: Recycle Bin · Settings · Account Avatar */}
       <div className="flex items-center gap-1 shrink-0">
         {canSeeRecycleBin && (
-          <UniversalTooltip content="Recycle Bin" side="bottom" delayMs={150}>
+          <UniversalTooltip content="Recycle Bin" side="bottom">
             <Link
               href="/recycle-bin"
               aria-label="Recycle Bin"
@@ -184,7 +204,7 @@ export function AppHeader() {
         )}
 
         {canSeeSettings && (
-          <UniversalTooltip content="Settings & Administration" side="bottom" delayMs={150}>
+          <UniversalTooltip content="Settings & Administration" side="bottom">
             <Link
               href="/settings"
               aria-label="Settings"

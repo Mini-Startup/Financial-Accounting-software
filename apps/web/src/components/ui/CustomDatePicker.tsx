@@ -4,7 +4,9 @@ import { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/utils/cn';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDateForInput } from '@/utils/dateUtils';
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export interface CustomDatePickerProps {
   value: string; // YYYY-MM-DD or DD/MM/YYYY or datetime string
@@ -117,7 +119,12 @@ export function CustomDatePicker({
   };
 
   const formatDisplay = (valStr: string): string => {
-    return formatDateToDDMMYY(valStr);
+    const iso = formatDateForInput(valStr);
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-');
+    const mIdx = parseInt(m, 10) - 1;
+    if (!y || mIdx < 0 || mIdx > 11 || !d) return '';
+    return `${d} ${SHORT_MONTHS[mIdx]} ${y}`;
   };
 
   // Generate days grid for viewMonth & viewYear
@@ -155,12 +162,12 @@ export function CustomDatePicker({
       <div
         onClick={handleToggle}
         className={cn(
-          'input flex items-center justify-between cursor-pointer select-none py-1.5 px-3 text-xs bg-white border border-slate-300 rounded-lg shadow-2xs transition-colors',
-          isOpen && 'ring-2 ring-emerald-500 border-emerald-500',
-          disabled && 'opacity-60 bg-slate-50 cursor-not-allowed'
+          'h-[36px] flex items-center justify-between cursor-pointer select-none px-3 text-[13px] bg-white border border-[#CBD5E1] rounded-[8px] transition-colors',
+          isOpen && 'ring-2 ring-[#2358D5]/25 border-[#2358D5]',
+          disabled && 'opacity-60 bg-[#F8FAFC] cursor-not-allowed'
         )}
       >
-        <span className={cn('truncate mr-2 font-mono font-medium', !value && 'text-slate-400 font-sans')}>
+        <span className={cn('truncate mr-2 tabular-nums', !value && 'text-[#64748B]')}>
           {value ? formatDisplay(value) : placeholder}
         </span>
         <CalendarIcon className="w-4 h-4 text-slate-400 shrink-0" />
@@ -242,10 +249,10 @@ export function CustomDatePicker({
                       setIsOpen(false);
                     }}
                     className={cn(
-                      'py-1 rounded-md text-center font-mono text-[11px] transition-colors',
-                      !item.isCurrentMonth && 'text-slate-300',
-                      item.isCurrentMonth && !isSelected && 'text-slate-700 hover:bg-slate-100',
-                      isSelected && 'bg-emerald-600 text-white font-bold'
+                      'py-1 rounded-[6px] text-center tabular-nums text-[12px] transition-colors cursor-pointer',
+                      !item.isCurrentMonth && 'text-[#94A3B8]',
+                      item.isCurrentMonth && !isSelected && 'text-[#0F172A] hover:bg-[#EAF0FD]',
+                      isSelected && 'bg-[#2358D5] text-white font-semibold'
                     )}
                   >
                     {item.day}
