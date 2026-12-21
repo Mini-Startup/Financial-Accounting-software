@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, AlertCircle, Layers, TrendingUp, User, FileCode, Briefcase } from 'lucide-react';
 import { NetPositionGroup, NetPositionItem } from './types';
-import { sortOpenPositionGroups } from '@/lib/reports/openPositionExport';
+import { sortOpenPositionGroups, groupPositionsByExpiry } from '@/lib/reports/openPositionExport';
 import { cn } from '@/utils/cn';
 
 export interface NetPositionTableProps {
@@ -260,92 +260,190 @@ export function NetPositionTable({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                        {group.positions.map((pos, pIdx) => {
-                          const isPositive = pos.netQty > 0;
-                          const isNegative = pos.netQty < 0;
-                          const isPnlPositive = pos.unrealizedPnL > 0;
-                          const isPnlNegative = pos.unrealizedPnL < 0;
-                          const lot = pos.marketLot && pos.marketLot > 0 ? pos.marketLot : 1;
+                        {(() => {
+                          const renderPositionRow = (pos: NetPositionItem, key: React.Key) => {
+                            const isPositive = pos.netQty > 0;
+                            const isNegative = pos.netQty < 0;
+                            const isPnlPositive = pos.unrealizedPnL > 0;
+                            const isPnlNegative = pos.unrealizedPnL < 0;
+                            const lot = pos.marketLot && pos.marketLot > 0 ? pos.marketLot : 1;
 
-                          return (
-                            <tr key={pIdx} className="hover:bg-blue-50/30 transition-colors">
-                              <td className="py-2.5 px-4">
-                                {group.category === 'SCRIPT' ? (
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-semibold text-slate-900">
-                                      {pos.clientName || pos.clientCode || 'Unnamed'}
-                                    </span>
-                                    {pos.clientCode && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                        {pos.clientCode}
+                            return (
+                              <tr key={key} className="hover:bg-blue-50/30 transition-colors">
+                                <td className="py-2.5 px-4">
+                                  {group.category === 'SCRIPT' ? (
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-semibold text-slate-900">
+                                        {pos.clientName || pos.clientCode || 'Unnamed'}
                                       </span>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <>
-                                    <div className="font-semibold text-slate-900">
-                                      {pos.scriptFullName || pos.scriptShortName}
+                                      {pos.clientCode && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                          {pos.clientCode}
+                                        </span>
+                                      )}
                                     </div>
-                                    <div className="text-[11px] font-mono text-slate-400">
-                                      {pos.scriptShortName} • Lot {lot}
-                                    </div>
-                                  </>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-3 font-mono font-medium text-slate-700 whitespace-nowrap">
-                                {pos.expiryFormatted || '—'}
-                              </td>
-                              <td className="py-2.5 px-3 text-right">
-                                {renderQtyWithUnits(pos.buyQty, lot, 'text-emerald-700')}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                                {pos.buyAvgRate > 0
-                                  ? pos.buyAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-                                  : '—'}
-                              </td>
-                              <td className="py-2.5 px-3 text-right">
-                                {renderQtyWithUnits(pos.sellQty, lot, 'text-rose-700')}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                                {pos.sellAvgRate > 0
-                                  ? pos.sellAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-                                  : '—'}
-                              </td>
-                              <td className="py-2.5 px-3 text-right">
-                                {renderQtyWithUnits(
-                                  pos.netQty,
-                                  lot,
-                                  isPositive ? 'text-emerald-700' : isNegative ? 'text-rose-700' : 'text-slate-600',
-                                  true
-                                )}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
-                                {pos.netAvgRate > 0
-                                  ? pos.netAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-                                  : '—'}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono text-slate-900">
-                                {pos.closingRate != null ? (
-                                  pos.closingRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-                                ) : (
-                                  <span className="text-amber-600 font-semibold text-[11px]">Pending</span>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-4 text-right font-mono font-bold">
-                                <span
-                                  className={cn(
-                                    isPnlPositive && 'text-emerald-700',
-                                    isPnlNegative && 'text-rose-700',
-                                    !isPnlPositive && !isPnlNegative && 'text-slate-600'
+                                  ) : (
+                                    <>
+                                      <div className="font-semibold text-slate-900">
+                                        {pos.scriptFullName || pos.scriptShortName}
+                                      </div>
+                                      <div className="text-[11px] font-mono text-slate-400">
+                                        {pos.scriptShortName} • Lot {lot}
+                                      </div>
+                                    </>
                                   )}
-                                >
-                                  {isPnlPositive ? '+' : ''}
-                                  {pos.unrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
+                                </td>
+                                <td className="py-2.5 px-3 font-mono font-medium text-slate-700 whitespace-nowrap">
+                                  {pos.expiryFormatted || '—'}
+                                </td>
+                                <td className="py-2.5 px-3 text-right">
+                                  {renderQtyWithUnits(pos.buyQty, lot, 'text-emerald-700')}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                                  {pos.buyAvgRate > 0
+                                    ? pos.buyAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                    : '—'}
+                                </td>
+                                <td className="py-2.5 px-3 text-right">
+                                  {renderQtyWithUnits(pos.sellQty, lot, 'text-rose-700')}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                                  {pos.sellAvgRate > 0
+                                    ? pos.sellAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                    : '—'}
+                                </td>
+                                <td className="py-2.5 px-3 text-right">
+                                  {renderQtyWithUnits(
+                                    pos.netQty,
+                                    lot,
+                                    isPositive ? 'text-emerald-700' : isNegative ? 'text-rose-700' : 'text-slate-600',
+                                    true
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                                  {pos.netAvgRate > 0
+                                    ? pos.netAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                    : '—'}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono text-slate-900">
+                                  {pos.closingRate != null ? (
+                                    pos.closingRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                  ) : (
+                                    <span className="text-amber-600 font-semibold text-[11px]">Pending</span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-4 text-right font-mono font-bold">
+                                  <span
+                                    className={cn(
+                                      isPnlPositive && 'text-emerald-700',
+                                      isPnlNegative && 'text-rose-700',
+                                      !isPnlPositive && !isPnlNegative && 'text-slate-600'
+                                    )}
+                                  >
+                                    {isPnlPositive ? '+' : ''}
+                                    {pos.unrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          };
+
+                          if (group.category !== 'SCRIPT') {
+                            return group.positions.map((pos, pIdx) => renderPositionRow(pos, pIdx));
+                          }
+
+                          const expiryGroups = groupPositionsByExpiry(group.positions);
+                          return expiryGroups.map((eg, egIdx) => {
+                            const t = eg.totals;
+                            const isNetPos = t.netQty > 0;
+                            const isNetNeg = t.netQty < 0;
+                            const isPnlPos = t.unrealizedPnL > 0;
+                            const isPnlNeg = t.unrealizedPnL < 0;
+
+                            return (
+                              <React.Fragment key={`exp-${eg.expiryLabel}-${egIdx}`}>
+                                {eg.positions.map((pos, pIdx) =>
+                                  renderPositionRow(pos, `${egIdx}-${pIdx}`)
+                                )}
+                                <tr className="bg-blue-50/70 border-t border-b border-blue-200/90 font-bold text-slate-900">
+                                  <td className="py-2 px-4 text-xs text-blue-900 font-bold">
+                                    Total ({eg.expiryLabel})
+                                  </td>
+                                  <td className="py-2 px-3 font-mono text-xs text-blue-900 whitespace-nowrap">
+                                    {eg.expiryLabel}
+                                  </td>
+                                  <td className="py-2 px-3 text-right">
+                                    <div className="inline-flex items-baseline gap-1 justify-end whitespace-nowrap">
+                                      <span className="font-mono font-bold text-emerald-700">
+                                        {t.buyQty.toLocaleString('en-IN')}
+                                      </span>
+                                      <span className="font-mono text-[10px] font-normal text-slate-500">
+                                        ({t.buyUnits.toLocaleString('en-IN')})
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono text-slate-800">
+                                    {t.buyAvgRate > 0
+                                      ? t.buyAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                      : '—'}
+                                  </td>
+                                  <td className="py-2 px-3 text-right">
+                                    <div className="inline-flex items-baseline gap-1 justify-end whitespace-nowrap">
+                                      <span className="font-mono font-bold text-rose-700">
+                                        {t.sellQty.toLocaleString('en-IN')}
+                                      </span>
+                                      <span className="font-mono text-[10px] font-normal text-slate-500">
+                                        ({t.sellUnits.toLocaleString('en-IN')})
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono text-slate-800">
+                                    {t.sellAvgRate > 0
+                                      ? t.sellAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                      : '—'}
+                                  </td>
+                                  <td className="py-2 px-3 text-right">
+                                    <div className="inline-flex items-baseline gap-1 justify-end whitespace-nowrap">
+                                      <span
+                                        className={cn(
+                                          'font-mono font-bold',
+                                          isNetPos ? 'text-emerald-700' : isNetNeg ? 'text-rose-700' : 'text-slate-700'
+                                        )}
+                                      >
+                                        {isNetPos ? `+${t.netQty.toLocaleString('en-IN')}` : t.netQty.toLocaleString('en-IN')}
+                                      </span>
+                                      <span className="font-mono text-[10px] font-normal text-slate-500">
+                                        ({t.netUnits.toLocaleString('en-IN')})
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
+                                    {t.netAvgRate > 0
+                                      ? t.netAvgRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                      : '—'}
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono text-slate-900">
+                                    {t.closingRate != null
+                                      ? t.closingRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                                      : '—'}
+                                  </td>
+                                  <td className="py-2 px-4 text-right font-mono font-bold">
+                                    <span
+                                      className={cn(
+                                        isPnlPos && 'text-emerald-700',
+                                        isPnlNeg && 'text-rose-700',
+                                        !isPnlPos && !isPnlNeg && 'text-slate-700'
+                                      )}
+                                    >
+                                      {isPnlPos ? '+' : ''}
+                                      {t.unrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </span>
+                                  </td>
+                                </tr>
+                              </React.Fragment>
+                            );
+                          });
+                        })()}
                       </tbody>
                     </table>
                   </div>

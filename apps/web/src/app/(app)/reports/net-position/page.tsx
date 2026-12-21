@@ -33,6 +33,7 @@ export default function NetPositionReportPage() {
   const [accountId, setAccountId] = useState<string>('');
   const [brokerId, setBrokerId] = useState<string>('');
   const [scriptId, setScriptId] = useState<string>('');
+  const [expiry, setExpiry] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
 
   const [reportData, setReportData] = useState<NetPositionReportResponse | null>(null);
@@ -42,6 +43,7 @@ export default function NetPositionReportPage() {
   const [clientOptions, setClientOptions] = useState<DropdownOption[]>([]);
   const [brokerOptions, setBrokerOptions] = useState<DropdownOption[]>([]);
   const [scriptOptions, setScriptOptions] = useState<DropdownOption[]>([]);
+  const [availableExpiries, setAvailableExpiries] = useState<string[]>([]);
 
   // Fetch reference dropdown data on mount
   useEffect(() => {
@@ -110,6 +112,7 @@ export default function NetPositionReportPage() {
       if (accountId) params.set('accountId', accountId);
       if (brokerId) params.set('brokerId', brokerId);
       if (scriptId) params.set('scriptId', scriptId);
+      if (expiry) params.set('expiry', expiry);
 
       const res = await apiFetch(`/reports/net-position?${params.toString()}`, {
         signal: controller.signal,
@@ -120,6 +123,9 @@ export default function NetPositionReportPage() {
       const data: NetPositionReportResponse = await res.json();
       if (!controller.signal.aborted) {
         setReportData(data);
+        if (Array.isArray(data.availableExpiryDates)) {
+          setAvailableExpiries(data.availableExpiryDates);
+        }
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
@@ -131,7 +137,7 @@ export default function NetPositionReportPage() {
         setIsLoading(false);
       }
     }
-  }, [groupBy, asOfDate, accountId, brokerId, scriptId]);
+  }, [groupBy, asOfDate, accountId, brokerId, scriptId, expiry]);
 
   useEffect(() => {
     fetchReport();
@@ -171,6 +177,11 @@ export default function NetPositionReportPage() {
       .filter((g): g is typeof reportData.groups[0] => g !== null);
   }, [reportData, searchTerm]);
 
+  const expiryOptions = useMemo<DropdownOption[]>(
+    () => availableExpiries.map((d) => ({ value: d, label: d })),
+    [availableExpiries]
+  );
+
   // Excel Export Handler
   const handleExportCsv = async () => {
     if (!reportData || !reportData.groups) {
@@ -182,6 +193,7 @@ export default function NetPositionReportPage() {
       groups: reportData.groups,
       groupBy,
       asOfDate,
+      expiry: expiry || undefined,
     });
     toast.success('Open Position Report exported to Excel (.xlsx)');
   };
@@ -194,6 +206,7 @@ export default function NetPositionReportPage() {
     if (accountId) params.set('entityId', accountId);
     if (brokerId) params.set('brokerId', brokerId);
     if (scriptId) params.set('scriptId', scriptId);
+    if (expiry) params.set('expiry', expiry);
     window.open(`/report-viewer?${params.toString()}`, '_blank');
   };
 
@@ -206,6 +219,7 @@ export default function NetPositionReportPage() {
       groups: reportData.groups,
       groupBy,
       asOfDate,
+      expiry: expiry || undefined,
       grandTotals: {
         netQty: reportData.groups.reduce((s, g) => s + (g.totals.netQty || 0), 0),
         totalMarketValue: reportData.summary?.totalNotionalMarketValue ?? 0,
@@ -219,6 +233,7 @@ export default function NetPositionReportPage() {
     setAccountId('');
     setBrokerId('');
     setScriptId('');
+    setExpiry('');
     setSearchTerm('');
     setAsOfDate(new Date().toISOString().split('T')[0]);
   };
@@ -276,6 +291,9 @@ export default function NetPositionReportPage() {
         scriptId={scriptId}
         onScriptChange={setScriptId}
         scriptOptions={scriptOptions}
+        expiry={expiry}
+        onExpiryChange={setExpiry}
+        expiryOptions={expiryOptions}
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
         searchPlaceholder="Filter entities or securities..."

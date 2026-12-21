@@ -20,6 +20,7 @@ export interface NetPositionReportQuery {
   accountId?: string;
   brokerId?: string;
   scriptId?: string;
+  expiry?: string; // YYYY-MM-DD or DD-MM-YY
   asOfDate?: string; // YYYY-MM-DD or DD-MM-YY
 }
 
@@ -102,6 +103,7 @@ export interface NetPositionReportResponse {
   lotFallbackScripts?: string[];
   closingRateDatesUsed?: string[];
   availableClosingRateDates?: string[];
+  availableExpiryDates?: string[];
   openTradesMinDate?: string | null;
   openTradesMaxDate?: string | null;
 }

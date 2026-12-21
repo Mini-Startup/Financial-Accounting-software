@@ -41,6 +41,10 @@ export interface ReportControlsBarProps {
   onScriptChange?: (scriptId: string) => void;
   scriptOptions?: DropdownOption[];
 
+  expiry?: string;
+  onExpiryChange?: (expiry: string) => void;
+  expiryOptions?: DropdownOption[];
+
   // Search Filter
   searchTerm?: string;
   onSearchChange?: (term: string) => void;
@@ -73,6 +77,9 @@ export function ReportControlsBar({
   scriptId,
   onScriptChange,
   scriptOptions,
+  expiry,
+  onExpiryChange,
+  expiryOptions,
   searchTerm,
   onSearchChange,
   searchPlaceholder = 'Search records...',
@@ -281,6 +288,21 @@ export function ReportControlsBar({
                 options={[{ value: '', label: 'All Scripts' }, ...scriptOptions]}
                 onChange={onScriptChange}
                 placeholder="Filter Script"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Expiry Date Dropdown */}
+        {expiryOptions && onExpiryChange && (
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500 whitespace-nowrap font-semibold">Expiry:</span>
+            <div className="w-44">
+              <UniversalDropdown
+                value={expiry || ''}
+                options={[{ value: '', label: 'All Expiries' }, ...expiryOptions]}
+                onChange={onExpiryChange}
+                placeholder="Filter Expiry"
               />
             </div>
           </div>
