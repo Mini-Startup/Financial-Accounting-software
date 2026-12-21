@@ -86,7 +86,7 @@ export class ReportsService {
     if (query.scriptId) whereClause.scriptId = query.scriptId;
 
     // 1. Concurrently fetch unsettled trades and closing rates up to asOfBoundary
-    const [trades, closingRates] = await Promise.all([
+    const [allTrades, closingRates] = await Promise.all([
       prisma.trade.findMany({
         where: whereClause,
         include: {
@@ -106,6 +106,41 @@ export class ReportsService {
         orderBy: { rateDate: 'asc' },
       }),
     ]);
+
+    const parseExpiryTimestamp = (expiryStr?: string | null): number => {
+      if (!expiryStr) return 0;
+      const cleaned = expiryStr.trim().split(' ')[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) {
+        return new Date(cleaned).getTime() || 0;
+      }
+      const ddmmyy = cleaned.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+      if (ddmmyy) {
+        let y = parseInt(ddmmyy[3], 10);
+        if (y < 100) y += 2000;
+        return new Date(Date.UTC(y, parseInt(ddmmyy[2], 10) - 1, parseInt(ddmmyy[1], 10))).getTime() || 0;
+      }
+      const t = new Date(cleaned).getTime();
+      return Number.isNaN(t) ? 0 : t;
+    };
+
+    // Collect available expiry dates before applying expiry filter (sorted descending)
+    const availableExpiryMap = new Map<string, number>();
+    for (const t of allTrades) {
+      if (t.expiry) {
+        const formatted = formatDateToDDMMYY(t.expiry);
+        if (formatted && !availableExpiryMap.has(formatted)) {
+          availableExpiryMap.set(formatted, parseExpiryTimestamp(t.expiry));
+        }
+      }
+    }
+    const availableExpiryDates = Array.from(availableExpiryMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([formatted]) => formatted);
+
+    const normalizedExpiryFilter = query.expiry ? formatDateToDDMMYY(query.expiry) : '';
+    const trades = normalizedExpiryFilter
+      ? allTrades.filter((t) => formatDateToDDMMYY(t.expiry) === normalizedExpiryFilter)
+      : allTrades;
 
     // Build fast lookup map for closing rates
     // Key priority: `${exchangeId}_${securityNameUpper}` -> `${securityNameUpper}`
@@ -192,22 +227,6 @@ export class ReportsService {
         }
       }
     }
-
-    const parseExpiryTimestamp = (expiryStr?: string | null): number => {
-      if (!expiryStr) return 0;
-      const cleaned = expiryStr.trim().split(' ')[0];
-      if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) {
-        return new Date(cleaned).getTime() || 0;
-      }
-      const ddmmyy = cleaned.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
-      if (ddmmyy) {
-        let y = parseInt(ddmmyy[3], 10);
-        if (y < 100) y += 2000;
-        return new Date(Date.UTC(y, parseInt(ddmmyy[2], 10) - 1, parseInt(ddmmyy[1], 10))).getTime() || 0;
-      }
-      const t = new Date(cleaned).getTime();
-      return Number.isNaN(t) ? 0 : t;
-    };
 
     // 3. For each group, aggregate positions
     for (const grp of Array.from(groupMap.values())) {
@@ -357,15 +376,11 @@ export class ReportsService {
         grpUnrealizedPnL += unrealizedPnL;
       }
 
-      // Sort positions: primary name ascending, then expiry descending
+      // Sort positions:
+      // - For SCRIPT: ONLY descending by expiry date so all same-expiry rows stay adjacent.
+      // - For CLIENT / BROKER: primary script name ascending, then expiry descending.
       positions.sort((a, b) => {
         if (grp.category === 'SCRIPT') {
-          const clientCmp = (a.clientName || a.clientCode || '').localeCompare(
-            b.clientName || b.clientCode || '',
-            undefined,
-            { sensitivity: 'base', numeric: true }
-          );
-          if (clientCmp !== 0) return clientCmp;
           return parseExpiryTimestamp(b.expiry) - parseExpiryTimestamp(a.expiry);
         }
         const scriptCmp = (a.scriptFullName || a.scriptShortName || a.securityName || '').localeCompare(
@@ -488,6 +503,7 @@ export class ReportsService {
       lotFallbackScripts: Array.from(lotFallbackScripts),
       closingRateDatesUsed: Array.from(closingRateDatesUsed),
       availableClosingRateDates,
+      availableExpiryDates,
       openTradesMinDate,
       openTradesMaxDate,
     };

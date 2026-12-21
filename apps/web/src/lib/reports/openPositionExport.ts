@@ -21,6 +21,125 @@ function parseExpiryTimestamp(expiryStr?: string | null): number {
   return Number.isNaN(t) ? 0 : t;
 }
 
+export interface ExpirySubtotalGroup {
+  expiryLabel: string;
+  positions: NetPositionItem[];
+  totals: {
+    buyQty: number;
+    buyUnits: number;
+    buyAvgRate: number;
+    sellQty: number;
+    sellUnits: number;
+    sellAvgRate: number;
+    netQty: number;
+    netUnits: number;
+    netAvgRate: number;
+    closingRate: number | null;
+    marketValue: number;
+    unrealizedPnL: number;
+    marketLot: number;
+  };
+}
+
+export function groupPositionsByExpiry(positions: NetPositionItem[]): ExpirySubtotalGroup[] {
+  const buckets: ExpirySubtotalGroup[] = [];
+  for (const pos of positions) {
+    const label = pos.expiryFormatted || '—';
+    const last = buckets[buckets.length - 1];
+    if (!last || last.expiryLabel !== label) {
+      buckets.push({
+        expiryLabel: label,
+        positions: [pos],
+        totals: {
+          buyQty: 0,
+          buyUnits: 0,
+          buyAvgRate: 0,
+          sellQty: 0,
+          sellUnits: 0,
+          sellAvgRate: 0,
+          netQty: 0,
+          netUnits: 0,
+          netAvgRate: 0,
+          closingRate: null,
+          marketValue: 0,
+          unrealizedPnL: 0,
+          marketLot: 1,
+        },
+      });
+    } else {
+      last.positions.push(pos);
+    }
+  }
+
+  for (const bucket of buckets) {
+    let buyQty = 0;
+    let buyUnits = 0;
+    let buyValue = 0;
+    let sellQty = 0;
+    let sellUnits = 0;
+    let sellValue = 0;
+    let netQty = 0;
+    let marketValue = 0;
+    let unrealizedPnL = 0;
+    const distinctRates = new Set<number>();
+    let hasMissingRate = false;
+
+    for (const p of bucket.positions) {
+      const lot = p.marketLot && p.marketLot > 0 ? p.marketLot : 1;
+      const bUnits = p.buyQty * lot;
+      const sUnits = p.sellQty * lot;
+      buyQty += p.buyQty;
+      buyUnits += bUnits;
+      buyValue += bUnits * (p.buyAvgRate || 0);
+      sellQty += p.sellQty;
+      sellUnits += sUnits;
+      sellValue += sUnits * (p.sellAvgRate || 0);
+      netQty += p.netQty;
+      marketValue += p.marketValue || 0;
+      unrealizedPnL += p.unrealizedPnL || 0;
+      if (p.closingRate !== null && p.closingRate !== undefined) {
+        distinctRates.add(p.closingRate);
+      } else {
+        hasMissingRate = true;
+      }
+    }
+
+    const firstLot = bucket.positions[0]?.marketLot && bucket.positions[0].marketLot > 0
+      ? bucket.positions[0].marketLot
+      : 1;
+    const buyAvgRate = buyUnits > 0 ? buyValue / buyUnits : 0;
+    const sellAvgRate = sellUnits > 0 ? sellValue / sellUnits : 0;
+    const netUnits = netQty * firstLot;
+    const absNetUnits = Math.abs(netUnits);
+    let netAvgRate = 0;
+    if (netQty > 0 && absNetUnits > 0) {
+      const netCost = buyValue - sellValue;
+      netAvgRate = netCost > 0 ? netCost / absNetUnits : buyAvgRate;
+    } else if (netQty < 0 && absNetUnits > 0) {
+      const netCost = sellValue - buyValue;
+      netAvgRate = netCost > 0 ? netCost / absNetUnits : sellAvgRate;
+    }
+
+    bucket.totals = {
+      buyQty: Number(buyQty.toFixed(2)),
+      buyUnits: Number(buyUnits.toFixed(2)),
+      buyAvgRate: Number(buyAvgRate.toFixed(4)),
+      sellQty: Number(sellQty.toFixed(2)),
+      sellUnits: Number(sellUnits.toFixed(2)),
+      sellAvgRate: Number(sellAvgRate.toFixed(4)),
+      netQty: Number(netQty.toFixed(2)),
+      netUnits: Number(netUnits.toFixed(2)),
+      netAvgRate: Number(netAvgRate.toFixed(4)),
+      closingRate: !hasMissingRate && distinctRates.size === 1 ? Array.from(distinctRates)[0] : null,
+      marketValue: Number(marketValue.toFixed(2)),
+      unrealizedPnL: Number(unrealizedPnL.toFixed(2)),
+      marketLot: firstLot,
+    };
+  }
+
+  return buckets;
+}
+
 export function sortOpenPositionGroups(
   groups: NetPositionGroup[],
   groupBy: GroupByDimension
@@ -35,14 +154,14 @@ export function sortOpenPositionGroups(
     .map((g) => ({
       ...g,
       positions: [...g.positions].sort((a, b) => {
-        const primaryA =
-          groupBy === 'SCRIPT'
-            ? a.clientName || a.clientCode || (a as any).accountName || ''
-            : a.scriptFullName || a.scriptShortName || a.securityName || '';
-        const primaryB =
-          groupBy === 'SCRIPT'
-            ? b.clientName || b.clientCode || (b as any).accountName || ''
-            : b.scriptFullName || b.scriptShortName || b.securityName || '';
+        if (groupBy === 'SCRIPT') {
+          return (
+            parseExpiryTimestamp(b.expiry || b.expiryFormatted) -
+            parseExpiryTimestamp(a.expiry || a.expiryFormatted)
+          );
+        }
+        const primaryA = a.scriptFullName || a.scriptShortName || a.securityName || '';
+        const primaryB = b.scriptFullName || b.scriptShortName || b.securityName || '';
         const cmp = primaryA.localeCompare(primaryB, undefined, {
           sensitivity: 'base',
           numeric: true,
@@ -79,6 +198,7 @@ export function downloadOpenPositionPdf(params: {
   groups: NetPositionGroup[];
   groupBy: GroupByDimension;
   asOfDate: string;
+  expiry?: string;
   grandTotals?: {
     totalBuyQty?: number;
     totalSellQty?: number;
@@ -100,14 +220,16 @@ export function downloadOpenPositionPdf(params: {
     const accBalance = fs?.accountBalance ?? 0;
     const outstanding = fs?.outstanding ?? (params.groupBy === 'SCRIPT' ? groupTotal : accBalance + groupTotal);
 
-    const rows = g.positions.map((p: NetPositionItem) => {
+    const rows: (string | number)[][] = [];
+    const subtotalRowIndices: number[] = [];
+
+    const pushPosRow = (p: NetPositionItem) => {
       const lot = p.marketLot && p.marketLot > 0 ? p.marketLot : 1;
       const firstCell =
         params.groupBy === 'SCRIPT'
           ? `${p.clientName || p.clientCode || '-'}`
           : `${p.scriptFullName || p.scriptShortName || p.securityName}`;
-
-      return [
+      rows.push([
         firstCell,
         p.expiryFormatted || '-',
         formatQtyWithUnits(p.buyQty, lot),
@@ -118,8 +240,31 @@ export function downloadOpenPositionPdf(params: {
         p.netAvgRate > 0 ? p.netAvgRate.toFixed(2) : '-',
         p.closingRate !== null ? p.closingRate.toFixed(2) : 'Pending',
         p.unrealizedPnL.toFixed(2),
-      ];
-    });
+      ]);
+    };
+
+    if (params.groupBy === 'SCRIPT') {
+      const expiryGroups = groupPositionsByExpiry(g.positions);
+      for (const eg of expiryGroups) {
+        eg.positions.forEach(pushPosRow);
+        const t = eg.totals;
+        subtotalRowIndices.push(rows.length);
+        rows.push([
+          `Total (${eg.expiryLabel})`,
+          eg.expiryLabel,
+          `${t.buyQty.toLocaleString('en-IN')} (${t.buyUnits.toLocaleString('en-IN')})`,
+          t.buyAvgRate > 0 ? t.buyAvgRate.toFixed(2) : '-',
+          `${t.sellQty.toLocaleString('en-IN')} (${t.sellUnits.toLocaleString('en-IN')})`,
+          t.sellAvgRate > 0 ? t.sellAvgRate.toFixed(2) : '-',
+          `${t.netQty.toLocaleString('en-IN')} (${t.netUnits.toLocaleString('en-IN')})`,
+          t.netAvgRate > 0 ? t.netAvgRate.toFixed(2) : '-',
+          t.closingRate !== null ? t.closingRate.toFixed(2) : '-',
+          t.unrealizedPnL.toFixed(2),
+        ]);
+      }
+    } else {
+      g.positions.forEach(pushPosRow);
+    }
 
     const summaryLine =
       params.groupBy === 'SCRIPT'
@@ -129,6 +274,7 @@ export function downloadOpenPositionPdf(params: {
     return {
       groupTitle: `${params.groupBy}: ${g.name || g.code}`,
       rows,
+      subtotalRowIndices,
       subtotalRow: [
         `Total (${g.code || g.name})`,
         '-',
@@ -191,7 +337,7 @@ export function downloadOpenPositionPdf(params: {
 
   downloadReportPdf({
     reportTitle: 'Open Position Report (Net Position)',
-    reportSubtitle: `Grouped by ${params.groupBy} • Sorted Ascending by Name & Descending by Expiry`,
+    reportSubtitle: `Grouped by ${params.groupBy} • ${params.groupBy === 'SCRIPT' ? 'Sorted Descending by Expiry with Expiry Subtotals' : 'Sorted Ascending by Name & Descending by Expiry'}${params.expiry ? ` • Expiry: ${params.expiry}` : ''}`,
     periodLabel: 'As of Date',
     asOfDate: params.asOfDate,
     kpis,
@@ -202,7 +348,7 @@ export function downloadOpenPositionPdf(params: {
     columnWidths: portraitWidths,
     columnRoles: ['text', 'text', 'buy', 'text', 'sell', 'text', 'net', 'text', 'text', 'pnl'],
     columnAlignments: ['left', 'center', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right'],
-    filename: `Open_Position_${params.groupBy}_${params.asOfDate || 'live'}.pdf`,
+    filename: `Open_Position_${params.groupBy}_${params.expiry ? `${params.expiry}_` : ''}${params.asOfDate || 'live'}.pdf`,
   });
 }
 
@@ -210,6 +356,7 @@ export async function downloadOpenPositionCsv(params: {
   groups: NetPositionGroup[];
   groupBy: GroupByDimension;
   asOfDate: string;
+  expiry?: string;
 }) {
   const sortedGroups = sortOpenPositionGroups(params.groups, params.groupBy);
   const workbook = new ExcelJS.Workbook();
@@ -246,7 +393,7 @@ export async function downloadOpenPositionCsv(params: {
   // Subtitle / Meta Banner (Row 2)
   sheet.mergeCells('A2:J2');
   const metaCell = sheet.getCell('A2');
-  metaCell.value = `As of Date: ${params.asOfDate || 'Live'}   •   Grouped by ${params.groupBy} (Ascending) & Expiry (Descending)`;
+  metaCell.value = `As of Date: ${params.asOfDate || 'Live'}   •   ${params.groupBy === 'SCRIPT' ? 'Grouped by SCRIPT • Sorted Descending by Expiry with Expiry Subtotals' : `Grouped by ${params.groupBy} (Ascending) & Expiry (Descending)`}${params.expiry ? `   •   Expiry: ${params.expiry}` : ''}`;
   metaCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF1E40AF' } };
   metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
   metaCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
@@ -297,7 +444,7 @@ export async function downloadOpenPositionCsv(params: {
     grpCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
     grpCell.border = thinBorder;
 
-    g.positions.forEach((p, idx) => {
+    const renderExcelPosRow = (p: NetPositionItem, idx: number) => {
       const lot = p.marketLot && p.marketLot > 0 ? p.marketLot : 1;
       const firstCell =
         params.groupBy === 'SCRIPT'
@@ -350,7 +497,55 @@ export async function downloadOpenPositionCsv(params: {
           cell.numFmt = '#,##0.00';
         }
       });
-    });
+    };
+
+    if (params.groupBy === 'SCRIPT') {
+      const expiryGroups = groupPositionsByExpiry(g.positions);
+      let rowCounter = 0;
+      for (const eg of expiryGroups) {
+        for (const p of eg.positions) {
+          renderExcelPosRow(p, rowCounter++);
+        }
+        const t = eg.totals;
+        const expSubRow = sheet.addRow([
+          `Total (${eg.expiryLabel})`,
+          eg.expiryLabel,
+          `${t.buyQty.toLocaleString('en-IN')} (${t.buyUnits.toLocaleString('en-IN')})`,
+          t.buyAvgRate > 0 ? Number(t.buyAvgRate.toFixed(2)) : '-',
+          `${t.sellQty.toLocaleString('en-IN')} (${t.sellUnits.toLocaleString('en-IN')})`,
+          t.sellAvgRate > 0 ? Number(t.sellAvgRate.toFixed(2)) : '-',
+          `${t.netQty.toLocaleString('en-IN')} (${t.netUnits.toLocaleString('en-IN')})`,
+          t.netAvgRate > 0 ? Number(t.netAvgRate.toFixed(2)) : '-',
+          t.closingRate !== null ? Number(t.closingRate.toFixed(2)) : '-',
+          Number(t.unrealizedPnL.toFixed(2)),
+        ]);
+        expSubRow.height = 19;
+        expSubRow.eachCell((cell, colNum) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFBFDBFE' } },
+            bottom: { style: 'thin', color: { argb: 'FFBFDBFE' } },
+            left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          };
+          cell.alignment = {
+            vertical: 'middle',
+            horizontal: colNum === 1 ? 'left' : colNum === 2 ? 'center' : 'right',
+          };
+          let colorArgb = colNum === 1 ? 'FF1E3A8A' : 'FF0F172A';
+          if (colNum === 3 && t.buyQty > 0) colorArgb = 'FF15803D';
+          else if (colNum === 5 && t.sellQty > 0) colorArgb = 'FFE11D48';
+          else if (colNum === 7) colorArgb = t.netQty > 0 ? 'FF15803D' : t.netQty < 0 ? 'FFE11D48' : 'FF0F172A';
+          else if (colNum === 10) colorArgb = t.unrealizedPnL > 0 ? 'FF15803D' : t.unrealizedPnL < 0 ? 'FFE11D48' : 'FF0F172A';
+          cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: colorArgb } };
+          if (typeof cell.value === 'number') {
+            cell.numFmt = '#,##0.00';
+          }
+        });
+      }
+    } else {
+      g.positions.forEach((p, idx) => renderExcelPosRow(p, idx));
+    }
 
     const fs = g.financialSummary;
     const netQ = g.totals.netQty ?? 0;

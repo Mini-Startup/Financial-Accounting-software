@@ -19,7 +19,7 @@ router.get(
   requirePermission('REPORTS', 'VIEW'),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { groupBy, accountId, brokerId, scriptId, asOfDate } = req.query;
+      const { groupBy, accountId, brokerId, scriptId, expiry, asOfDate } = req.query;
 
       const validGroupBy: GroupByDimension =
         groupBy === 'BROKER' || groupBy === 'SCRIPT' ? (groupBy as GroupByDimension) : 'CLIENT';
@@ -29,6 +29,7 @@ router.get(
         accountId: typeof accountId === 'string' ? accountId : undefined,
         brokerId: typeof brokerId === 'string' ? brokerId : undefined,
         scriptId: typeof scriptId === 'string' ? scriptId : undefined,
+        expiry: typeof expiry === 'string' ? expiry : undefined,
         asOfDate: typeof asOfDate === 'string' ? asOfDate : undefined,
       });
 

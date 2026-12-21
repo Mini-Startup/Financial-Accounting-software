@@ -11,6 +11,7 @@ export interface PdfExportKpi {
 export interface PdfExportGroup {
   groupTitle?: string;
   rows: (string | number)[][];
+  subtotalRowIndices?: number[];
   subtotalRow?: (string | number)[];
   summaryBoxLines?: string[];
 }
@@ -192,19 +193,37 @@ export function generateReportPdf(options: PdfExportOptions): jsPDF {
     };
 
     // Detail Rows
+    const subtotalIndexSet = new Set(group.subtotalRowIndices || []);
     group.rows.forEach((row, rowIdx) => {
+      const isInlineSubtotal = subtotalIndexSet.has(rowIdx);
       tableBody.push(
         row.map((cell, cIdx) => {
           const textStr = String(cell ?? '');
           const role = options.columnRoles?.[cIdx];
-          const isBold = role === 'buy' || role === 'sell' || role === 'net' || role === 'pnl' || cIdx === colCount - 1;
+          const isBold =
+            isInlineSubtotal ||
+            role === 'buy' ||
+            role === 'sell' ||
+            role === 'net' ||
+            role === 'pnl' ||
+            cIdx === colCount - 1;
           return {
             content: textStr,
             styles: {
               halign: options.columnAlignments?.[cIdx] || 'left',
-              fillColor: rowIdx % 2 === 0 ? [255, 255, 255] : [248, 250, 252],
-              textColor: getRoleColor(cIdx, textStr),
+              fillColor: isInlineSubtotal
+                ? [239, 246, 255] // soft blue-50 for inline expiry subtotal
+                : rowIdx % 2 === 0
+                  ? [255, 255, 255]
+                  : [248, 250, 252],
+              textColor: isInlineSubtotal && cIdx === 0 ? [30, 58, 138] : getRoleColor(cIdx, textStr),
               fontStyle: isBold ? 'bold' : 'normal',
+              ...(isInlineSubtotal
+                ? {
+                    lineWidth: { top: 0.6, bottom: 0.6 },
+                    lineColor: [191, 219, 254], // blue-200
+                  }
+                : {}),
             },
           };
         })

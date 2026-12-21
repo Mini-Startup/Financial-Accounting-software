@@ -85,6 +85,7 @@ export interface NetPositionReportResponse {
   lotFallbackScripts?: string[];
   closingRateDatesUsed?: string[];
   availableClosingRateDates?: string[];
+  availableExpiryDates?: string[];
   openTradesMinDate?: string | null;
   openTradesMaxDate?: string | null;
 }

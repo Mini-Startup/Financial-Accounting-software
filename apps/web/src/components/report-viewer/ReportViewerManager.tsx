@@ -28,6 +28,7 @@ import {
   downloadOpenPositionPdf,
   downloadOpenPositionCsv,
   sortOpenPositionGroups,
+  groupPositionsByExpiry,
   getOpenPositionHeaders,
   formatQtyWithUnits,
 } from '@/lib/reports/openPositionExport';
@@ -54,6 +55,7 @@ interface GroupFinancialSummary {
 interface ViewerGroup {
   groupTitle?: string;
   rows: (string | number)[][];
+  subtotalRowIndices?: number[];
   subtotalRow?: (string | number)[];
   summaryBox?: GroupFinancialSummary;
   summaryBoxLines?: string[];
@@ -82,6 +84,7 @@ export function ReportViewerManager() {
   const initialEntityType = (searchParams.get('entityType')?.toUpperCase() as 'CLIENT' | 'BROKER') || 'CLIENT';
   const initialSettlementId = searchParams.get('settlementId') || '';
   const initialScriptId = searchParams.get('scriptId') || '';
+  const initialExpiry = searchParams.get('expiry') || '';
 
   // Active state
   const [reportType] = useState<string>(initialType);
@@ -91,6 +94,7 @@ export function ReportViewerManager() {
   const [entityType] = useState<'CLIENT' | 'BROKER'>(initialEntityType);
   const [settlementId] = useState<string>(initialSettlementId);
   const [scriptId] = useState<string>(initialScriptId);
+  const [expiry] = useState<string>(initialExpiry);
 
   // Viewer controls: Sidebar, Zoom, Active Page
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
@@ -131,6 +135,8 @@ export function ReportViewerManager() {
         if (groupBy) params.set('groupBy', groupBy);
         if (entityId) params.set('entityId', entityId);
         if (entityType) params.set('entityType', entityType);
+        if (scriptId) params.set('scriptId', scriptId);
+        if (expiry) params.set('expiry', expiry);
 
         const res = await apiFetch(`/reports/net-position?${params.toString()}`, {
           signal: controller.signal,
@@ -172,7 +178,7 @@ export function ReportViewerManager() {
         setIsLoading(false);
       }
     }
-  }, [reportType, asOfDate, groupBy, entityId, entityType, settlementId, scriptId]);
+  }, [reportType, asOfDate, groupBy, entityId, entityType, settlementId, scriptId, expiry]);
 
   useEffect(() => {
     fetchReport();
@@ -214,14 +220,17 @@ export function ReportViewerManager() {
         const accBalance = fs?.accountBalance ?? 0;
         const outstanding = fs?.outstanding ?? (groupBy === 'SCRIPT' ? groupTotal : accBalance + groupTotal);
 
-        const rows: (string | number)[][] = g.positions.map((p) => {
+        const rows: (string | number)[][] = [];
+        const subtotalRowIndices: number[] = [];
+
+        const pushPosRow = (p: (typeof g.positions)[number]) => {
           const lot = p.marketLot && p.marketLot > 0 ? p.marketLot : 1;
           const firstCell =
             groupBy === 'SCRIPT'
               ? p.clientName || p.clientCode || '-'
               : p.scriptFullName || p.scriptShortName || p.securityName || '-';
 
-          return [
+          rows.push([
             firstCell,
             p.expiryFormatted || '-',
             formatQtyWithUnits(p.buyQty, lot),
@@ -232,8 +241,31 @@ export function ReportViewerManager() {
             p.netAvgRate > 0 ? p.netAvgRate.toFixed(2) : '-',
             p.closingRate !== null ? p.closingRate.toFixed(2) : 'Pending',
             p.unrealizedPnL.toFixed(2),
-          ];
-        });
+          ]);
+        };
+
+        if (groupBy === 'SCRIPT') {
+          const expiryGroups = groupPositionsByExpiry(g.positions);
+          for (const eg of expiryGroups) {
+            eg.positions.forEach(pushPosRow);
+            const t = eg.totals;
+            subtotalRowIndices.push(rows.length);
+            rows.push([
+              `Total (${eg.expiryLabel})`,
+              eg.expiryLabel,
+              `${t.buyQty.toLocaleString('en-IN')} (${t.buyUnits.toLocaleString('en-IN')})`,
+              t.buyAvgRate > 0 ? t.buyAvgRate.toFixed(2) : '-',
+              `${t.sellQty.toLocaleString('en-IN')} (${t.sellUnits.toLocaleString('en-IN')})`,
+              t.sellAvgRate > 0 ? t.sellAvgRate.toFixed(2) : '-',
+              `${t.netQty.toLocaleString('en-IN')} (${t.netUnits.toLocaleString('en-IN')})`,
+              t.netAvgRate > 0 ? t.netAvgRate.toFixed(2) : '-',
+              t.closingRate !== null ? t.closingRate.toFixed(2) : '-',
+              t.unrealizedPnL.toFixed(2),
+            ]);
+          }
+        } else {
+          g.positions.forEach(pushPosRow);
+        }
         totalRows += rows.length;
 
         const posQ = g.positions.filter((p) => p.netQty > 0).reduce((s, p) => s + p.netQty, 0);
@@ -280,6 +312,7 @@ export function ReportViewerManager() {
             ? `Name : ${g.name}    LotSize: ${g.lotSize || 1}    Code : ${g.code}`
             : `Name : ${g.name}    Code : ${g.code}`,
           rows,
+          subtotalRowIndices,
           subtotalRow,
           summaryBox,
           summaryBoxLines,
@@ -616,6 +649,7 @@ export function ReportViewerManager() {
             groups: netPositionData.groups,
             groupBy,
             asOfDate,
+            expiry: expiry || undefined,
             grandTotals: {
               netQty: netPositionData.groups.reduce((s, g) => s + (g.totals?.netQty || 0), 0),
               totalMarketValue: netPositionData.summary?.totalNotionalMarketValue ?? 0,
@@ -628,6 +662,7 @@ export function ReportViewerManager() {
             groups: netPositionData.groups,
             groupBy,
             asOfDate,
+            expiry: expiry || undefined,
           });
           toast.success('Open Position CSV exported!');
         }
@@ -1062,35 +1097,44 @@ export function ReportViewerManager() {
                             )}
 
                             {/* Data Rows */}
-                            {group.rows.map((row, rIdx) => (
-                              <tr
-                                key={rIdx}
-                                className="hover:bg-blue-50/40 transition-colors border-b border-slate-100"
-                              >
-                                {row.map((cell, cIdx) => {
-                                  const align = reportConfig.alignments[cIdx] || 'left';
-                                  const isNumeric = typeof cell === 'number' || (!isNaN(Number(cell)) && cell !== '-' && cell !== '');
-                                  const numVal = isNumeric ? Number(cell) : null;
+                            {group.rows.map((row, rIdx) => {
+                              const isInlineSubtotal = Boolean(group.subtotalRowIndices?.includes(rIdx));
+                              return (
+                                <tr
+                                  key={rIdx}
+                                  className={cn(
+                                    'transition-colors border-b',
+                                    isInlineSubtotal
+                                      ? 'bg-blue-50/70 font-bold border-t border-b border-blue-200/90 text-slate-900'
+                                      : 'hover:bg-blue-50/40 border-slate-100'
+                                  )}
+                                >
+                                  {row.map((cell, cIdx) => {
+                                    const align = reportConfig.alignments[cIdx] || 'left';
+                                    const isNumeric = typeof cell === 'number' || (!isNaN(Number(cell)) && cell !== '-' && cell !== '');
+                                    const numVal = isNumeric ? Number(cell) : null;
 
-                                  return (
-                                    <td
-                                      key={cIdx}
-                                      className={cn(
-                                        'py-1.5 px-3 whitespace-nowrap',
-                                        align === 'right' && 'text-right font-mono',
-                                        align === 'center' && 'text-center font-mono',
-                                        align === 'left' && 'text-left',
-                                        numVal !== null && numVal < 0 && 'text-rose-600 font-semibold',
-                                        numVal !== null && numVal > 0 && cIdx === row.length - 1 && 'text-emerald-600 font-semibold',
-                                        cell === '-' && 'text-slate-300 text-center'
-                                      )}
-                                    >
-                                      {cell}
-                                    </td>
-                                  );
-                                })}
-                              </tr>
-                            ))}
+                                    return (
+                                      <td
+                                        key={cIdx}
+                                        className={cn(
+                                          'py-1.5 px-3 whitespace-nowrap',
+                                          align === 'right' && 'text-right font-mono',
+                                          align === 'center' && 'text-center font-mono',
+                                          align === 'left' && 'text-left',
+                                          isInlineSubtotal && cIdx === 0 && 'text-blue-900 font-bold',
+                                          numVal !== null && numVal < 0 && 'text-rose-600 font-semibold',
+                                          numVal !== null && numVal > 0 && cIdx === row.length - 1 && 'text-emerald-600 font-semibold',
+                                          cell === '-' && 'text-slate-300 text-center'
+                                        )}
+                                      >
+                                        {cell}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              );
+                            })}
 
                             {/* Subtotal Row */}
                             {group.subtotalRow && (
