@@ -77,7 +77,12 @@ export class ReportsService {
     const whereClause: any = {
       settlementId: null,
       isDeleted: false,
-      tradeType: { not: 'SETTLEMENT' },
+      NOT: {
+        AND: [
+          { source: 'SYSTEM' },
+          { tradeType: 'SETTLEMENT' },
+        ],
+      },
       tradeDate: { lte: asOfBoundary },
     };
 
@@ -476,7 +481,12 @@ export class ReportsService {
         where: {
           settlementId: null,
           isDeleted: false,
-          tradeType: { not: 'SETTLEMENT' },
+          NOT: {
+            AND: [
+              { source: 'SYSTEM' },
+              { tradeType: 'SETTLEMENT' },
+            ],
+          },
         },
       });
       if (agg._min.tradeDate) openTradesMinDate = formatDateToDDMMYY(agg._min.tradeDate);
