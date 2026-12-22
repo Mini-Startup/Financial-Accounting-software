@@ -69,3 +69,6 @@ abc-26-06
 *.patch
 .dev-patches/
 apps/api/debug_samples/
+
+scripts/
+backups/

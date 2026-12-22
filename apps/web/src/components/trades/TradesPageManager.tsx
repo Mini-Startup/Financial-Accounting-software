@@ -198,9 +198,12 @@ export function TradesPageManager({
   const [tradeTypeFilter, setTradeTypeFilter] = useState('');
   const [findReplaceMatch, setFindReplaceMatch] = useState<FindReplaceMatchState | null>(null);
 
+  const isOpenTrade = (t: any) =>
+    !t.settlementId && !(t.source === 'SYSTEM' && t.tradeType === 'SETTLEMENT');
+
   // Date filter state: defaults from earliest open trade to latest open trade in data
   const [fromDate, setFromDate] = useState<string>(() => {
-    const openTrades = (initialTrades || []).filter((t: any) => !t.settlementId && t.tradeType !== 'SETTLEMENT' && t.tradeDate);
+    const openTrades = (initialTrades || []).filter((t: any) => isOpenTrade(t) && t.tradeDate);
     if (openTrades.length === 0) return '';
     return openTrades.reduce((min: string, t: any) => {
       const parts = parseTradeDateString(t.tradeDate);
@@ -209,7 +212,7 @@ export function TradesPageManager({
     }, '');
   });
   const [toDate, setToDate] = useState<string>(() => {
-    const openTrades = (initialTrades || []).filter((t: any) => !t.settlementId && t.tradeType !== 'SETTLEMENT' && t.tradeDate);
+    const openTrades = (initialTrades || []).filter((t: any) => isOpenTrade(t) && t.tradeDate);
     if (openTrades.length === 0) return '';
     return openTrades.reduce((max: string, t: any) => {
       const parts = parseTradeDateString(t.tradeDate);
@@ -481,9 +484,9 @@ export function TradesPageManager({
   const filteredTrades = useMemo(() => {
     let list = filterRecordsWithAdvanced(trades, searchQuery, searchColumn, advancedConditions, selectedColumns);
 
-    // 1. Settlement filter (default 'OPEN' shows only open/unsettled positions; specific settlement ID shows all trades settled in that cycle)
+    // 1. Settlement filter (default 'OPEN' shows open/unsettled positions, including manually added SETTLEMENT trades; specific settlement ID shows all trades settled in that cycle)
     if (settlementFilter === 'OPEN') {
-      list = list.filter((t) => !t.settlementId && t.tradeType !== 'SETTLEMENT');
+      list = list.filter((t) => isOpenTrade(t));
     } else if (settlementFilter) {
       list = list.filter((t) => t.settlementId === settlementFilter);
     }
@@ -949,7 +952,7 @@ export function TradesPageManager({
                       setFromDate('');
                       setToDate('');
                     } else {
-                      const openTrades = (trades || []).filter((t: any) => !t.settlementId && t.tradeType !== 'SETTLEMENT' && t.tradeDate);
+                      const openTrades = (trades || []).filter((t: any) => isOpenTrade(t) && t.tradeDate);
                       if (openTrades.length > 0) {
                         setFromDate(
                           openTrades.reduce((min: string, t: any) => {
