@@ -105,7 +105,7 @@ export function ExchangeDataTable({ exchanges: initialExchanges, actionSlot }: {
 
   return (
     <>
-    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
+    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative flex flex-col flex-1 min-h-0">
       <TableToolbar
         actionSlot={actionSlot}
         className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
@@ -150,7 +150,7 @@ export function ExchangeDataTable({ exchanges: initialExchanges, actionSlot }: {
         />
       )} */}
 
-      <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden rounded-b-xl">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <table className="data-table data-table-dense w-full text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs select-none">
             <tr className="whitespace-nowrap">
@@ -213,18 +213,13 @@ export function ExchangeDataTable({ exchanges: initialExchanges, actionSlot }: {
               </tr>
             ))}
           </tbody>
-          {/* Summary / Total Footer */}
-          <tfoot className="sticky bottom-0 z-10 border-t border-slate-200 bg-slate-50/95 font-medium text-xs text-slate-600">
-            <tr>
-              <td className="py-2.5 px-4 font-bold text-slate-700" colSpan={1}>
-                Total Exchanges: <span className="font-mono font-bold text-slate-900">{sortedExchanges.length}</span>
-              </td>
-              <td className="py-2.5 px-4 text-right text-slate-500 font-normal">
-                Page {currentPage} of {Math.max(1, Math.ceil(sortedExchanges.length / pageSize))}
-              </td>
-            </tr>
-          </tfoot>
         </table>
+      </div>
+      {/* Unified Bottom-Pinned Footer */}
+      <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+        <span className="font-semibold text-slate-700">
+          Total Records: {sortedExchanges.length} <span className="font-normal text-slate-500">(Page {currentPage} of {Math.max(1, Math.ceil(sortedExchanges.length / pageSize))})</span>
+        </span>
       </div>
     </div>
 

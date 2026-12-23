@@ -224,7 +224,7 @@ export function ExpiryDatePageManager({
   };
 
   return (
-    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
+    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative flex flex-col flex-1 min-h-0 h-[calc(100vh-4.25rem)]">
       {/* Standard TableToolbar (identical to Currency, Exchange, and Script pages) */}
       <TableToolbar
         actionSlot={
@@ -268,7 +268,7 @@ export function ExpiryDatePageManager({
       />
 
       {/* Unified Table View */}
-      <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <table className="data-table w-full text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50/90 border-b border-slate-200/80 select-none">
             <tr className="whitespace-nowrap">
@@ -330,14 +330,13 @@ export function ExpiryDatePageManager({
               })
             )}
           </tbody>
-          <tfoot className="sticky bottom-0 z-10 bg-slate-50/95 border-t border-slate-200/80">
-            <tr>
-              <td colSpan={4} className="px-4 py-2.5 text-xs text-slate-500 font-medium">
-                Showing {paginatedExpiries.length} of {filteredExpiries.length} expiry date {filteredExpiries.length === 1 ? 'record' : 'records'}
-              </td>
-            </tr>
-          </tfoot>
         </table>
+      </div>
+      {/* Unified Bottom-Pinned Footer */}
+      <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+        <span className="font-semibold text-slate-700">
+          Total Records: {filteredExpiries.length} <span className="font-normal text-slate-500">(Visible: {paginatedExpiries.length})</span>
+        </span>
       </div>
 
       <RowContextMenu

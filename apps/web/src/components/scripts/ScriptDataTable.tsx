@@ -227,7 +227,7 @@ export function ScriptDataTable({
   };
 
   return (
-    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
+    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative flex flex-col flex-1 min-h-0">
       {/* Top Controls Toolbar */}
       <TableToolbar
         actionSlot={actionSlot}
@@ -276,7 +276,7 @@ export function ScriptDataTable({
         />
       )} */}
 
-      <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <table className="data-table w-full text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50/90 border-b border-slate-200/80 select-none">
             <tr className="whitespace-nowrap">
@@ -388,21 +388,17 @@ export function ScriptDataTable({
               );
             })}
           </tbody>
-          {/* Summary / Total Footer */}
-          <tfoot className="sticky bottom-0 z-10 border-t border-slate-200 bg-slate-50/95 font-medium text-xs text-slate-600">
-            <tr>
-              <td className="py-3 px-4 text-center font-bold text-slate-700" colSpan={3}>
-                Total Visible: {paginatedScripts.length} of {totalItems} scripts
-              </td>
-              <td className="py-3 px-4 font-mono font-bold text-slate-900">
-                Lot Total: {totalLotSize.toLocaleString()}
-              </td>
-              <td className="py-3 px-4 text-slate-500 font-normal text-right" colSpan={2}>
-                Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))}
-              </td>
-            </tr>
-          </tfoot>
         </table>
+      </div>
+      {/* Unified Bottom-Pinned Footer */}
+      <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+        <span className="font-semibold text-slate-700">
+          Total Records: {totalItems} <span className="font-normal text-slate-500">(Visible: {paginatedScripts.length} · Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})</span>
+        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-slate-500">Lot Total:</span>
+          <span className="font-mono font-bold text-slate-900">{totalLotSize.toLocaleString()}</span>
+        </div>
       </div>
 
       <RowContextMenu

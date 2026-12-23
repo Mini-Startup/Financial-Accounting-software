@@ -518,7 +518,7 @@ export function InvoiceReportManager() {
                             </div>
                           </td>
                           <td className="py-2.5 px-4 text-center align-middle">
-                            <span className="inline-flex items-center justify-center font-mono font-bold text-slate-400 leading-none">
+                            <span className="inline-block translate-y-[0.18em] font-mono font-bold text-slate-400 leading-none">
                               ***
                             </span>
                           </td>

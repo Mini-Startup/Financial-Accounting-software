@@ -296,9 +296,9 @@ export function DataTable({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col flex-1 min-h-0">
       {/* Seamless Table Container with Zero Gap between Toolbar and Grid */}
-      <div className="border border-border-light rounded-xl shadow-xs bg-white overflow-hidden relative">
+      <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative flex flex-col flex-1 min-h-0">
         <TableToolbar
           actionSlot={actionSlot}
           className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
@@ -346,7 +346,7 @@ export function DataTable({
           }}
         />
 
-        <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           <table className="data-table w-full">
             <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs">
               <tr>
@@ -467,29 +467,27 @@ export function DataTable({
                 );
               })}
             </tbody>
-            {/* Sticky Total / Summary Row */}
-            <tfoot className="sticky bottom-0 bg-slate-100/95 border-t-2 border-slate-300 font-bold text-xs text-slate-800">
-              <tr>
-                <td className="py-2.5 px-4 text-center" colSpan={3}>
-                  Total Records: {totalItems} (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
-                </td>
-                <td className="py-2.5 px-4 text-right font-mono font-bold">
-                  {totalOpeningBalance === 0 ? (
-                    <span className="text-slate-500">₹0.00</span>
-                  ) : totalOpeningBalance < 0 ? (
-                    <span className="text-negative">
-                      -₹{Math.abs(totalOpeningBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Dr)
-                    </span>
-                  ) : (
-                    <span className="text-(--color-forest)">
-                      +₹{totalOpeningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Cr)
-                    </span>
-                  )}
-                </td>
-                <td className="py-2.5 px-4" colSpan={1}></td>
-              </tr>
-            </tfoot>
           </table>
+        </div>
+        {/* Unified Bottom-Pinned Footer */}
+        <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+          <span className="font-semibold text-slate-700">
+            Total Records: {totalItems} <span className="font-normal text-slate-500">(Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})</span>
+          </span>
+          <div className="flex items-center gap-2 font-mono font-bold">
+            <span className="font-sans font-normal text-slate-500">Opening Balance:</span>
+            {totalOpeningBalance === 0 ? (
+              <span className="text-slate-500">₹0.00</span>
+            ) : totalOpeningBalance < 0 ? (
+              <span className="text-negative">
+                -₹{Math.abs(totalOpeningBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Dr)
+              </span>
+            ) : (
+              <span className="text-(--color-forest)">
+                +₹{totalOpeningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Cr)
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

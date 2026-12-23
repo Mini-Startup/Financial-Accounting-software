@@ -219,7 +219,7 @@ export function BrokerageDataTable({
 
   return (
     <>
-      <div className="space-y-2">
+      <div className="flex flex-col flex-1 min-h-0">
         <TableToolbar
           filterSlot={filterSlot}
           actionSlot={actionSlot}
@@ -269,8 +269,8 @@ export function BrokerageDataTable({
           />
         )} */}
 
-        <div className="card shadow-xs border border-slate-200 rounded-xl bg-white p-0 overflow-hidden">
-          <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
+        <div className="card shadow-xs border border-slate-200 rounded-xl bg-white p-0 overflow-hidden flex flex-col flex-1 min-h-0">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
             <table className="min-w-full divide-y divide-slate-100">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700 select-none">
                 <tr>
@@ -432,6 +432,12 @@ export function BrokerageDataTable({
                 })}
               </tbody>
             </table>
+          </div>
+          {/* Unified Bottom-Pinned Footer */}
+          <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+            <span className="font-semibold text-slate-700">
+              Total Rules: {filteredBrokerages.length} <span className="font-normal text-slate-500">(Visible: {paginatedBrokerages.length} · Page {currentPage} of {Math.max(1, Math.ceil(filteredBrokerages.length / pageSize))})</span>
+            </span>
           </div>
         </div>
       </div>

@@ -324,7 +324,7 @@ export function ClosingRateDataTable({
   };
 
   return (
-    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
+    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative flex flex-col flex-1 min-h-0 h-[calc(100vh-4.25rem)]">
       {/* Top Controls Toolbar */}
       <TableToolbar
         actionSlot={actionSlot}
@@ -413,10 +413,10 @@ export function ClosingRateDataTable({
       )} */}
 
       {/* Main Table Card */}
-      <div className="bg-white p-0 overflow-hidden">
-        <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
-          <table className="data-table">
-            <thead>
+      <div className="bg-white p-0 overflow-hidden flex flex-col flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+          <table className="data-table w-full">
+            <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 shadow-2xs">
               <tr>
                 <th style={{ width: '40px' }} className="text-center">
                   <CustomCheckbox
@@ -647,21 +647,19 @@ export function ClosingRateDataTable({
                 })
               )}
             </tbody>
-            {/* Sticky Total / Summary Row */}
-            <tfoot className="sticky bottom-0 bg-slate-100/95 border-t-2 border-slate-300 font-bold text-xs text-slate-800">
-              <tr>
-                <td className="py-2.5 px-4 text-center" colSpan={4}>
-                  Total Records: {totalItems} (Visible: {paginatedRates.length}) | Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))}
-                </td>
-                <td className="py-2.5 px-4 text-right text-slate-500 font-normal">
-                  Sum of Rates:
-                </td>
-                <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
-                  {totalRateSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </td>
-              </tr>
-            </tfoot>
           </table>
+        </div>
+        {/* Unified Bottom-Pinned Footer */}
+        <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+          <span className="font-semibold text-slate-700">
+            Total Records: {totalItems} <span className="font-normal text-slate-500">(Visible: {paginatedRates.length} · Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})</span>
+          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-slate-500">Sum of Rates:</span>
+            <span className="font-mono font-bold text-slate-900">
+              {totalRateSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
         </div>
       </div>
 
