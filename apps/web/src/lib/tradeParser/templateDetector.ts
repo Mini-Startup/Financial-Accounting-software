@@ -6,10 +6,10 @@ export type { FileImportTemplateOption };
 // Fallback defaults matching DB seeds in case API is temporarily unavailable
 export const DEFAULT_TRADE_TEMPLATES: FileImportTemplateOption[] = [
   {
-    id: 'tpl-dubai-trade-default',
-    code: 'DUBAI_FNO_TRADE',
-    name: 'Dubai Trade F&O CSV',
-    description: 'Gulf commodity, currency, and index futures format with trailing client swap and options filter.',
+    id: 'tpl-elec-fno-trade-default',
+    code: 'ELEC_FNO_TRADE',
+    name: 'Elec F&O Trade CSV',
+    description: 'Commodity, currency, and index futures format with trailing client swap and options filter.',
     importType: 'TRADE',
     formatType: 'CSV',
     delimiter: ',',

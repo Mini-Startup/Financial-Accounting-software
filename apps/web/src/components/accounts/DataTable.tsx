@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { FormModal } from './FormModal';
 import { TableToolbar } from '../ui/TableToolbar';
+import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
 import { notify } from '@/utils/toastNotify';
@@ -35,12 +36,14 @@ export function DataTable({
   entityLabel,
   canEdit = true,
   canDelete = true,
+  actionSlot,
 }: {
   accounts: any[];
   groupName: string;
   entityLabel: string;
   canEdit?: boolean;
   canDelete?: boolean;
+  actionSlot?: React.ReactNode;
 }) {
   const router = useRouter();
   const {
@@ -53,6 +56,7 @@ export function DataTable({
   } = useOptimisticEntityList<any>(initialAccounts);
 
   const [editingAccount, setEditingAccount] = useState<any | null>(null);
+  const [contextMenu, setContextMenu] = useState<RowContextMenuState<any> | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchColumn, setSearchColumn] = useState('ALL');
   const [selectedColumns, setSelectedColumns] = useState<string[]>(['ALL']);
@@ -296,6 +300,8 @@ export function DataTable({
       {/* Seamless Table Container with Zero Gap between Toolbar and Grid */}
       <div className="border border-border-light rounded-xl shadow-xs bg-white overflow-hidden relative">
         <TableToolbar
+          actionSlot={actionSlot}
+          className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
           tableName={entityLabel === 'Broker' ? 'Brokers' : 'Clients'}
           records={accountsList}
           searchQuery={searchQuery}
@@ -338,10 +344,9 @@ export function DataTable({
             onChange: setVisibleColumns,
             storageKey: `fintrack_cols_accounts_${groupName}`,
           }}
-          className="border-0 rounded-t-xl border-b border-border-light"
         />
 
-        <div className="overflow-x-auto">
+        <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
           <table className="data-table w-full">
             <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs">
               <tr>
@@ -354,33 +359,33 @@ export function DataTable({
                 <th
                   style={{ width: '130px' }}
                   onClick={() => handleSort('code')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
+                  className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Code / ID</span>
                     {sortKey === 'code' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th
                   onClick={() => handleSort('name')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
+                  className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Name</span>
                     {sortKey === 'name' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th
                   style={{ width: '160px' }}
-                  className="text-right cursor-pointer hover:bg-slate-100 select-none"
+                  className="group text-right cursor-pointer hover:bg-slate-100 select-none"
                   onClick={() => handleSort('openingBalance')}
                 >
                   <div className="flex items-center justify-end gap-1.5">
@@ -388,18 +393,17 @@ export function DataTable({
                     {sortKey === 'openingBalance' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th>Contact</th>
-                <th style={{ width: '90px' }} className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {paginatedAccounts.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan={5} className="py-12 text-center text-slate-400 font-medium">
                     No {entityLabel.toLowerCase()}s found matching your search.
                   </td>
                 </tr>
@@ -419,6 +423,10 @@ export function DataTable({
                       }
                     }}
                     onClick={() => canEdit && setEditingAccount(acc)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({ row: acc, x: e.clientX, y: e.clientY });
+                    }}
                     className={cn(
                       'cursor-pointer transition-colors',
                       isSelected && 'bg-emerald-50/40 hover:bg-emerald-50/60',
@@ -455,28 +463,6 @@ export function DataTable({
                     <td className="text-slate-500 text-xs">
                       {renderWithDiff('mobileNumber', acc.mobileNumber || acc.whatsappNumber || acc.email || '—', isActiveMatch)}
                     </td>
-                    <td className="text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1.5">
-                        {canEdit && (
-                          <button
-                            onClick={() => setEditingAccount(acc)}
-                            className="p-1.5 text-slate-400 hover:text-emerald-600 transition-colors rounded-md hover:bg-slate-100"
-                            title="Edit"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                        )}
-                        {canDelete && (
-                          <button
-                            onClick={() => handleDeleteSingle(acc.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors rounded-md hover:bg-red-50"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
                   </tr>
                 );
               })}
@@ -500,12 +486,19 @@ export function DataTable({
                     </span>
                   )}
                 </td>
-                <td className="py-2.5 px-4" colSpan={2}></td>
+                <td className="py-2.5 px-4" colSpan={1}></td>
               </tr>
             </tfoot>
           </table>
         </div>
       </div>
+
+      <RowContextMenu
+        state={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onEdit={canEdit ? (row) => setEditingAccount(row) : undefined}
+        onDelete={canDelete ? (row) => handleDeleteSingle(row.id) : undefined}
+      />
 
       {/* Floating Find & Replace Overlay Widget - disabled outside import flows
       {isFindReplaceOpen && (

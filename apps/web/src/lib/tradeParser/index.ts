@@ -2,7 +2,7 @@
 export { parseTradeFile } from './parser';
 export {
   parseTradesWithDynamicTemplate,
-  parseDubaiTradeFile,
+  parseElecFnoTradeFile,
   parseCsvLine,
   normalizeHeaderKey,
   normalizeDateToDDMMYYYY,
@@ -36,8 +36,8 @@ export {
 export type {
   UniversalParsedTrade,
   UniversalParseResult,
-  DubaiParsedTrade,
-  DubaiParseResult,
+  ElecFnoParsedTrade,
+  ElecFnoParseResult,
   OpenPositionParsedRow,
   ParsedClosingRateItem,
   FileImportTemplateOption,

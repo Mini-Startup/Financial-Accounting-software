@@ -13,7 +13,7 @@ import { detectFileTemplate, DEFAULT_TRADE_TEMPLATES, DEFAULT_CLOSING_RATE_TEMPL
 
 export interface FileValidationResult {
   isValid: boolean;
-  fileType: 'TRADE_DUBAI' | 'TRADE_STANDARD' | 'TRADE_DYNAMIC' | 'CLOSING_RATE_POSITION' | 'UNKNOWN';
+  fileType: 'TRADE_ELEC_FNO' | 'TRADE_STANDARD' | 'TRADE_DYNAMIC' | 'CLOSING_RATE_POSITION' | 'UNKNOWN';
   totalLines: number;
   detectedHeaders: string[];
   missingHeaders: string[];

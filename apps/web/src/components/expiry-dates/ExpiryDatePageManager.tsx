@@ -10,6 +10,7 @@ import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { useTopBar } from '@/context/TopBarContext';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { TableToolbar } from '@/components/ui/TableToolbar';
+import { RowContextMenu, type RowContextMenuState } from '@/components/ui/RowContextMenu';
 import type { AdvancedCondition } from '@/utils/tableFilter';
 
 export interface ExpiryDateRecord {
@@ -106,28 +107,14 @@ export function ExpiryDatePageManager({
 
   // Deletion modal state
   const [deleteTarget, setDeleteTarget] = useState<ExpiryDateRecord | null>(null);
+  const [contextMenu, setContextMenu] = useState<RowContextMenuState<ExpiryDateRecord> | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const { setTopBar, resetTopBar } = useTopBar();
 
-  // Push unified page title & actions to TopBar
+  // Keep TopBar clean with just the page title; action button lives inside TableToolbar
   useEffect(() => {
-    setTopBar({
-      title: 'Expiry Dates',
-      actions: (
-        <UniversalTooltip content="Add a new contract expiry date">
-          <button
-            type="button"
-            onClick={() => setIsAdding(true)}
-            className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Add Expiry Date</span>
-          </button>
-        </UniversalTooltip>
-      ),
-    });
-
+    setTopBar({ title: 'Expiry Dates' });
     return () => resetTopBar();
   }, [setTopBar, resetTopBar]);
 
@@ -240,6 +227,19 @@ export function ExpiryDatePageManager({
     <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
       {/* Standard TableToolbar (identical to Currency, Exchange, and Script pages) */}
       <TableToolbar
+        actionSlot={
+          <UniversalTooltip content="Add a new contract expiry date">
+            <button
+              type="button"
+              onClick={() => setIsAdding(true)}
+              className="h-8.5 px-3 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Add Expiry</span>
+            </button>
+          </UniversalTooltip>
+        }
+        className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
         tableName="Expiry Dates"
         records={expiries}
         searchQuery={searchQuery}
@@ -268,21 +268,20 @@ export function ExpiryDatePageManager({
       />
 
       {/* Unified Table View */}
-      <div className="overflow-x-auto">
+      <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
         <table className="data-table w-full text-xs">
-          <thead className="bg-slate-50/90 border-b border-slate-200/80 select-none">
+          <thead className="sticky top-0 z-10 bg-slate-50/90 border-b border-slate-200/80 select-none">
             <tr className="whitespace-nowrap">
               <th className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Expiry Date</th>
               <th className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Day of Week</th>
               <th className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Contract Month</th>
               <th className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Timeline</th>
-              <th className="text-right px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white font-sans">
             {paginatedExpiries.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-12 text-center text-slate-400 font-medium">
+                <td colSpan={4} className="py-12 text-center text-slate-400 font-medium">
                   No expiry dates match your search criteria.
                 </td>
               </tr>
@@ -291,7 +290,14 @@ export function ExpiryDatePageManager({
                 const details = getExpiryCalendarDetails(exp.normalizedDate || exp.date);
 
                 return (
-                  <tr key={exp.id} className="hover:bg-blue-50/40 transition-colors">
+                  <tr
+                    key={exp.id}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({ row: exp, x: e.clientX, y: e.clientY });
+                    }}
+                    className="hover:bg-blue-50/40 transition-colors"
+                  >
                     <td className="px-4 py-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <Calendar className="w-3.5 h-3.5 text-[#2652C8]" />
@@ -319,30 +325,26 @@ export function ExpiryDatePageManager({
                         </span>
                       )}
                     </td>
-                    <td className="text-right px-4 py-3 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(exp)}
-                        className="p-1.5 text-slate-500 hover:text-rose-600 transition-colors rounded-lg hover:bg-rose-50 cursor-pointer inline-flex items-center justify-center"
-                        title="Delete Expiry"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
                   </tr>
                 );
               })
             )}
           </tbody>
-          <tfoot className="bg-slate-50/90 border-t border-slate-200/80">
+          <tfoot className="sticky bottom-0 z-10 bg-slate-50/95 border-t border-slate-200/80">
             <tr>
-              <td colSpan={5} className="px-4 py-2.5 text-xs text-slate-500 font-medium">
+              <td colSpan={4} className="px-4 py-2.5 text-xs text-slate-500 font-medium">
                 Showing {paginatedExpiries.length} of {filteredExpiries.length} expiry date {filteredExpiries.length === 1 ? 'record' : 'records'}
               </td>
             </tr>
           </tfoot>
         </table>
       </div>
+
+      <RowContextMenu
+        state={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onDelete={(row) => setDeleteTarget(row)}
+      />
 
       {/* Add Expiry Date Modal */}
       {isAdding && (

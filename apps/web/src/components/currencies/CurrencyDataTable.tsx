@@ -6,6 +6,7 @@ import { notify as toast } from '@/utils/toastNotify';
 import { CurrencyFormModal } from './CurrencyFormModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TableToolbar } from '@/components/ui/TableToolbar';
+import { RowContextMenu, type RowContextMenuState } from '@/components/ui/RowContextMenu';
 import { FindAndReplace } from '@/components/ui/FindAndReplace';
 import {
   sortRecords,
@@ -22,10 +23,11 @@ const CURRENCY_COLUMNS = [
   { key: 'symbol', label: 'Symbol' },
 ];
 
-export function CurrencyDataTable({ currencies: initialCurrencies }: { currencies: any[] }) {
+export function CurrencyDataTable({ currencies: initialCurrencies, actionSlot }: { currencies: any[]; actionSlot?: React.ReactNode }) {
   const router = useRouter();
   const [currenciesList, setCurrenciesList] = useState<any[]>(initialCurrencies);
   const [editingCurrency, setEditingCurrency] = useState<any | null>(null);
+  const [contextMenu, setContextMenu] = useState<RowContextMenuState<any> | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -120,6 +122,8 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
     <>
     <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
       <TableToolbar
+        actionSlot={actionSlot}
+        className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
         tableName="Currencies"
         records={currenciesList}
         searchQuery={searchQuery}
@@ -161,7 +165,7 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
         />
       )} */}
 
-      <div className="overflow-x-auto rounded-b-xl">
+      <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden rounded-b-xl">
         <table className="data-table data-table-dense w-full text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs select-none">
             <tr className="whitespace-nowrap">
@@ -174,7 +178,7 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
                   {sortKey === 'code' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
@@ -187,7 +191,7 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
                   {sortKey === 'name' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
@@ -200,17 +204,16 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
                   {sortKey === 'symbol' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
-              <th className="text-right py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px] w-28">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white font-sans">
             {paginatedCurrencies.length === 0 ? (
               <tr>
-                <td colSpan={4} className="py-12 text-center text-slate-400 font-medium">
+                <td colSpan={3} className="py-12 text-center text-slate-400 font-medium">
                   No currencies match search criteria.
                 </td>
               </tr>
@@ -219,6 +222,10 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
               <tr
                 key={cur.id}
                 onClick={() => setEditingCurrency(cur)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({ row: cur, x: e.clientX, y: e.clientY });
+                }}
                 className="hover:bg-slate-50 transition-colors cursor-pointer select-none whitespace-nowrap group"
               >
                 <td className="py-2.5 px-4">
@@ -236,31 +243,13 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
                     {cur.symbol || '—'}
                   </span>
                 </td>
-                <td className="text-right py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center justify-end gap-1.5">
-                    <button 
-                      onClick={() => setEditingCurrency(cur)}
-                      className="p-1.5 text-slate-400 hover:text-[#2652C8] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                      title="Edit Currency"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button 
-                      onClick={() => setDeleteTargetId(cur.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                      title="Delete Currency"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </td>
               </tr>
             ))}
           </tbody>
           {/* Summary / Total Footer */}
-          <tfoot className="border-t border-slate-200 bg-slate-50/80 font-medium text-xs text-slate-600">
+          <tfoot className="sticky bottom-0 z-10 border-t border-slate-200 bg-slate-50/95 font-medium text-xs text-slate-600">
             <tr>
-              <td className="py-2.5 px-4 font-bold text-slate-700" colSpan={3}>
+              <td className="py-2.5 px-4 font-bold text-slate-700" colSpan={2}>
                 Total Currencies: <span className="font-mono font-bold text-slate-900">{sortedCurrencies.length}</span>
               </td>
               <td className="py-2.5 px-4 text-right text-slate-500 font-normal">
@@ -270,6 +259,13 @@ export function CurrencyDataTable({ currencies: initialCurrencies }: { currencie
           </tfoot>
         </table>
       </div>
+
+      <RowContextMenu
+        state={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onEdit={(row) => setEditingCurrency(row)}
+        onDelete={(row) => setDeleteTargetId(row.id)}
+      />
     </div>
 
     {editingCurrency && (

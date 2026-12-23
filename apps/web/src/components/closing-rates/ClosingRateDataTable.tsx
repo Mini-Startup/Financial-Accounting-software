@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, Fragment } from 'react';
 import { useRouter } from 'next/navigation';
 import { ClosingRateFormModal } from './ClosingRateFormModal';
 import { TableToolbar } from '../ui/TableToolbar';
+import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FindAndReplace } from '../ui/FindAndReplace';
@@ -34,14 +35,17 @@ export function ClosingRateDataTable({
   closingRates: initialClosingRates,
   exchanges,
   scripts,
+  actionSlot,
 }: {
   closingRates: any[];
   exchanges: any[];
   scripts: any[];
+  actionSlot?: React.ReactNode;
 }) {
   const router = useRouter();
   const [ratesList, setRatesList] = useState<any[]>(initialClosingRates);
   const [editingItem, setEditingItem] = useState<any>(null);
+  const [contextMenu, setContextMenu] = useState<RowContextMenuState<any> | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchColumn, setSearchColumn] = useState('ALL');
   const [selectedColumns, setSelectedColumns] = useState<string[]>(['ALL']);
@@ -323,6 +327,8 @@ export function ClosingRateDataTable({
     <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
       {/* Top Controls Toolbar */}
       <TableToolbar
+        actionSlot={actionSlot}
+        className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
         tableName="Closing Rates"
         records={ratesList}
         searchQuery={searchQuery}
@@ -408,7 +414,7 @@ export function ClosingRateDataTable({
 
       {/* Main Table Card */}
       <div className="bg-white p-0 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
           <table className="data-table">
             <thead>
               <tr>
@@ -421,61 +427,61 @@ export function ClosingRateDataTable({
                 <th
                   style={{ width: '130px' }}
                   onClick={() => handleSort('rateDate')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
+                  className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Rate Date</span>
                     {sortKey === 'rateDate' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th
                   style={{ width: '100px' }}
                   onClick={() => handleSort('exchange.code')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
+                  className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Exchange</span>
                     {sortKey === 'exchange.code' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th
                   onClick={() => handleSort('securityName')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
+                  className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Security Name</span>
                     {sortKey === 'securityName' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th
                   style={{ width: '140px' }}
                   onClick={() => handleSort('script.shortName')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
+                  className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Script</span>
                     {sortKey === 'script.shortName' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th
                   style={{ width: '140px' }}
-                  className="text-right cursor-pointer hover:bg-slate-100 select-none"
+                  className="group text-right cursor-pointer hover:bg-slate-100 select-none"
                   onClick={() => handleSort('rate')}
                 >
                   <div className="flex items-center justify-end gap-1.5">
@@ -483,17 +489,16 @@ export function ClosingRateDataTable({
                     {sortKey === 'rate' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
-                <th style={{ width: '90px' }} className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {paginatedRates.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-12 text-slate-400 font-medium">
+                  <td colSpan={6} className="text-center py-12 text-slate-400 font-medium">
                     No closing rates found matching your search.
                   </td>
                 </tr>
@@ -523,7 +528,7 @@ export function ClosingRateDataTable({
                         <td className="text-center" onClick={(e) => e.stopPropagation()}>
                           <CustomCheckbox checked={allGroupSelected} onChange={toggleGroupSelection} />
                         </td>
-                        <td colSpan={6} className="py-2 px-3">
+                        <td colSpan={5} className="py-2 px-3">
                           <div className="flex items-center gap-2.5">
                             {isCollapsed ? (
                               <ChevronRight className="w-4 h-4 text-slate-500" />
@@ -556,6 +561,10 @@ export function ClosingRateDataTable({
                             <tr
                               key={item.id}
                               onClick={() => setEditingItem(item)}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                setContextMenu({ row: item, x: e.clientX, y: e.clientY });
+                              }}
                               className={cn(
                                 'cursor-pointer transition-colors',
                                 isSelected ? 'bg-emerald-50/40 hover:bg-emerald-50/60' : 'hover:bg-slate-50/70'
@@ -586,24 +595,6 @@ export function ClosingRateDataTable({
                                   maximumFractionDigits: 2,
                                 })}
                               </td>
-                              <td className="text-right" onClick={(e) => e.stopPropagation()}>
-                                <div className="flex items-center justify-end gap-1.5">
-                                  <button
-                                    onClick={() => setEditingItem(item)}
-                                    className="p-1.5 text-slate-400 hover:text-emerald-600 transition-colors rounded-md hover:bg-slate-100"
-                                    title="Edit"
-                                  >
-                                    <Pencil className="w-4 h-4" />
-                                  </button>
-                                  <button
-                                    onClick={() => handleDelete(item.id)}
-                                    className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors rounded-md hover:bg-red-50"
-                                    title="Delete"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                </div>
-                              </td>
                             </tr>
                           );
                         })}
@@ -617,6 +608,10 @@ export function ClosingRateDataTable({
                     <tr
                       key={item.id}
                       onClick={() => setEditingItem(item)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setContextMenu({ row: item, x: e.clientX, y: e.clientY });
+                      }}
                       className={cn(
                         'cursor-pointer transition-colors',
                         isSelected ? 'bg-emerald-50/40 hover:bg-emerald-50/60' : 'hover:bg-slate-50/70'
@@ -647,24 +642,6 @@ export function ClosingRateDataTable({
                           maximumFractionDigits: 2,
                         })}
                       </td>
-                      <td className="text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => setEditingItem(item)}
-                            className="p-1.5 text-slate-400 hover:text-emerald-600 transition-colors rounded-md hover:bg-slate-100"
-                            title="Edit"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(item.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors rounded-md hover:bg-red-50"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
                     </tr>
                   );
                 })
@@ -682,12 +659,18 @@ export function ClosingRateDataTable({
                 <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
                   {totalRateSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </td>
-                <td className="py-2.5 px-4"></td>
               </tr>
             </tfoot>
           </table>
         </div>
       </div>
+
+      <RowContextMenu
+        state={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onEdit={(row) => setEditingItem(row)}
+        onDelete={(row) => handleDelete(row.id)}
+      />
 
       {editingItem && (
         <ClosingRateFormModal

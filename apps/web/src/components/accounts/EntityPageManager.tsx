@@ -61,33 +61,32 @@ export function EntityPageManager({
   const canEdit = hasPermission(feature, 'EDIT') || hasPermission('ACCOUNT_MASTER', 'EDIT');
   const canDelete = hasPermission(feature, 'DELETE') || hasPermission('ACCOUNT_MASTER', 'DELETE');
 
-  // Push unified page title & actions to TopBar
+  // Keep TopBar clean with just the page title; action button lives inside TableToolbar
   useEffect(() => {
-    setTopBar({
-      title,
-      actions: canCreate ? (
-        <button
-          type="button"
-          onClick={() => setIsAdding(true)}
-          className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-          <span>Add {entityLabel}</span>
-        </button>
-      ) : null,
-    });
-
+    setTopBar({ title });
     return () => resetTopBar();
-  }, [setTopBar, resetTopBar, title, entityLabel, canCreate]);
+  }, [setTopBar, resetTopBar, title]);
 
   return (
-    <div className="w-full">
+    <div className="w-full h-[calc(100vh-4.25rem)] flex flex-col">
       <DataTable
         accounts={accounts}
         groupName={groupName}
         entityLabel={entityLabel}
         canEdit={canEdit}
         canDelete={canDelete}
+        actionSlot={
+          canCreate ? (
+            <button
+              type="button"
+              onClick={() => setIsAdding(true)}
+              className="h-8.5 px-3 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Add {entityLabel}</span>
+            </button>
+          ) : null
+        }
       />
 
       {isAdding && (

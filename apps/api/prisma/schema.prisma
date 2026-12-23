@@ -257,7 +257,7 @@ model Trade {
   uniqueTradeId   String?  @map("unique_trade_id")
   orderTime       String?  @map("order_time")
 
-  // Additional fields for Dubai FnO & trade imports
+  // Additional fields for F&O & trade imports
   dealerCode      String?  @map("dealer_code")
   currencyCode    String?  @map("currency_code")
   securityName    String?  @map("security_name")
@@ -274,7 +274,7 @@ model Trade {
   vat             Float?   @map("vat")
 
   // Trade classification
-  tradeType          String      @default("REGULAR") @map("trade_type") // REGULAR, CARRY_FORWARD, BACK_FORWARD, SETTLEMENT
+  tradeType          String      @default("INTERNAL") @map("trade_type") // INTERNAL, CARRY_FORWARD, BACK_FORWARD, SETTLEMENT
   settlementId       String?     @map("settlement_id")
   originSettlementId String?     @map("origin_settlement_id")
   isDeleted          Boolean     @default(false) @map("is_deleted")

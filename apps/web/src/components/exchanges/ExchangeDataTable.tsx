@@ -5,6 +5,7 @@ import { notify as toast } from '@/utils/toastNotify';
 import { ExchangeFormModal } from './ExchangeFormModal';
 import { ExchangeDeleteModal } from './ExchangeDeleteModal';
 import { TableToolbar } from '@/components/ui/TableToolbar';
+import { RowContextMenu, type RowContextMenuState } from '@/components/ui/RowContextMenu';
 import { FindAndReplace } from '@/components/ui/FindAndReplace';
 import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
 import {
@@ -21,7 +22,7 @@ const EXCHANGE_COLUMNS = [
   { key: 'name', label: 'Name' },
 ];
 
-export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: any[] }) {
+export function ExchangeDataTable({ exchanges: initialExchanges, actionSlot }: { exchanges: any[]; actionSlot?: React.ReactNode }) {
   const router = useRouter();
   const {
     items: exchangesList,
@@ -33,6 +34,7 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
   } = useOptimisticEntityList<any>(initialExchanges);
 
   const [editingExchange, setEditingExchange] = useState<any | null>(null);
+  const [contextMenu, setContextMenu] = useState<RowContextMenuState<any> | null>(null);
   const [deleteTargetExchange, setDeleteTargetExchange] = useState<any | null>(null);
 
   // Search, Sort, Pagination
@@ -105,6 +107,8 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
     <>
     <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
       <TableToolbar
+        actionSlot={actionSlot}
+        className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
         tableName="Exchanges"
         records={exchangesList}
         searchQuery={searchQuery}
@@ -146,7 +150,7 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
         />
       )} */}
 
-      <div className="overflow-x-auto rounded-b-xl">
+      <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden rounded-b-xl">
         <table className="data-table data-table-dense w-full text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs select-none">
             <tr className="whitespace-nowrap">
@@ -159,7 +163,7 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
                   {sortKey === 'code' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
@@ -172,17 +176,16 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
                   {sortKey === 'name' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
-              <th className="text-right py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px] w-28">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white font-sans">
             {paginatedExchanges.length === 0 ? (
               <tr>
-                <td colSpan={3} className="py-12 text-center text-slate-400 font-medium">
+                <td colSpan={2} className="py-12 text-center text-slate-400 font-medium">
                   No exchanges match search criteria.
                 </td>
               </tr>
@@ -191,6 +194,10 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
               <tr
                 key={exc.id}
                 onClick={() => setEditingExchange(exc)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({ row: exc, x: e.clientX, y: e.clientY });
+                }}
                 className="hover:bg-slate-50 transition-colors cursor-pointer select-none whitespace-nowrap group"
               >
                 <td className="py-2.5 px-4">
@@ -203,31 +210,13 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
                     {exc.name || '—'}
                   </span>
                 </td>
-                <td className="text-right py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center justify-end gap-1.5">
-                    <button 
-                      onClick={() => setEditingExchange(exc)}
-                      className="p-1.5 text-slate-400 hover:text-[#2652C8] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                      title="Edit Exchange"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button 
-                      onClick={() => setDeleteTargetExchange(exc)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                      title="Delete Exchange"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </td>
               </tr>
             ))}
           </tbody>
           {/* Summary / Total Footer */}
-          <tfoot className="border-t border-slate-200 bg-slate-50/80 font-medium text-xs text-slate-600">
+          <tfoot className="sticky bottom-0 z-10 border-t border-slate-200 bg-slate-50/95 font-medium text-xs text-slate-600">
             <tr>
-              <td className="py-2.5 px-4 font-bold text-slate-700" colSpan={2}>
+              <td className="py-2.5 px-4 font-bold text-slate-700" colSpan={1}>
                 Total Exchanges: <span className="font-mono font-bold text-slate-900">{sortedExchanges.length}</span>
               </td>
               <td className="py-2.5 px-4 text-right text-slate-500 font-normal">
@@ -238,6 +227,13 @@ export function ExchangeDataTable({ exchanges: initialExchanges }: { exchanges: 
         </table>
       </div>
     </div>
+
+    <RowContextMenu
+      state={contextMenu}
+      onClose={() => setContextMenu(null)}
+      onEdit={(row) => setEditingExchange(row)}
+      onDelete={(row) => setDeleteTargetExchange(row)}
+    />
 
     {editingExchange && (
       <ExchangeFormModal 

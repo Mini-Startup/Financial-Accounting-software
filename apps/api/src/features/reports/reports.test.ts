@@ -176,10 +176,10 @@ describe('Financial Reports — Mathematical & Logic Engine', () => {
   });
 
   describe('Tier 4: Trade Classification & Settlement Audit Math', () => {
-    it('should categorize trades into REGULAR, CARRY_FORWARD, BACK_FORWARD, SETTLEMENT', () => {
-      const classifications = ['REGULAR', 'CARRY_FORWARD', 'BACK_FORWARD', 'SETTLEMENT'];
+    it('should categorize trades into INTERNAL, CARRY_FORWARD, BACK_FORWARD, SETTLEMENT', () => {
+      const classifications = ['INTERNAL', 'CARRY_FORWARD', 'BACK_FORWARD', 'SETTLEMENT'];
       assert.strictEqual(classifications.length, 4);
-      assert.ok(classifications.includes('REGULAR'));
+      assert.ok(classifications.includes('INTERNAL'));
       assert.ok(classifications.includes('CARRY_FORWARD'));
       assert.ok(classifications.includes('BACK_FORWARD'));
       assert.ok(classifications.includes('SETTLEMENT'));

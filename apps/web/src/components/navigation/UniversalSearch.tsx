@@ -786,56 +786,30 @@ export function UniversalSearch() {
       requestAnimationFrame(() => {
         const dialog = dialogRef.current;
         const backdrop = backdropRef.current;
-        const trigger = searchTriggerRef?.current;
         if (!dialog || prefersReduced) return;
 
         backdrop?.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: 180,
+          duration: 160,
           easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'forwards',
         });
 
-        if (trigger && mode === 'app') {
-          const tRect = trigger.getBoundingClientRect();
-          const dRect = dialog.getBoundingClientRect();
-          const dx = tRect.left + tRect.width / 2 - (dRect.left + dRect.width / 2);
-          const dy = tRect.top + tRect.height / 2 - (dRect.top + dRect.height / 2);
-          const sx = Math.max(0.25, tRect.width / dRect.width);
-          const sy = Math.max(0.08, tRect.height / dRect.height);
-
-          dialog.animate(
-            [
-              {
-                transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
-                opacity: 0.45,
-              },
-              { transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 },
-            ],
-            {
-              duration: 260,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-              fill: 'both',
-            }
-          );
-        } else {
-          dialog.animate(
-            [
-              { transform: 'translateY(-10px) scale(0.97)', opacity: 0 },
-              { transform: 'translateY(0px) scale(1)', opacity: 1 },
-            ],
-            {
-              duration: 220,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-              fill: 'both',
-            }
-          );
-        }
+        dialog.animate(
+          [
+            { transform: 'translateY(8px)', opacity: 0 },
+            { transform: 'translateY(0px)', opacity: 1 },
+          ],
+          {
+            duration: 180,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'both',
+          }
+        );
       });
     } else if (isRendered && !isClosingRef.current) {
       isClosingRef.current = true;
       const dialog = dialogRef.current;
       const backdrop = backdropRef.current;
-      const trigger = searchTriggerRef?.current;
 
       if (!dialog || prefersReduced) {
         setIsRendered(false);
@@ -844,47 +818,22 @@ export function UniversalSearch() {
       }
 
       backdrop?.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 160,
+        duration: 130,
         easing: 'cubic-bezier(0.55, 0, 1, 0.45)',
         fill: 'forwards',
       });
 
-      let anim: Animation;
-      if (trigger && mode === 'app') {
-        const tRect = trigger.getBoundingClientRect();
-        const dRect = dialog.getBoundingClientRect();
-        const dx = tRect.left + tRect.width / 2 - (dRect.left + dRect.width / 2);
-        const dy = tRect.top + tRect.height / 2 - (dRect.top + dRect.height / 2);
-        const sx = Math.max(0.25, tRect.width / dRect.width);
-        const sy = Math.max(0.08, tRect.height / dRect.height);
-
-        anim = dialog.animate(
-          [
-            { transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 },
-            {
-              transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
-              opacity: 0.25,
-            },
-          ],
-          {
-            duration: 190,
-            easing: 'cubic-bezier(0.55, 0, 1, 0.45)',
-            fill: 'forwards',
-          }
-        );
-      } else {
-        anim = dialog.animate(
-          [
-            { transform: 'translateY(0px) scale(1)', opacity: 1 },
-            { transform: 'translateY(-8px) scale(0.97)', opacity: 0 },
-          ],
-          {
-            duration: 150,
-            easing: 'cubic-bezier(0.55, 0, 1, 0.45)',
-            fill: 'forwards',
-          }
-        );
-      }
+      const anim = dialog.animate(
+        [
+          { transform: 'translateY(0px)', opacity: 1 },
+          { transform: 'translateY(6px)', opacity: 0 },
+        ],
+        {
+          duration: 130,
+          easing: 'cubic-bezier(0.55, 0, 1, 0.45)',
+          fill: 'forwards',
+        }
+      );
 
       anim.onfinish = () => {
         setIsRendered(false);

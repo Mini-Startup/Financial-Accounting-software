@@ -219,13 +219,40 @@ export function TableToolbar({
     <>
       <div
         className={cn(
-          'flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 bg-white border-b border-slate-200/80 rounded-t-xl',
+          'flex flex-col lg:flex-row lg:items-center justify-between gap-2 px-4 py-2 bg-white border-b border-slate-200/80 rounded-t-xl',
           className
         )}
       >
-        {/* Left side: Search Trigger & Filter Controls */}
-        <div className="flex items-center gap-2.5 flex-1 flex-wrap">
-          {onSearchChange && (
+        {/* Left side: Search Trigger swaps cleanly in-place with Selection Pill (0px layout jump) */}
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          {selectedCount > 0 ? (
+            <div className="h-9 inline-flex items-center gap-2 pl-3 pr-1.5 rounded-lg bg-rose-50 border border-rose-200 shrink-0 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-800">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                {selectedCount} selected
+              </span>
+              {onClearSelection && (
+                <button
+                  type="button"
+                  onClick={onClearSelection}
+                  className="px-2 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-white transition-colors cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+              {onBulkDelete && (
+                <button
+                  type="button"
+                  onClick={onBulkDelete}
+                  disabled={isDeleting}
+                  className="h-7 px-2.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>{isDeleting ? 'Deleting…' : `Delete (${selectedCount})`}</span>
+                </button>
+              )}
+            </div>
+          ) : onSearchChange ? (
             !searchQuery && (!advancedConditions || advancedConditions.filter((c) => c.value?.trim()).length === 0) ? (
               <button
                 type="button"
@@ -276,7 +303,7 @@ export function TableToolbar({
                 </button>
               </div>
             )
-          )}
+          ) : null}
 
           {/* Find & Replace Trigger Button */}
           {showFindReplaceButton && onToggleFindReplace && (
@@ -298,40 +325,10 @@ export function TableToolbar({
           )}
 
           {filterSlot}
-
-          {/* Inline Header Bulk Selection & Delete Controls (No Floating Tray) */}
-          {selectedCount > 0 && (
-            <div className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-full bg-rose-50/90 border border-rose-200/90 shadow-2xs animate-in fade-in duration-150">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-800">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                {selectedCount} selected
-              </span>
-              {onClearSelection && (
-                <button
-                  type="button"
-                  onClick={onClearSelection}
-                  className="px-2 py-0.5 rounded-full text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-white/80 transition-colors cursor-pointer"
-                >
-                  Clear
-                </button>
-              )}
-              {onBulkDelete && (
-                <button
-                  type="button"
-                  onClick={onBulkDelete}
-                  disabled={isDeleting}
-                  className="px-3 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold shadow-2xs transition-all inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 active:scale-95"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>{isDeleting ? 'Deleting...' : `Delete (${selectedCount})`}</span>
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Right side: Actions & Top Pagination Toolbar */}
-        <div className="flex items-center gap-3 self-end lg:self-auto flex-wrap">
+        <div className="flex items-center gap-2 self-end lg:self-auto shrink-0 whitespace-nowrap">
           {actionSlot}
 
           {columnSettings && (

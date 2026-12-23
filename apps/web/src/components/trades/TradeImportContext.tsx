@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState } from 'react';
-import type { DubaiParsedTrade } from '../../lib/tradeParser';
+import type { ElecFnoParsedTrade } from '../../lib/tradeParser';
 import type { FileImportTemplateOption } from '../../lib/tradeParser/templateDetector';
 
 type ImportStep = 'UPLOAD' | 'PREVIEW' | 'RESULT';
@@ -31,9 +31,9 @@ interface TradeImportContextType {
   setSelectedTemplateCode: React.Dispatch<React.SetStateAction<string>>;
   detectedTemplate: FileImportTemplateOption | null;
   setDetectedTemplate: React.Dispatch<React.SetStateAction<FileImportTemplateOption | null>>;
-  // Dubai-specific
-  dubaiPreviewRows: DubaiParsedTrade[];
-  setDubaiPreviewRows: React.Dispatch<React.SetStateAction<DubaiParsedTrade[]>>;
+  // Elec F&O-specific
+  elecFnoPreviewRows: ElecFnoParsedTrade[];
+  setElecFnoPreviewRows: React.Dispatch<React.SetStateAction<ElecFnoParsedTrade[]>>;
   resetImportState: () => void;
 }
 
@@ -50,10 +50,10 @@ export function TradeImportProvider({ children }: { children: React.ReactNode })
   const [importResult, setImportResult] = useState<{ importedCount: number; failedCount: number } | null>(null);
   const [selectedExchangeId, setSelectedExchangeId] = useState<string>('');
   const [selectedBrokerId, setSelectedBrokerId] = useState<string>('');
-  const [selectedImportType, setSelectedImportType] = useState<string>('dubai_trade_fno');
+  const [selectedImportType, setSelectedImportType] = useState<string>('elec_fno_trade');
   const [selectedTemplateCode, setSelectedTemplateCode] = useState<string>('AUTO');
   const [detectedTemplate, setDetectedTemplate] = useState<FileImportTemplateOption | null>(null);
-  const [dubaiPreviewRows, setDubaiPreviewRows] = useState<DubaiParsedTrade[]>([]);
+  const [elecFnoPreviewRows, setElecFnoPreviewRows] = useState<ElecFnoParsedTrade[]>([]);
 
   const resetImportState = () => {
     setStep('UPLOAD');
@@ -62,7 +62,7 @@ export function TradeImportProvider({ children }: { children: React.ReactNode })
     setNormalizedRows([]);
     setPreviewRows([]);
     setImportResult(null);
-    setDubaiPreviewRows([]);
+    setElecFnoPreviewRows([]);
     setSelectedTemplateCode('AUTO');
     setDetectedTemplate(null);
   };
@@ -94,8 +94,8 @@ export function TradeImportProvider({ children }: { children: React.ReactNode })
         setSelectedTemplateCode,
         detectedTemplate,
         setDetectedTemplate,
-        dubaiPreviewRows,
-        setDubaiPreviewRows,
+        elecFnoPreviewRows,
+        setElecFnoPreviewRows,
         resetImportState,
       }}
     >

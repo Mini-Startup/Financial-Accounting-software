@@ -141,7 +141,7 @@ export function TradeDetailModal({
                     trade.tradeType === 'BACK_FORWARD' && 'bg-indigo-50 text-indigo-800 border-indigo-200',
                     trade.tradeType === 'SETTLEMENT' && 'bg-emerald-50 text-emerald-800 border-emerald-200',
                     trade.tradeType === 'INTERNAL' && 'bg-blue-50 text-blue-700 border-blue-200',
-                    (!trade.tradeType || trade.tradeType === 'REGULAR') && 'bg-slate-50 text-slate-700 border-slate-200'
+                    !trade.tradeType && 'bg-blue-50 text-blue-700 border-blue-200'
                   )}
                 >
                   {trade.tradeType === 'CARRY_FORWARD'
@@ -150,9 +150,9 @@ export function TradeDetailModal({
                     ? 'Backforward'
                     : trade.tradeType === 'SETTLEMENT'
                     ? 'Settlement'
-                    : trade.tradeType === 'INTERNAL'
+                    : trade.tradeType === 'INTERNAL' || !trade.tradeType
                     ? 'Internal Trade'
-                    : trade.tradeType || 'Regular'}
+                    : trade.tradeType}
                 </span>
               </div>
               <div>
@@ -242,7 +242,7 @@ export function TradeDetailModal({
             </p>
           </div> */}
 
-          {/* Section 3: Extended Specifications (Dubai / FnO Import Details) */}
+          {/* Section 3: Extended Specifications (F&O Import Details) */}
           {(trade.securityName || trade.dealerCode || trade.currencyCode || trade.delMonth || trade.bloombergCode || trade.mktValue != null) && (
             <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-5">
               <h3 className="text-xs font-bold text-blue-900 uppercase tracking-wider mb-4 flex items-center gap-1.5">

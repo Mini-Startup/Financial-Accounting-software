@@ -10,12 +10,12 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log('Seeding default File Import Templates and Column Mappings...');
 
-  // 1. Dubai Trade F&O Template
-  const dubaiTradeTemplate = await prisma.fileImportTemplate.upsert({
-    where: { code: 'DUBAI_FNO_TRADE' },
+  // 1. Elec F&O Trade Template
+  const elecFnoTradeTemplate = await prisma.fileImportTemplate.upsert({
+    where: { code: 'ELEC_FNO_TRADE' },
     update: {
-      name: 'Dubai Trade F&O CSV',
-      description: 'Gulf commodity, currency, and index futures format with trailing client swap and options filter.',
+      name: 'Elec F&O Trade CSV',
+      description: 'Commodity, currency, and index futures format with trailing client swap and options filter.',
       importType: 'TRADE',
       formatType: 'CSV',
       delimiter: ',',
@@ -39,9 +39,9 @@ async function main() {
       },
     },
     create: {
-      name: 'Dubai Trade F&O CSV',
-      code: 'DUBAI_FNO_TRADE',
-      description: 'Gulf commodity, currency, and index futures format with trailing client swap and options filter.',
+      name: 'Elec F&O Trade CSV',
+      code: 'ELEC_FNO_TRADE',
+      description: 'Commodity, currency, and index futures format with trailing client swap and options filter.',
       importType: 'TRADE',
       formatType: 'CSV',
       delimiter: ',',
@@ -66,8 +66,8 @@ async function main() {
     },
   });
 
-  // Dubai Trade F&O Mappings
-  const dubaiTradeMappings = [
+  // Elec F&O Trade Mappings
+  const elecFnoTradeMappings = [
     { appField: 'typeCode', fileColumnHeader: 'TypeCode', fileColumnIndex: 0, isRequired: false },
     { appField: 'tradeDate', fileColumnHeader: 'TradeDate', fileColumnIndex: 1, isRequired: true, transformRule: 'DATE_DD_MMM_YY' },
     { appField: 'tradeTime', fileColumnHeader: 'TradeTime', fileColumnIndex: 2, isRequired: false },
@@ -99,11 +99,11 @@ async function main() {
     { appField: 'substituteClientCode', fileColumnHeader: null, fileColumnIndex: 29, isRequired: false },
   ];
 
-  for (const m of dubaiTradeMappings) {
+  for (const m of elecFnoTradeMappings) {
     await prisma.fileColumnMapping.upsert({
       where: {
         uq_template_app_field: {
-          templateId: dubaiTradeTemplate.id,
+          templateId: elecFnoTradeTemplate.id,
           appField: m.appField,
         },
       },
@@ -114,7 +114,7 @@ async function main() {
         transformRule: m.transformRule || null,
       },
       create: {
-        templateId: dubaiTradeTemplate.id,
+        templateId: elecFnoTradeTemplate.id,
         appField: m.appField,
         fileColumnHeader: m.fileColumnHeader,
         fileColumnIndex: m.fileColumnIndex,

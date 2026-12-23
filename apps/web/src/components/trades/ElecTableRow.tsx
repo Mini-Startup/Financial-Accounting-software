@@ -3,8 +3,8 @@
 import React from 'react';
 import { Plus, AlertTriangle, CheckCircle2, Edit3 } from 'lucide-react';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
-import { generateDubaiSecurityName } from './tradeImportHelpers';
-import type { DubaiParsedTrade } from '../../lib/tradeParser';
+import { generateElecFnoSecurityName } from './tradeImportHelpers';
+import type { ElecFnoParsedTrade } from '../../lib/tradeParser';
 import {
   calculateTradeRates,
   calculateBrokerBrokerage,
@@ -13,12 +13,12 @@ import {
 } from '@/utils/brokerage';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
 
-export interface DubaiTableRowProps {
-  row: DubaiParsedTrade;
+export interface ElecTableRowProps {
+  row: ElecFnoParsedTrade;
   mainIdx: number;
   relativeIdx: number;
-  dubaiCurrentPage: number;
-  dubaiPageSize: number;
+  elecFnoCurrentPage: number;
+  elecFnoPageSize: number;
   val: {
     isValid: boolean;
     errors: string[];
@@ -45,12 +45,12 @@ export interface DubaiTableRowProps {
   onDoubleClickCurrency: (code: string) => void;
 }
 
-export function DubaiTableRow({
+export function ElecTableRow({
   row,
   mainIdx,
   relativeIdx,
-  dubaiCurrentPage,
-  dubaiPageSize,
+  elecFnoCurrentPage,
+  elecFnoPageSize,
   val,
   scripts,
   brokerages,
@@ -61,11 +61,11 @@ export function DubaiTableRow({
   onDoubleClickScript,
   onDoubleClickExchange,
   onDoubleClickCurrency,
-}: DubaiTableRowProps) {
+}: ElecTableRowProps) {
   const scriptObj = scripts.find(
     (s) => s.shortName.toUpperCase() === (row.tickCode || '').toUpperCase()
   );
-  const generatedSecurityName = generateDubaiSecurityName(row, scriptObj);
+  const generatedSecurityName = generateElecFnoSecurityName(row, scriptObj);
 
   const isMappedScript = Boolean(val.resolvedScriptId);
   const displaySecName = generatedSecurityName || row.securityName || row.tickCode || '—';
@@ -138,7 +138,7 @@ export function DubaiTableRow({
 
       {/* 1. # */}
       <td className="py-3 px-3 text-center text-slate-400 font-mono text-[11px]">
-        {(dubaiCurrentPage - 1) * dubaiPageSize + relativeIdx + 1}
+        {(elecFnoCurrentPage - 1) * elecFnoPageSize + relativeIdx + 1}
       </td>
 
       {/* 2. Trade Date */}

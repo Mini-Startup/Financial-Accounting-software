@@ -5,7 +5,7 @@
  * mappings and business rules. Supports any broker's open positions / settlement format.
  */
 
-import { generateDubaiSecurityName } from '../../components/trades/tradeImportHelpers';
+import { generateElecFnoSecurityName } from '../../components/trades/tradeImportHelpers';
 import { formatCurrencySymbol } from '../../utils/currency';
 import type {
   OpenPositionParsedRow,
@@ -240,7 +240,7 @@ export function processClosingRates(
     const baseName = scriptObj?.fullName || scriptObj?.shortName || commCode;
 
     const generatedName =
-      generateDubaiSecurityName(
+      generateElecFnoSecurityName(
         {
           delMonth: row.delMonth,
           expiryDate: row.expiryDate,

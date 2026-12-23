@@ -5,17 +5,17 @@ import { X, AlertTriangle, Building2, TrendingUp, Calendar, DollarSign, Edit3 } 
 import { SearchableSelect } from './SearchableSelect';
 import { CustomDatePicker } from '../ui/CustomDatePicker';
 import { CustomSelect } from '../ui/CustomSelect';
-import { formatExpiryForInput, generateDubaiSecurityName } from './tradeImportHelpers';
+import { formatExpiryForInput, generateElecFnoSecurityName } from './tradeImportHelpers';
 import { useScrollLock } from '../../hooks/useScrollLock';
-import type { DubaiParsedTrade } from '../../lib/tradeParser';
+import type { ElecFnoParsedTrade } from '../../lib/tradeParser';
 
 interface TradeRowDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  isDubai: boolean;
-  row: any; // DubaiParsedTrade or PreviewRow
+  isElecFno: boolean;
+  row: any; // ElecFnoParsedTrade or PreviewRow
   rowIndex: number;
-  onSaveDubaiCell?: (index: number, field: keyof DubaiParsedTrade, value: string) => void;
+  onSaveElecFnoCell?: (index: number, field: keyof ElecFnoParsedTrade, value: string) => void;
   onSaveNormalCell?: (index: number, field: string, value: any) => void;
   clients: any[];
   exchanges: any[];
@@ -36,10 +36,10 @@ interface TradeRowDrawerProps {
 export function TradeRowDrawer({
   isOpen,
   onClose,
-  isDubai,
+  isElecFno,
   row,
   rowIndex,
-  onSaveDubaiCell,
+  onSaveElecFnoCell,
   onSaveNormalCell,
   clients,
   exchanges,
@@ -58,19 +58,19 @@ export function TradeRowDrawer({
   const scriptOptions = scripts.map((s) => ({ value: s.shortName, label: `${s.shortName} ${s.fullName ? `(${s.fullName})` : ''}` }));
 
   const handleChange = (field: string, value: any) => {
-    if (isDubai && onSaveDubaiCell) {
-      onSaveDubaiCell(rowIndex, field as keyof DubaiParsedTrade, String(value));
+    if (isElecFno && onSaveElecFnoCell) {
+      onSaveElecFnoCell(rowIndex, field as keyof ElecFnoParsedTrade, String(value));
     } else if (onSaveNormalCell) {
       onSaveNormalCell(rowIndex, field, value);
     }
   };
 
-  const isValid = isDubai ? validation?.isValid : row.status === 'Valid';
-  const errors = isDubai ? validation?.errors || [] : row.errors || [];
+  const isValid = isElecFno ? validation?.isValid : row.status === 'Valid';
+  const errors = isElecFno ? validation?.errors || [] : row.errors || [];
 
-  const targetTick = isDubai ? row.tickCode : row.scriptShortName;
+  const targetTick = isElecFno ? row.tickCode : row.scriptShortName;
   const scriptObj = scripts.find((s) => s.shortName.toUpperCase() === (targetTick || '').toUpperCase());
-  const generatedSecName = isDubai ? generateDubaiSecurityName(row, scriptObj) : null;
+  const generatedSecName = isElecFno ? generateElecFnoSecurityName(row, scriptObj) : null;
   const displaySecName = generatedSecName || row.securityName || '';
 
   return (
@@ -97,7 +97,7 @@ export function TradeRowDrawer({
                 </span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                {isDubai ? 'Dubai FnO Trade Record' : 'Standard FnO Trade Record'}
+                {isElecFno ? 'ElecFno FnO Trade Record' : 'Standard FnO Trade Record'}
               </p>
             </div>
           </div>
@@ -139,13 +139,13 @@ export function TradeRowDrawer({
                 </label>
                 <SearchableSelect
                   options={clientOptions}
-                  value={isDubai ? row.clientCode : row.clientCode}
+                  value={isElecFno ? row.clientCode : row.clientCode}
                   onChange={(val) => handleChange('clientCode', val)}
-                  onDoubleClick={() => onDoubleClickClient?.(isDubai ? row.clientCode : row.clientCode)}
-                  onAddClick={() => onDoubleClickClient?.(isDubai ? row.clientCode : row.clientCode)}
+                  onDoubleClick={() => onDoubleClickClient?.(isElecFno ? row.clientCode : row.clientCode)}
+                  onAddClick={() => onDoubleClickClient?.(isElecFno ? row.clientCode : row.clientCode)}
                   addLabel="Add Client"
                   className={`input text-xs ${
-                    (isDubai ? !validation?.resolvedClientId : !row.resolvedAccountId)
+                    (isElecFno ? !validation?.resolvedClientId : !row.resolvedAccountId)
                       ? 'border-rose-300 text-rose-600 font-bold bg-rose-50/50'
                       : ''
                   }`}
@@ -159,29 +159,29 @@ export function TradeRowDrawer({
                 </label>
                 <SearchableSelect
                   options={scriptOptions}
-                  value={isDubai ? row.tickCode : row.scriptShortName}
-                  onChange={(val) => handleChange(isDubai ? 'tickCode' : 'scriptShortName', val)}
+                  value={isElecFno ? row.tickCode : row.scriptShortName}
+                  onChange={(val) => handleChange(isElecFno ? 'tickCode' : 'scriptShortName', val)}
                   onDoubleClick={() =>
                     onDoubleClickScript?.(
-                      isDubai ? row.tickCode : row.scriptShortName,
-                      isDubai ? row.securityName : row.scriptFullName,
-                      isDubai ? row.marketCode : row.exchange,
-                      isDubai ? row.marketLot : undefined,
-                      isDubai ? row.currencyCode : undefined
+                      isElecFno ? row.tickCode : row.scriptShortName,
+                      isElecFno ? row.securityName : row.scriptFullName,
+                      isElecFno ? row.marketCode : row.exchange,
+                      isElecFno ? row.marketLot : undefined,
+                      isElecFno ? row.currencyCode : undefined
                     )
                   }
                   onAddClick={() =>
                     onDoubleClickScript?.(
-                      isDubai ? row.tickCode : row.scriptShortName,
-                      isDubai ? row.securityName : row.scriptFullName,
-                      isDubai ? row.marketCode : row.exchange,
-                      isDubai ? row.marketLot : undefined,
-                      isDubai ? row.currencyCode : undefined
+                      isElecFno ? row.tickCode : row.scriptShortName,
+                      isElecFno ? row.securityName : row.scriptFullName,
+                      isElecFno ? row.marketCode : row.exchange,
+                      isElecFno ? row.marketLot : undefined,
+                      isElecFno ? row.currencyCode : undefined
                     )
                   }
                   addLabel="Add Script"
                   className={`input text-xs ${
-                    (isDubai ? !validation?.resolvedScriptId : !row.resolvedScriptId)
+                    (isElecFno ? !validation?.resolvedScriptId : !row.resolvedScriptId)
                       ? 'border-rose-300 text-rose-600 font-bold bg-rose-50/50'
                       : ''
                   }`}
@@ -195,7 +195,7 @@ export function TradeRowDrawer({
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Market / Exchange <span className="text-rose-500">*</span>
                 </label>
-                {isDubai ? (
+                {isElecFno ? (
                   <SearchableSelect
                     options={exchangeOptions}
                     value={row.marketCode}
@@ -217,7 +217,7 @@ export function TradeRowDrawer({
                 )}
               </div>
 
-              {isDubai && (
+              {isElecFno && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Dealer Code</label>
                   <input
@@ -230,7 +230,7 @@ export function TradeRowDrawer({
               )}
             </div>
 
-            {isDubai && (
+            {isElecFno && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Security Full Name</label>
                 <input
@@ -253,9 +253,9 @@ export function TradeRowDrawer({
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Side</label>
                 <CustomSelect<string>
-                  value={isDubai ? row.buySellFlag : row.buySell}
+                  value={isElecFno ? row.buySellFlag : row.buySell}
                   options={
-                    isDubai
+                    isElecFno
                       ? [
                           { value: 'Buy', label: 'Buy' },
                           { value: 'Sell', label: 'Sell' },
@@ -265,7 +265,7 @@ export function TradeRowDrawer({
                           { value: 'SELL', label: 'SELL' },
                         ]
                   }
-                  onChange={(val) => handleChange(isDubai ? 'buySellFlag' : 'buySell', val)}
+                  onChange={(val) => handleChange(isElecFno ? 'buySellFlag' : 'buySell', val)}
                   size="sm"
                   triggerClassName="w-full justify-between font-bold"
                 />
@@ -277,9 +277,9 @@ export function TradeRowDrawer({
                 </label>
                 <input
                   type="number"
-                  value={isDubai ? row.qty : row.quantity}
+                  value={isElecFno ? row.qty : row.quantity}
                   onChange={(e) =>
-                    handleChange(isDubai ? 'qty' : 'quantity', isDubai ? e.target.value : Number(e.target.value))
+                    handleChange(isElecFno ? 'qty' : 'quantity', isElecFno ? e.target.value : Number(e.target.value))
                   }
                   className="input text-xs font-mono font-bold text-right"
                 />
@@ -292,16 +292,16 @@ export function TradeRowDrawer({
                 <input
                   type="number"
                   step="any"
-                  value={isDubai ? row.price : row.rate}
+                  value={isElecFno ? row.price : row.rate}
                   onChange={(e) =>
-                    handleChange(isDubai ? 'price' : 'rate', isDubai ? e.target.value : Number(e.target.value))
+                    handleChange(isElecFno ? 'price' : 'rate', isElecFno ? e.target.value : Number(e.target.value))
                   }
                   className="input text-xs font-mono font-bold text-right"
                 />
               </div>
             </div>
 
-            {isDubai && (
+            {isElecFno && (
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Market Lot</label>
@@ -351,7 +351,7 @@ export function TradeRowDrawer({
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Trade Date</label>
                 <CustomDatePicker
-                  value={isDubai ? row.tradeDate || '' : formatExpiryForInput(row.tradeDate)}
+                  value={isElecFno ? row.tradeDate || '' : formatExpiryForInput(row.tradeDate)}
                   onChange={(val) => handleChange('tradeDate', val)}
                   placeholder="Select Trade Date"
                 />
@@ -360,14 +360,14 @@ export function TradeRowDrawer({
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Expiry Date</label>
                 <CustomDatePicker
-                  value={isDubai ? row.expiryDate || '' : formatExpiryForInput(row.expiry)}
-                  onChange={(val) => handleChange(isDubai ? 'expiryDate' : 'expiry', val)}
+                  value={isElecFno ? row.expiryDate || '' : formatExpiryForInput(row.expiry)}
+                  onChange={(val) => handleChange(isElecFno ? 'expiryDate' : 'expiry', val)}
                   placeholder="Select Expiry Date"
                 />
               </div>
             </div>
 
-            {isDubai && (
+            {isElecFno && (
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Delivery Month</label>
@@ -392,8 +392,8 @@ export function TradeRowDrawer({
             )}
           </div>
 
-          {/* Section 4: Charges & Financials (Dubai Specific) */}
-          {isDubai && (
+          {/* Section 4: Charges & Financials (Elec F&O Specific) */}
+          {isElecFno && (
             <div className="space-y-4">
               <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b pb-1">
                 <DollarSign className="w-3.5 h-3.5" /> Financials & Orders

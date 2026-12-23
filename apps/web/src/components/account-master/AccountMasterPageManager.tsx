@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AccountMasterFormModal } from './AccountMasterFormModal';
 import { TableToolbar } from '../ui/TableToolbar';
+import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, Plus } from 'lucide-react';
 import { notify as toast } from '@/utils/toastNotify';
@@ -44,6 +45,7 @@ export function AccountMasterPageManager({
   const [accounts, setAccounts] = useState<any[]>(initialAccounts);
   const [isAdding, setIsAdding] = useState(isAddParam);
   const [editingAccount, setEditingAccount] = useState<any | null>(null);
+  const [contextMenu, setContextMenu] = useState<RowContextMenuState<any> | null>(null);
 
   const handleCloseAdd = () => {
     setIsAdding(false);
@@ -76,24 +78,9 @@ export function AccountMasterPageManager({
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const { setTopBar, resetTopBar } = useTopBar();
 
-  // Push unified page title & actions to TopBar
+  // Keep TopBar clean with just the page title; action button lives inside TableToolbar
   useEffect(() => {
-    setTopBar({
-      title: 'Accounts',
-      actions: (
-        <UniversalTooltip content="Add a new general or bank account master">
-          <button
-            type="button"
-            onClick={() => setIsAdding(true)}
-            className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Add Account</span>
-          </button>
-        </UniversalTooltip>
-      ),
-    });
-
+    setTopBar({ title: 'Accounts' });
     return () => resetTopBar();
   }, [setTopBar, resetTopBar]);
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -279,6 +266,19 @@ export function AccountMasterPageManager({
     <div className="space-y-4">
       {/* Top Controls Toolbar */}
       <TableToolbar
+        actionSlot={
+          <UniversalTooltip content="Add a new general or bank account master">
+            <button
+              type="button"
+              onClick={() => setIsAdding(true)}
+              className="h-8.5 px-3 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Add Account</span>
+            </button>
+          </UniversalTooltip>
+        }
+        className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
         tableName="Accounts"
         records={accounts}
         searchQuery={searchQuery}
@@ -325,7 +325,7 @@ export function AccountMasterPageManager({
 
       {/* Table Card */}
       <div className="card shadow-xs border border-t-0 border-slate-200 rounded-t-none bg-white p-0 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
           <table className="data-table">
             <thead>
               <tr>
@@ -338,47 +338,47 @@ export function AccountMasterPageManager({
                 <th
                   style={{ width: '120px' }}
                   onClick={() => handleSort('code')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
+                  className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Code</span>
                     {sortKey === 'code' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th
                   onClick={() => handleSort('name')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
+                  className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Name</span>
                     {sortKey === 'name' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th
                   style={{ width: '140px' }}
                   onClick={() => handleSort('group.name')}
-                  className="cursor-pointer hover:bg-slate-100 select-none"
+                  className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Group</span>
                     {sortKey === 'group.name' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th
                   style={{ width: '130px' }}
-                  className="text-right cursor-pointer hover:bg-slate-100 select-none"
+                  className="group text-right cursor-pointer hover:bg-slate-100 select-none"
                   onClick={() => handleSort('openingBalance')}
                 >
                   <div className="flex items-center justify-end gap-1.5">
@@ -386,19 +386,18 @@ export function AccountMasterPageManager({
                     {sortKey === 'openingBalance' ? (
                       sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                     ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
                   </div>
                 </th>
                 <th>Contact</th>
                 <th>UPI / Bank Info</th>
-                <th style={{ width: '90px' }} className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {paginatedAccounts.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan={7} className="py-12 text-center text-slate-400 font-medium">
                     No account master entries found matching your search.
                   </td>
                 </tr>
@@ -410,6 +409,10 @@ export function AccountMasterPageManager({
                   <tr
                     key={acc.id}
                     onClick={() => setEditingAccount(acc)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({ row: acc, x: e.clientX, y: e.clientY });
+                    }}
                     className={cn(
                       'cursor-pointer transition-colors',
                       isSelected ? 'bg-emerald-50/40 hover:bg-emerald-50/60' : 'hover:bg-slate-50/70'
@@ -460,24 +463,6 @@ export function AccountMasterPageManager({
                         <span className="text-slate-300">—</span>
                       )}
                     </td>
-                    <td className="text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => setEditingAccount(acc)}
-                          className="p-1.5 text-slate-400 hover:text-emerald-600 transition-colors rounded-md hover:bg-slate-100"
-                          title="Edit"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(acc.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors rounded-md hover:bg-red-50"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
                   </tr>
                 );
               })}
@@ -501,12 +486,19 @@ export function AccountMasterPageManager({
                     </span>
                   )}
                 </td>
-                <td className="py-2.5 px-4" colSpan={3}></td>
+                <td className="py-2.5 px-4" colSpan={2}></td>
               </tr>
             </tfoot>
           </table>
         </div>
       </div>
+
+      <RowContextMenu
+        state={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onEdit={(row) => setEditingAccount(row)}
+        onDelete={(row) => handleDelete(row.id)}
+      />
 
       {isAdding && (
         <AccountMasterFormModal

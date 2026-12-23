@@ -3,6 +3,7 @@
  */
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const MONTH_SHORT_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
  * Auto-expands a 2-digit year to 4 digits (e.g., "26" -> 2026).
@@ -254,6 +255,30 @@ export function formatDateToSecurityDate(dateVal: string | Date | null | undefin
     return `${d} ${MONTH_NAMES[mIdx]} ${y}`;
   }
   return inputNorm;
+}
+
+/**
+ * Formats any date string or Date object into unambiguous "DD MMM YYYY" (e.g. "24 Nov 2026").
+ */
+export function formatDateToDDMMMYYYY(dateVal: string | number | Date | null | undefined): string {
+  if (!dateVal && dateVal !== 0) return '';
+  const inputNorm = formatDateForInput(dateVal);
+  if (inputNorm) {
+    const [y, m, d] = inputNorm.split('-');
+    const mIdx = parseInt(m, 10) - 1;
+    if (y && d && mIdx >= 0 && mIdx < 12) {
+      return `${d} ${MONTH_SHORT_TITLE[mIdx]} ${y}`;
+    }
+  }
+  const d = new Date(dateVal);
+  if (!isNaN(d.getTime())) {
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const mon = MONTH_SHORT_TITLE[d.getUTCMonth()];
+    return `${day} ${mon} ${d.getUTCFullYear()}`;
+  }
+  const rawStr = String(dateVal).trim();
+  if (rawStr.includes('T') || rawStr.includes(':') || rawStr.includes('Z')) return '';
+  return rawStr;
 }
 
 /**

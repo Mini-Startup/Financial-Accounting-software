@@ -64,12 +64,12 @@ describe('tableFilter.ts - Numeric Sorting and Search Filtering', () => {
 
   it('Tier 1.5: filterRecordsBySearch matches tokens across columns', () => {
     const data = [
-      { code: 'CL01', name: 'Al Ghurair Commodities', city: 'Dubai' },
+      { code: 'CL01', name: 'Al Ghurair Commodities', city: 'Abu Dhabi' },
       { code: 'CL02', name: 'Emirates Gold', city: 'Sharjah' },
-      { code: 'CL03', name: 'Apex Clearing', city: 'Dubai' },
+      { code: 'CL03', name: 'Apex Clearing', city: 'Abu Dhabi' },
     ];
-    const results = filterRecordsBySearch(data, 'Dubai Gold');
-    assert.strictEqual(results.length, 3); // matches Dubai OR Gold
+    const results = filterRecordsBySearch(data, 'Abu Gold');
+    assert.strictEqual(results.length, 3); // matches Abu OR Gold
     const single = filterRecordsBySearch(data, 'Apex');
     assert.strictEqual(single.length, 1);
     assert.strictEqual(single[0].code, 'CL03');

@@ -71,11 +71,11 @@ export function formatExpiryForInput(expiryStr: string | null | undefined): stri
   return '';
 }
 
-import type { DubaiParsedTrade } from '../../lib/tradeParser';
+import type { ElecFnoParsedTrade } from '../../lib/tradeParser';
 import { generateSecurityName } from '@/utils/securityName';
 
-export function generateDubaiSecurityName(
-  row: DubaiParsedTrade,
+export function generateElecFnoSecurityName(
+  row: ElecFnoParsedTrade,
   scriptObj?: { fullName?: string; shortName?: string }
 ): string | null {
   if (!scriptObj) return null;

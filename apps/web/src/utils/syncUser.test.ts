@@ -46,9 +46,9 @@ describe('syncUser - Clerk Whitelist Guard Verification', () => {
 
   // ── Tier 3: Cross-Feature Combinations ──
   it('Tier 3: should handle mixed-case whitelist entries with internal spaces or special domains', () => {
-    const customWhitelist = ['  CFO@HOLDING.CO.UK  ', 'compliance+fno@dubai-exchange.ae'];
+    const customWhitelist = ['  CFO@HOLDING.CO.UK  ', 'compliance+fno@fintrack-exchange.ae'];
     assert.strictEqual(isEmailWhitelisted('cfo@holding.co.uk', customWhitelist), true);
-    assert.strictEqual(isEmailWhitelisted('compliance+fno@dubai-exchange.ae', customWhitelist), true);
+    assert.strictEqual(isEmailWhitelisted('compliance+fno@fintrack-exchange.ae', customWhitelist), true);
     assert.strictEqual(isEmailWhitelisted('cfo@holding.co', customWhitelist), false);
   });
 

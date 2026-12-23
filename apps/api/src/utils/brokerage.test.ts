@@ -179,8 +179,8 @@ describe('brokerage.ts - Calculation Formula and Trade Rate Engine', () => {
   });
 
   // ── Tier 4: Real-World Workload Scenarios ──
-  it('Tier 4: Dubai FnO multi-lot high-value trade simulation', () => {
-    // Dubai FnO trade: 250 lots of Gold (marketLot = 32) at rate 2650.75
+  it('Tier 4: F&O multi-lot high-value trade simulation', () => {
+    // F&O trade: 250 lots of Gold (marketLot = 32) at rate 2650.75
     // 4 charges: commission 0.50, exCharge 0.25, charge1 0.10, charge2 0.05 => 0.90 total
     const charges = calculateBrokerBrokerage(0.50, 0.25, 0.10, 0.05);
     assert.strictEqual(charges, 0.90);

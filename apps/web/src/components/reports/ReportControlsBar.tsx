@@ -236,7 +236,7 @@ export function ReportControlsBar({
                 value={tradeType}
                 options={[
                   { value: 'ALL', label: 'All Trade Types' },
-                  { value: 'REGULAR', label: 'Regular / Manual' },
+                  { value: 'INTERNAL', label: 'Internal / Manual' },
                   { value: 'CARRY_FORWARD', label: 'Carry Forward (CF)' },
                   { value: 'BACK_FORWARD', label: 'Back Forward (BF)' },
                   { value: 'SETTLEMENT', label: 'Net Settlement' },

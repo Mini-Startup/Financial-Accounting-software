@@ -35,7 +35,7 @@ export class TradesService {
 
     await this.validateTradeData({ ...data, exchangeId });
 
-    const tradeTypeUpper = (data.tradeType || 'REGULAR').toUpperCase();
+    const tradeTypeUpper = (data.tradeType || 'INTERNAL').toUpperCase();
     const isZeroBrokerage = ['CARRY_FORWARD', 'BACK_FORWARD', 'SETTLEMENT'].includes(tradeTypeUpper);
 
     let calcs: {
@@ -239,7 +239,7 @@ export class TradesService {
     const updatedData = { ...existing, ...data, exchangeId: resolvedExchangeId };
     await this.validateTradeData(updatedData);
 
-    const effectiveTradeType = (data.tradeType || existing.tradeType || 'REGULAR').toUpperCase();
+    const effectiveTradeType = (data.tradeType || existing.tradeType || 'INTERNAL').toUpperCase();
     const isZeroBrokerage = ['CARRY_FORWARD', 'BACK_FORWARD', 'SETTLEMENT'].includes(effectiveTradeType);
 
     let calcs: {

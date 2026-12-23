@@ -46,7 +46,7 @@ export interface PreviewRow {
   orderTime?: string;
   instrumentType?: string;
 
-  // New fields for Dubai FnO & trade imports
+  // New fields for F&O & trade imports
   dealerCode?: string;
   currencyCode?: string;
   securityName?: string;

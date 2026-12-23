@@ -44,7 +44,7 @@ export interface UniversalParsedTrade {
 }
 
 /** Backward-compatible alias */
-export type DubaiParsedTrade = UniversalParsedTrade;
+export type ElecFnoParsedTrade = UniversalParsedTrade;
 
 export interface ParsedTrade {
   tradeNo: string;
@@ -113,7 +113,7 @@ export interface UniversalParseResult {
 }
 
 /** Backward-compatible alias */
-export type DubaiParseResult = UniversalParseResult;
+export type ElecFnoParseResult = UniversalParseResult;
 
 /**
  * Open Position / Closing Rate parsed row — standard output across all open position formats

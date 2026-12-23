@@ -2,23 +2,23 @@
 
 import { useState } from 'react';
 import { CheckCircle2, AlertTriangle, FileSpreadsheet, ExternalLink, Replace, CheckSquare } from 'lucide-react';
-import { generateDubaiSecurityName } from './tradeImportHelpers';
+import { generateElecFnoSecurityName } from './tradeImportHelpers';
 import { TradeRowDrawer } from './TradeRowDrawer';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { CustomSelect } from '../ui/CustomSelect';
 import { FindAndReplace, type FindAndReplaceColumn } from '../ui/FindAndReplace';
-import type { DubaiParsedTrade } from '../../lib/tradeParser';
+import type { ElecFnoParsedTrade } from '../../lib/tradeParser';
 import { splitSearchTokens } from '@/utils/tableFilter';
-import { DubaiTableRow } from './DubaiTableRow';
+import { ElecTableRow } from './ElecTableRow';
 
-interface DubaiPreviewTableProps {
-  dubaiPreviewRows: DubaiParsedTrade[];
-  setDubaiPreviewRows: React.Dispatch<React.SetStateAction<DubaiParsedTrade[]>>;
+interface ElecPreviewTableProps {
+  elecFnoPreviewRows: ElecFnoParsedTrade[];
+  setElecFnoPreviewRows: React.Dispatch<React.SetStateAction<ElecFnoParsedTrade[]>>;
   clients: any[];
   exchanges: any[];
   scripts: any[];
   brokerages?: any[];
-  getDubaiRowValidation: (row: DubaiParsedTrade) => {
+  getElecFnoRowValidation: (row: ElecFnoParsedTrade) => {
     isValid: boolean;
     errors: string[];
     resolvedClientId?: string;
@@ -32,11 +32,11 @@ interface DubaiPreviewTableProps {
   exactMatch: boolean;
   showValidOnly: boolean;
   statusFilter: string;
-  dubaiCurrentPage: number;
-  setDubaiCurrentPage: React.Dispatch<React.SetStateAction<number>>;
-  dubaiPageSize: number;
-  setDubaiPageSize: React.Dispatch<React.SetStateAction<number>>;
-  dubaiDebugSample?: string;
+  elecFnoCurrentPage: number;
+  setElecFnoCurrentPage: React.Dispatch<React.SetStateAction<number>>;
+  elecFnoPageSize: number;
+  setElecFnoPageSize: React.Dispatch<React.SetStateAction<number>>;
+  elecFnoDebugSample?: string;
   isValidatingMasterData?: boolean;
   onDoubleClickClient: (code: string) => void;
   onDoubleClickScript: (shortName: string, fullName: string, exchangeCode: string, marketLot?: any, currencyCode?: string) => void;
@@ -44,37 +44,37 @@ interface DubaiPreviewTableProps {
   onDoubleClickCurrency: (code: string) => void;
 }
 
-export function DubaiPreviewTable({
-  dubaiPreviewRows,
-  setDubaiPreviewRows,
+export function ElecPreviewTable({
+  elecFnoPreviewRows,
+  setElecFnoPreviewRows,
   clients,
   exchanges,
   scripts,
   brokerages,
-  getDubaiRowValidation,
+  getElecFnoRowValidation,
   searchQuery,
   searchColumn,
   exactMatch,
   showValidOnly,
   statusFilter,
-  dubaiCurrentPage,
-  setDubaiCurrentPage,
-  dubaiPageSize,
-  setDubaiPageSize,
-  dubaiDebugSample,
+  elecFnoCurrentPage,
+  setElecFnoCurrentPage,
+  elecFnoPageSize,
+  setElecFnoPageSize,
+  elecFnoDebugSample,
   isValidatingMasterData = false,
   onDoubleClickClient,
   onDoubleClickScript,
   onDoubleClickExchange,
   onDoubleClickCurrency,
-}: DubaiPreviewTableProps) {
+}: ElecPreviewTableProps) {
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
 
-  const activeDubaiRows = dubaiPreviewRows.filter((r) => !r.typeCode.toUpperCase().includes('X'));
-  const excludedDubaiRows = dubaiPreviewRows.filter((r) => r.typeCode.toUpperCase().includes('X'));
+  const activeElecFnoRows = elecFnoPreviewRows.filter((r) => !r.typeCode.toUpperCase().includes('X'));
+  const excludedElecFnoRows = elecFnoPreviewRows.filter((r) => r.typeCode.toUpperCase().includes('X'));
 
-  const filteredDubaiRows = activeDubaiRows.filter((row) => {
-    const val = getDubaiRowValidation(row);
+  const filteredElecFnoRows = activeElecFnoRows.filter((row) => {
+    const val = getElecFnoRowValidation(row);
 
     if (showValidOnly && !val.isValid) return false;
     if (statusFilter === 'VALID' && !val.isValid) return false;
@@ -88,7 +88,7 @@ export function DubaiPreviewTable({
     if (tokens.length === 0) return true;
 
     const scriptObj = scripts.find((s) => s.shortName.toUpperCase() === (row.tickCode || '').toUpperCase());
-    const secName = generateDubaiSecurityName(row, scriptObj) || row.securityName || '';
+    const secName = generateElecFnoSecurityName(row, scriptObj) || row.securityName || '';
 
     const matches = (fieldVal: string | number | null | undefined) => {
       if (fieldVal === null || fieldVal === undefined) return false;
@@ -122,35 +122,35 @@ export function DubaiPreviewTable({
     );
   });
 
-  const totalDubaiPages = Math.max(1, Math.ceil(filteredDubaiRows.length / dubaiPageSize));
-  const safeDubaiPage = Math.min(dubaiCurrentPage, totalDubaiPages);
-  const paginatedDubaiRows = filteredDubaiRows.slice(
-    (safeDubaiPage - 1) * dubaiPageSize,
-    safeDubaiPage * dubaiPageSize
+  const totalElecFnoPages = Math.max(1, Math.ceil(filteredElecFnoRows.length / elecFnoPageSize));
+  const safeElecFnoPage = Math.min(elecFnoCurrentPage, totalElecFnoPages);
+  const paginatedElecFnoRows = filteredElecFnoRows.slice(
+    (safeElecFnoPage - 1) * elecFnoPageSize,
+    safeElecFnoPage * elecFnoPageSize
   );
 
-  const handleCellChange = (index: number, field: keyof DubaiParsedTrade, value: string) => {
-    setDubaiPreviewRows((prev) => {
+  const handleCellChange = (index: number, field: keyof ElecFnoParsedTrade, value: string) => {
+    setElecFnoPreviewRows((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], [field]: value };
       return copy;
     });
   };
 
-  const selectedRowObj = selectedRowIndex !== null ? dubaiPreviewRows[selectedRowIndex] : null;
-  const selectedRowValidation = selectedRowObj ? getDubaiRowValidation(selectedRowObj) : undefined;
+  const selectedRowObj = selectedRowIndex !== null ? elecFnoPreviewRows[selectedRowIndex] : null;
+  const selectedRowValidation = selectedRowObj ? getElecFnoRowValidation(selectedRowObj) : undefined;
 
   const [showFindAndReplace, setShowFindAndReplace] = useState(false);
 
   // Selection calculations (default: deselected)
-  const selectedCount = activeDubaiRows.filter((r) => r.selected === true).length;
+  const selectedCount = activeElecFnoRows.filter((r) => r.selected === true).length;
   const isAllFilteredSelected =
-    filteredDubaiRows.length > 0 && filteredDubaiRows.every((r) => r.selected === true);
+    filteredElecFnoRows.length > 0 && filteredElecFnoRows.every((r) => r.selected === true);
 
   const handleToggleSelectAll = () => {
     const target = !isAllFilteredSelected;
-    const filteredSet = new Set(filteredDubaiRows);
-    setDubaiPreviewRows((prev) =>
+    const filteredSet = new Set(filteredElecFnoRows);
+    setElecFnoPreviewRows((prev) =>
       prev.map((r) => {
         if (filteredSet.has(r)) {
           return { ...r, selected: target };
@@ -161,7 +161,7 @@ export function DubaiPreviewTable({
   };
 
   const handleToggleRow = (mainIdx: number) => {
-    setDubaiPreviewRows((prev) => {
+    setElecFnoPreviewRows((prev) => {
       const copy = [...prev];
       const current = copy[mainIdx].selected === true;
       copy[mainIdx] = { ...copy[mainIdx], selected: !current };
@@ -170,16 +170,16 @@ export function DubaiPreviewTable({
   };
 
   const handleSelectAllValid = () => {
-    setDubaiPreviewRows((prev) =>
+    setElecFnoPreviewRows((prev) =>
       prev.map((r) => {
-        const val = getDubaiRowValidation(r);
+        const val = getElecFnoRowValidation(r);
         return { ...r, selected: val.isValid };
       })
     );
   };
 
   const handleDeselectAll = () => {
-    setDubaiPreviewRows((prev) => prev.map((r) => ({ ...r, selected: false })));
+    setElecFnoPreviewRows((prev) => prev.map((r) => ({ ...r, selected: false })));
   };
 
   const findAndReplaceColumns: FindAndReplaceColumn[] = [
@@ -195,12 +195,12 @@ export function DubaiPreviewTable({
   ];
 
   const handleReplaceOne = (rowIndex: number, columnKey: string, newValue: string) => {
-    handleCellChange(rowIndex, columnKey as keyof DubaiParsedTrade, newValue);
+    handleCellChange(rowIndex, columnKey as keyof ElecFnoParsedTrade, newValue);
   };
 
   const handleReplaceAll = (columnKey: string, findValue: string, replaceValue: string) => {
     if (!findValue) return;
-    setDubaiPreviewRows((prev) =>
+    setElecFnoPreviewRows((prev) =>
       prev.map((row) => {
         const current = String((row as any)[columnKey] || '');
         if (current.toLowerCase().includes(findValue.toLowerCase())) {
@@ -221,14 +221,14 @@ export function DubaiPreviewTable({
         <span className="flex items-center gap-2">
           <span className="font-bold text-emerald-800">Quick Tip:</span> Click any row to inspect &amp; edit all fields in the side drawer. Click unmapped client/script badges to add them immediately.
         </span>
-        {dubaiDebugSample && (
+        {elecFnoDebugSample && (
           <button
             onClick={() => {
-              const blob = new Blob([dubaiDebugSample], { type: 'text/csv;charset=utf-8;' });
+              const blob = new Blob([elecFnoDebugSample], { type: 'text/csv;charset=utf-8;' });
               const url = URL.createObjectURL(blob);
               const link = document.createElement('a');
               link.setAttribute('href', url);
-              link.setAttribute('download', 'dubai_debug_sample.csv');
+              link.setAttribute('download', 'elecFno_debug_sample.csv');
               document.body.appendChild(link);
               link.click();
               document.body.removeChild(link);
@@ -246,7 +246,7 @@ export function DubaiPreviewTable({
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
             <CheckSquare className="w-4 h-4 text-emerald-600" />
             <span>
-              <strong className="text-slate-900 font-bold">{selectedCount.toLocaleString()}</strong> of {activeDubaiRows.length.toLocaleString()} trades selected
+              <strong className="text-slate-900 font-bold">{selectedCount.toLocaleString()}</strong> of {activeElecFnoRows.length.toLocaleString()} trades selected
             </span>
           </div>
 
@@ -285,8 +285,8 @@ export function DubaiPreviewTable({
       {/* Find & Replace Drawer / Panel */}
       {showFindAndReplace && (
         <div className="animate-in fade-in slide-in-from-top-2 duration-200">
-          <FindAndReplace<DubaiParsedTrade>
-            data={dubaiPreviewRows}
+          <FindAndReplace<ElecFnoParsedTrade>
+            data={elecFnoPreviewRows}
             columns={findAndReplaceColumns}
             onReplaceOne={handleReplaceOne}
             onReplaceAll={handleReplaceAll}
@@ -352,25 +352,25 @@ export function DubaiPreviewTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {paginatedDubaiRows.length === 0 ? (
+              {paginatedElecFnoRows.length === 0 ? (
                 <tr>
                   <td colSpan={30} className="py-8 text-center text-slate-400 italic">
-                    No matching Dubai trade rows found.
+                    No matching ElecFno trade rows found.
                   </td>
                 </tr>
               ) : (
-                paginatedDubaiRows.map((row, relativeIdx) => {
-                  const mainIdx = dubaiPreviewRows.findIndex((r) => r === row);
-                  const val = getDubaiRowValidation(row);
+                paginatedElecFnoRows.map((row, relativeIdx) => {
+                  const mainIdx = elecFnoPreviewRows.findIndex((r) => r === row);
+                  const val = getElecFnoRowValidation(row);
 
                   return (
-                    <DubaiTableRow
+                    <ElecTableRow
                       key={mainIdx}
                       row={row}
                       mainIdx={mainIdx}
                       relativeIdx={relativeIdx}
-                      dubaiCurrentPage={dubaiCurrentPage}
-                      dubaiPageSize={dubaiPageSize}
+                      elecFnoCurrentPage={elecFnoCurrentPage}
+                      elecFnoPageSize={elecFnoPageSize}
                       val={val}
                       scripts={scripts}
                       brokerages={brokerages}
@@ -394,11 +394,11 @@ export function DubaiPreviewTable({
           <div className="flex items-center gap-2">
             <span className="text-slate-600 font-semibold">Rows per page:</span>
             <CustomSelect<number>
-              value={dubaiPageSize}
+              value={elecFnoPageSize}
               options={[20, 50, 100, 200, 500]}
               onChange={(val) => {
-                setDubaiPageSize(Number(val));
-                setDubaiCurrentPage(1);
+                setElecFnoPageSize(Number(val));
+                setElecFnoCurrentPage(1);
               }}
               size="xs"
               menuWidth={80}
@@ -406,20 +406,20 @@ export function DubaiPreviewTable({
           </div>
           <div className="flex items-center gap-3">
             <span className="text-slate-600 font-semibold">
-              Showing {filteredDubaiRows.length > 0 ? (safeDubaiPage - 1) * dubaiPageSize + 1 : 0} -{' '}
-              {Math.min(safeDubaiPage * dubaiPageSize, filteredDubaiRows.length)} of {filteredDubaiRows.length}
+              Showing {filteredElecFnoRows.length > 0 ? (safeElecFnoPage - 1) * elecFnoPageSize + 1 : 0} -{' '}
+              {Math.min(safeElecFnoPage * elecFnoPageSize, filteredElecFnoRows.length)} of {filteredElecFnoRows.length}
             </span>
             <div className="flex gap-1">
               <button
-                disabled={safeDubaiPage === 1 || totalDubaiPages === 0}
-                onClick={() => setDubaiCurrentPage((prev) => Math.max(prev - 1, 1))}
+                disabled={safeElecFnoPage === 1 || totalElecFnoPages === 0}
+                onClick={() => setElecFnoCurrentPage((prev) => Math.max(prev - 1, 1))}
                 className="btn btn--secondary py-1 px-3 text-xs disabled:opacity-50"
               >
                 Previous
               </button>
               <button
-                disabled={safeDubaiPage === totalDubaiPages || totalDubaiPages === 0}
-                onClick={() => setDubaiCurrentPage((prev) => Math.min(prev + 1, totalDubaiPages))}
+                disabled={safeElecFnoPage === totalElecFnoPages || totalElecFnoPages === 0}
+                onClick={() => setElecFnoCurrentPage((prev) => Math.min(prev + 1, totalElecFnoPages))}
                 className="btn btn--secondary py-1 px-3 text-xs disabled:opacity-50"
               >
                 Next
@@ -434,10 +434,10 @@ export function DubaiPreviewTable({
         <TradeRowDrawer
           isOpen={selectedRowIndex !== null}
           onClose={() => setSelectedRowIndex(null)}
-          isDubai={true}
+          isElecFno={true}
           row={selectedRowObj}
           rowIndex={selectedRowIndex}
-          onSaveDubaiCell={handleCellChange}
+          onSaveElecFnoCell={handleCellChange}
           clients={clients}
           exchanges={exchanges}
           scripts={scripts}

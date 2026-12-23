@@ -1240,7 +1240,7 @@ export function RecycleBinManager({ initialData }: RecycleBinManagerProps) {
                                   Date: {formatDateToDDMMYY(item.details.tradeDate)}
                                 </span>
                               )}
-                              {item.details.tradeType && item.details.tradeType !== 'REGULAR' && (
+                              {item.details.tradeType && item.details.tradeType !== 'INTERNAL' && (
                                 <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[10px] uppercase">
                                   {item.details.tradeType === 'CARRY_FORWARD'
                                     ? 'CF'

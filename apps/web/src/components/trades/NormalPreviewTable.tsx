@@ -617,7 +617,7 @@ export function NormalPreviewTable({
         <TradeRowDrawer
           isOpen={selectedRowIndex !== null}
           onClose={() => setSelectedRowIndex(null)}
-          isDubai={false}
+          isElecFno={false}
           row={selectedRowObj}
           rowIndex={selectedRowIndex}
           onSaveNormalCell={handleCellChange}

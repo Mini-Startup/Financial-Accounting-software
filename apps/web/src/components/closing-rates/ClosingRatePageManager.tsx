@@ -6,7 +6,7 @@ import { apiFetch } from '@/utils/apiClient';
 import { notify as toast } from '@/utils/toastNotify';
 import { notify } from '@/utils/toastNotify';
 import { OpenPositionVerificationPanel, type PositionVerificationItem } from '../trades/OpenPositionVerificationPanel';
-import { generateDubaiSecurityName, cleanScriptFullName } from '../trades/tradeImportHelpers';
+import { generateElecFnoSecurityName, cleanScriptFullName } from '../trades/tradeImportHelpers';
 import { ScriptFormModal } from '../scripts/ScriptFormModal';
 import { FormModal as AccountFormModal } from '../accounts/FormModal';
 import { ClosingRateDataTable } from './ClosingRateDataTable';
@@ -82,41 +82,9 @@ export function ClosingRatePageManager({
 
   const { setTopBar, resetTopBar } = useTopBar();
 
-  // Push unified page title & actions to TopBar
+  // Keep TopBar clean with just the page title; action buttons live inside TableToolbar
   useEffect(() => {
-    setTopBar({
-      title: 'Closing Rates',
-      actions: (
-        <div className="flex items-center gap-2">
-          <UniversalTooltip content="Add a new daily closing rate">
-            <button
-              type="button"
-              onClick={() => setIsAdding(true)}
-              className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Add Closing Rate</span>
-            </button>
-          </UniversalTooltip>
-          <UniversalTooltip content="Import closing rates & verify positions from CSV">
-            <button
-              type="button"
-              onClick={() => {
-                const url = new URL(window.location.href);
-                url.searchParams.set('import', 'true');
-                window.history.pushState({}, '', url.toString());
-                setIsImportModalOpen(true);
-              }}
-              className="h-9 px-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-            >
-              <UploadCloud className="w-3.5 h-3.5 text-blue-600" />
-              <span>Import Position File</span>
-            </button>
-          </UniversalTooltip>
-        </div>
-      ),
-    });
-
+    setTopBar({ title: 'Closing Rates' });
     return () => resetTopBar();
   }, [setTopBar, resetTopBar]);
 
@@ -534,7 +502,7 @@ export function ClosingRatePageManager({
       const baseName = scriptObj?.fullName || scriptObj?.shortName || row.commodityCode;
       
       const secName = (
-        generateDubaiSecurityName(
+        generateElecFnoSecurityName(
           {
             delMonth: row.delMonth,
             expiryDate: row.expiryDate,
@@ -1475,11 +1443,40 @@ export function ClosingRatePageManager({
     };
 
   return (
-    <div className="space-y-4">
-      <ClosingRateDataTable 
-        closingRates={initialClosingRates} 
-        exchanges={exchanges} 
-        scripts={localScripts} 
+    <div className="w-full h-[calc(100vh-4.25rem)] flex flex-col">
+      <ClosingRateDataTable
+        closingRates={initialClosingRates}
+        exchanges={exchanges}
+        scripts={localScripts}
+        actionSlot={
+          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+            <UniversalTooltip content="Import closing rates & verify positions from CSV">
+              <button
+                type="button"
+                onClick={() => {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set('import', 'true');
+                  window.history.pushState({}, '', url.toString());
+                  setIsImportModalOpen(true);
+                }}
+                className="h-8.5 px-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <UploadCloud className="w-3.5 h-3.5 text-blue-600" />
+                <span className="hidden xl:inline">Import</span>
+              </button>
+            </UniversalTooltip>
+            <UniversalTooltip content="Add a new daily closing rate">
+              <button
+                type="button"
+                onClick={() => setIsAdding(true)}
+                className="h-8.5 px-3 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Add Rate</span>
+              </button>
+            </UniversalTooltip>
+          </div>
+        }
       />
 
       {isAdding && (

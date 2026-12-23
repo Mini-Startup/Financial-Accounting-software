@@ -21,7 +21,6 @@ export function SettledTradesTable({ trades }: SettledTradesTableProps) {
     { value: 'BACK_FORWARD', label: 'Backforward (BF)' },
     { value: 'SETTLEMENT', label: 'Settlement' },
     { value: 'INTERNAL', label: 'Internal Trade' },
-    { value: 'REGULAR', label: 'Regular / Import' },
   ];
 
   const actionOptions = [
@@ -156,7 +155,7 @@ export function SettledTradesTable({ trades }: SettledTradesTableProps) {
                             t.tradeType === 'CARRY_FORWARD' && 'bg-amber-50 text-amber-800 border-amber-200',
                             t.tradeType === 'BACK_FORWARD' && 'bg-indigo-50 text-indigo-800 border-indigo-200',
                             t.tradeType === 'SETTLEMENT' && 'bg-emerald-50 text-emerald-800 border-emerald-200',
-                            (!t.tradeType || t.tradeType === 'REGULAR') && 'bg-slate-50 text-slate-700 border-slate-200'
+                            (!t.tradeType || t.tradeType === 'INTERNAL') && 'bg-blue-50 text-blue-700 border-blue-200'
                           )}
                         >
                           {t.tradeType === 'CARRY_FORWARD'
@@ -165,7 +164,7 @@ export function SettledTradesTable({ trades }: SettledTradesTableProps) {
                             ? 'Backforward'
                             : t.tradeType === 'SETTLEMENT'
                             ? 'Settlement'
-                            : t.tradeType || 'Regular'}
+                            : t.tradeType || 'Internal'}
                         </span>
                       </td>
                       <td className="py-2.5 px-3">

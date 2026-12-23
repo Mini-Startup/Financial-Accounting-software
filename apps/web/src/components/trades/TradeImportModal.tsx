@@ -19,12 +19,12 @@ export interface TradeImportModalProps {
 export function TradeImportModal({ isOpen, onClose, onComplete, initialFile }: TradeImportModalProps) {
   useScrollLock(isOpen);
   const modalRef = useOutsideClickClose<HTMLDivElement>(onClose);
-  const { step, fileName, parsedTrades, previewRows, dubaiPreviewRows, resetImportState } = useTradeImport();
+  const { step, fileName, parsedTrades, previewRows, elecFnoPreviewRows, resetImportState } = useTradeImport();
   const [isConfirmResetOpen, setIsConfirmResetOpen] = useState(false);
 
   if (!isOpen) return null;
 
-  const totalRowCount = dubaiPreviewRows.length > 0 ? dubaiPreviewRows.length : previewRows.length;
+  const totalRowCount = elecFnoPreviewRows.length > 0 ? elecFnoPreviewRows.length : previewRows.length;
   const hasActiveImport = Boolean(fileName || totalRowCount > 0 || parsedTrades.length > 0);
 
   const handleManualReset = () => {

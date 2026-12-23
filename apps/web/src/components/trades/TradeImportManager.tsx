@@ -9,10 +9,10 @@ import { ArrowLeft, RefreshCw, FileSpreadsheet, AlertCircle, CheckCircle, AlertT
 import {
   parseTradeFile,
   parseTradesWithDynamicTemplate,
-  parseDubaiTradeFile,
+  parseElecFnoTradeFile,
   validateTradeImportFile,
   type FileValidationResult,
-  type DubaiParsedTrade,
+  type ElecFnoParsedTrade,
 } from '../../lib/tradeParser';
 import {
   detectFileTemplate,
@@ -26,9 +26,9 @@ import { ScriptFormModal } from '../scripts/ScriptFormModal';
 import { ExchangeFormModal } from '../exchanges/ExchangeFormModal';
 import { CurrencyFormModal } from '../currencies/CurrencyFormModal';
 import { useTradeImport } from './TradeImportContext';
-import { generateDubaiSecurityName, cleanScriptFullName } from './tradeImportHelpers';
+import { generateElecFnoSecurityName, cleanScriptFullName } from './tradeImportHelpers';
 import { ImportFilterBar, StatusFilterType } from './ImportFilterBar';
-import { DubaiPreviewTable } from './DubaiPreviewTable';
+import { ElecPreviewTable } from './ElecPreviewTable';
 import { NormalPreviewTable } from './NormalPreviewTable';
 import { ImportResultPanel } from './ImportResultPanel';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
@@ -63,13 +63,13 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     setSelectedTemplateCode,
     detectedTemplate,
     setDetectedTemplate,
-    dubaiPreviewRows,
-    setDubaiPreviewRows,
+    elecFnoPreviewRows,
+    setElecFnoPreviewRows,
     resetImportState,
   } = useTradeImport();
 
   const [tradeTemplates, setTradeTemplates] = useState<FileImportTemplateOption[]>(DEFAULT_TRADE_TEMPLATES);
-  const isDubaiImport = selectedTemplateCode === 'DUBAI_FNO_TRADE' || selectedTemplateCode === 'ELEC_TRADE' || selectedImportType === 'dubai_trade_fno';
+  const isElecFnoImport = selectedTemplateCode === 'ELEC_FNO_TRADE' || selectedTemplateCode === 'ELEC_TRADE' || selectedImportType === 'elec_fno_trade';
 
   // Load trade templates on mount
   useEffect(() => {
@@ -97,9 +97,9 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     byScript: Record<string, { count: number; scriptLot: number }>;
   }>({ total: 0, byScript: {} });
 
-  const [dubaiCurrentPage, setDubaiCurrentPage] = useState(1);
-  const [dubaiPageSize, setDubaiPageSize] = useState(50);
-  const [dubaiDebugSample, setDubaiDebugSample] = useState<string>('');
+  const [elecFnoCurrentPage, setElecFnoCurrentPage] = useState(1);
+  const [elecFnoPageSize, setElecFnoPageSize] = useState(50);
+  const [elecFnoDebugSample, setElecFnoDebugSample] = useState<string>('');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchColumn, setSearchColumn] = useState<string>('clientCode');
@@ -295,7 +295,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
       if (curRes.ok) setCurrencies(await curRes.json());
       if (brkRes.ok) setBrokerages(await brkRes.json());
 
-      if (!isDubaiImport) {
+      if (!isElecFnoImport) {
         handleRevalidate();
       }
       notify.success('Validation Updated', { description: 'Database validation checks updated.' });
@@ -323,7 +323,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     setShowCurrencyModal(true);
   };
 
-  const handleDubaiScriptDoubleClick = (
+  const handleElecFnoScriptDoubleClick = (
     tickCode: string,
     securityName: string,
     marketCode: string,
@@ -352,7 +352,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     setShowScriptModal(true);
   };
 
-  const getDubaiRowValidation = useCallback((row: DubaiParsedTrade) => {
+  const getElecFnoRowValidation = useCallback((row: ElecFnoParsedTrade) => {
     const errors: string[] = [];
     const client = clients.find((c) => c.code.toUpperCase() === row.clientCode.toUpperCase());
     const script = scripts.find((s) => s.shortName.toUpperCase() === row.tickCode.toUpperCase());
@@ -466,15 +466,15 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
         activeCode = matched.code;
         setSelectedTemplateCode(matched.code);
         setDetectedTemplate(matched);
-        if (matched.code === 'DUBAI_FNO_TRADE' || matched.code === 'ELEC_TRADE') {
-          setSelectedImportType('dubai_trade_fno');
+        if (matched.code === 'ELEC_FNO_TRADE' || matched.code === 'ELEC_TRADE') {
+          setSelectedImportType('elec_fno_trade');
         }
         notify.info('Template Auto-Detected', {
           description: `Using template: ${matched.name}`,
         });
       } else {
         activeTemplate = tradeTemplates[0];
-        activeCode = tradeTemplates[0]?.code || 'DUBAI_FNO_TRADE';
+        activeCode = tradeTemplates[0]?.code || 'ELEC_FNO_TRADE';
         setSelectedTemplateCode(activeCode);
       }
     }
@@ -492,7 +492,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     }
 
     try {
-      const isDynamicTrade = Boolean(activeTemplate) || activeCode === 'DUBAI_FNO_TRADE' || activeCode === 'ELEC_TRADE' || isDubaiImport;
+      const isDynamicTrade = Boolean(activeTemplate) || activeCode === 'ELEC_FNO_TRADE' || activeCode === 'ELEC_TRADE' || isElecFnoImport;
       if (isDynamicTrade) {
         const tradeResult = parseTradesWithDynamicTemplate(content, activeTemplate);
         if (tradeResult.trades.length === 0) {
@@ -520,9 +520,9 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
           return { ...t, selected: false };
         });
         setLotOverrideSummary({ total: overwrittenTotal, byScript });
-        setDubaiPreviewRows(deselectedTrades);
-        setDubaiDebugSample(tradeResult.debugSampleCsv || '');
-        setDubaiCurrentPage(1);
+        setElecFnoPreviewRows(deselectedTrades);
+        setElecFnoDebugSample(tradeResult.debugSampleCsv || '');
+        setElecFnoCurrentPage(1);
         setStep('PREVIEW');
         const skipMsg = tradeResult.skippedOptionsCount ? ` (${tradeResult.skippedOptionsCount.toLocaleString()} Options trades excluded)` : '';
         notify.success('Trades Parsed', { description: `Successfully parsed ${tradeResult.trades.length.toLocaleString()} Futures trades.${skipMsg}` });
@@ -707,7 +707,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     phase: string;
   } | null>(null);
 
-  const handleConfirmDubaiImport = async () => {
+  const handleConfirmElecFnoImport = async () => {
     setIsProcessing(true);
     setImportProgress({
       current: 0,
@@ -717,10 +717,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     });
 
     try {
-      const activeDubaiRows = dubaiPreviewRows.filter((r) => !r.typeCode.toUpperCase().includes('X'));
+      const activeElecFnoRows = elecFnoPreviewRows.filter((r) => !r.typeCode.toUpperCase().includes('X'));
       // Only import rows that are selected and pass validation
-      const validActiveRows = activeDubaiRows.filter(
-        (r) => r.selected === true && getDubaiRowValidation(r).isValid
+      const validActiveRows = activeElecFnoRows.filter(
+        (r) => r.selected === true && getElecFnoRowValidation(r).isValid
       );
 
       if (validActiveRows.length === 0) {
@@ -731,14 +731,14 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
       }
 
       const formattedRows = validActiveRows.map((r, idx) => {
-        const val = getDubaiRowValidation(r);
+        const val = getElecFnoRowValidation(r);
         const scriptObj = scripts.find(
           (s) => s.shortName.toUpperCase() === (r.tickCode || '').toUpperCase()
         );
-        const generatedSecName = generateDubaiSecurityName(r, scriptObj);
+        const generatedSecName = generateElecFnoSecurityName(r, scriptObj);
 
         return {
-          tradeNumber: `DUB-${Date.now()}-${idx + 1}`,
+          tradeNumber: `TRD-${Date.now()}-${idx + 1}`,
           clientCode: r.clientCode,
           scriptCode: r.tickCode,
           scriptShortName: r.tickCode,
@@ -753,7 +753,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
           resolvedAccountId: val.resolvedClientId,
           resolvedScriptId: val.resolvedScriptId,
           resolvedExchangeId: val.resolvedExchangeId,
-          terminal: 'DUBAI',
+          terminal: selectedTemplateCode && selectedTemplateCode !== 'AUTO' ? selectedTemplateCode : detectedTemplate?.code || 'ELEC_FNO_TRADE',
           expiry: r.expiryDate,
           orderId: r.exchOrderId,
 
@@ -838,8 +838,8 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     setParsedTrades([]);
     setNormalizedRows([]);
     setPreviewRows([]);
-    setDubaiPreviewRows([]);
-    setDubaiCurrentPage(1);
+    setElecFnoPreviewRows([]);
+    setElecFnoCurrentPage(1);
     setImportResult(null);
     if (inputRef.current) inputRef.current.value = '';
   };
@@ -859,19 +859,19 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
   const invalidFuturesCount = futureRows.filter((r) => r.status === 'Invalid').length;
   const isValidating = previewRows.some((r) => r.status === 'Validating');
 
-  const activeDubaiRows = useMemo(() => {
-    return dubaiPreviewRows.filter((r) => !r.typeCode?.toUpperCase().includes('X'));
-  }, [dubaiPreviewRows]);
+  const activeElecFnoRows = useMemo(() => {
+    return elecFnoPreviewRows.filter((r) => !r.typeCode?.toUpperCase().includes('X'));
+  }, [elecFnoPreviewRows]);
 
-  const validDubaiRowsCount = useMemo(() => {
-    return activeDubaiRows.filter((r) => getDubaiRowValidation(r).isValid).length;
-  }, [activeDubaiRows, getDubaiRowValidation]);
+  const validElecFnoRowsCount = useMemo(() => {
+    return activeElecFnoRows.filter((r) => getElecFnoRowValidation(r).isValid).length;
+  }, [activeElecFnoRows, getElecFnoRowValidation]);
 
-  const selectedValidDubaiCount = useMemo(() => {
-    return activeDubaiRows.filter((r) => r.selected !== false && getDubaiRowValidation(r).isValid).length;
-  }, [activeDubaiRows, getDubaiRowValidation]);
+  const selectedValidElecFnoCount = useMemo(() => {
+    return activeElecFnoRows.filter((r) => r.selected !== false && getElecFnoRowValidation(r).isValid).length;
+  }, [activeElecFnoRows, getElecFnoRowValidation]);
 
-  const invalidDubaiRowsCount = activeDubaiRows.length - validDubaiRowsCount;
+  const invalidElecFnoRowsCount = activeElecFnoRows.length - validElecFnoRowsCount;
 
   return (
     <div className="p-2 md:p-4 max-w-full mx-auto space-y-5">
@@ -898,11 +898,11 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
               </span>
               <span className="text-slate-300">•</span>
               <span className="text-slate-600 font-semibold">
-                {(isDubaiImport ? dubaiPreviewRows.length : parsedTrades.length).toLocaleString()} rows
+                {(isElecFnoImport ? elecFnoPreviewRows.length : parsedTrades.length).toLocaleString()} rows
               </span>
             </div>
             <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 text-[11px]">
-              {detectedTemplate?.name || tradeTemplates.find((t) => t.code === selectedTemplateCode)?.name || (isDubaiImport ? 'Dubai F&O' : 'Standard')}
+              {detectedTemplate?.name || tradeTemplates.find((t) => t.code === selectedTemplateCode)?.name || (isElecFnoImport ? 'Elec F&O' : 'Standard')}
               {detectedTemplate && (
                 <span className="text-[9px] bg-emerald-200/70 text-emerald-800 font-semibold px-1.5 rounded-full">
                   Auto
@@ -955,10 +955,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
               <ArrowLeft className="w-3.5 h-3.5 text-slate-400" />
               <span>Cancel</span>
             </button>
-            {isDubaiImport ? (
+            {isElecFnoImport ? (
               <button
-                onClick={handleConfirmDubaiImport}
-                disabled={isProcessing || selectedValidDubaiCount === 0}
+                onClick={handleConfirmElecFnoImport}
+                disabled={isProcessing || selectedValidElecFnoCount === 0}
                 className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#2652C8] hover:bg-[#1E40AF] text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isProcessing ? (
@@ -969,7 +969,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
                 ) : (
                   <>
                     <CheckCircle className="w-4 h-4" />
-                    <span>Import {selectedValidDubaiCount.toLocaleString()} Selected Trades</span>
+                    <span>Import {selectedValidElecFnoCount.toLocaleString()} Selected Trades</span>
                   </>
                 )}
               </button>
@@ -1058,8 +1058,8 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
                     } else {
                       const found = tradeTemplates.find((t) => t.code === val);
                       if (found) setDetectedTemplate(found);
-                      if (val === 'DUBAI_FNO_TRADE' || val === 'ELEC_TRADE') {
-                        setSelectedImportType('dubai_trade_fno');
+                      if (val === 'ELEC_FNO_TRADE' || val === 'ELEC_TRADE') {
+                        setSelectedImportType('elec_fno_trade');
                       }
                     }
                   }}
@@ -1096,13 +1096,13 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
                   Total File Trades
                 </div>
                 <div className="text-2xl font-extrabold font-mono text-slate-900 mt-1">
-                  {(isDubaiImport ? dubaiPreviewRows.length : parsedTrades.length).toLocaleString()}
+                  {(isElecFnoImport ? elecFnoPreviewRows.length : parsedTrades.length).toLocaleString()}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1 font-medium">
-                  {isDubaiImport ? (
+                  {isElecFnoImport ? (
                     <span>
-                      <strong className="text-slate-800 font-semibold">{activeDubaiRows.length}</strong> active •{' '}
-                      <strong className="text-rose-600 font-semibold">{dubaiPreviewRows.length - activeDubaiRows.length}</strong> excluded (X)
+                      <strong className="text-slate-800 font-semibold">{activeElecFnoRows.length}</strong> active •{' '}
+                      <strong className="text-rose-600 font-semibold">{elecFnoPreviewRows.length - activeElecFnoRows.length}</strong> excluded (X)
                     </span>
                   ) : (
                     <span className="truncate max-w-[160px] inline-block font-mono">{fileName}</span>
@@ -1123,7 +1123,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
                   Valid &amp; Ready
                 </div>
                 <div className="text-2xl font-extrabold font-mono text-emerald-700 mt-1">
-                  {(isDubaiImport ? validDubaiRowsCount : validFuturesCount).toLocaleString()}
+                  {(isElecFnoImport ? validElecFnoRowsCount : validFuturesCount).toLocaleString()}
                 </div>
                 <div className="text-[11px] text-emerald-600/90 mt-1 font-medium">
                   Ready for ledger commit
@@ -1143,7 +1143,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
                   Unmapped Entities
                 </div>
                 <div className="text-2xl font-extrabold font-mono text-amber-700 mt-1">
-                  {(isDubaiImport ? invalidDubaiRowsCount : invalidFuturesCount).toLocaleString()}
+                  {(isElecFnoImport ? invalidElecFnoRowsCount : invalidFuturesCount).toLocaleString()}
                 </div>
                 <div className="text-[11px] text-amber-700/80 mt-1 font-medium">
                   Requires client / script mapping
@@ -1218,40 +1218,40 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
           setShowValidOnly={setShowValidOnly}
           statusFilter={statusFilter}
           setStatusFilter={setStatusFilter}
-          resetPage={() => setDubaiCurrentPage(1)}
+          resetPage={() => setElecFnoCurrentPage(1)}
         />
       )}
 
-      {/* Step = PREVIEW Dubai */}
-      {step === 'PREVIEW' && isDubaiImport && dubaiPreviewRows.length > 0 && (
-        <DubaiPreviewTable
-          dubaiPreviewRows={dubaiPreviewRows}
-          setDubaiPreviewRows={setDubaiPreviewRows}
+      {/* Step = PREVIEW ElecFno */}
+      {step === 'PREVIEW' && isElecFnoImport && elecFnoPreviewRows.length > 0 && (
+        <ElecPreviewTable
+          elecFnoPreviewRows={elecFnoPreviewRows}
+          setElecFnoPreviewRows={setElecFnoPreviewRows}
           clients={clients}
           exchanges={exchanges}
           scripts={scripts}
           brokerages={brokerages}
-          getDubaiRowValidation={getDubaiRowValidation}
+          getElecFnoRowValidation={getElecFnoRowValidation}
           searchQuery={searchQuery}
           searchColumn={searchColumn}
           exactMatch={exactMatch}
           showValidOnly={showValidOnly}
           statusFilter={statusFilter}
-          dubaiCurrentPage={dubaiCurrentPage}
-          setDubaiCurrentPage={setDubaiCurrentPage}
-          dubaiPageSize={dubaiPageSize}
-          setDubaiPageSize={setDubaiPageSize}
-          dubaiDebugSample={dubaiDebugSample}
+          elecFnoCurrentPage={elecFnoCurrentPage}
+          setElecFnoCurrentPage={setElecFnoCurrentPage}
+          elecFnoPageSize={elecFnoPageSize}
+          setElecFnoPageSize={setElecFnoPageSize}
+          elecFnoDebugSample={elecFnoDebugSample}
           isValidatingMasterData={isValidatingMasterData}
           onDoubleClickClient={handleClientDoubleClick}
-          onDoubleClickScript={handleDubaiScriptDoubleClick}
+          onDoubleClickScript={handleElecFnoScriptDoubleClick}
           onDoubleClickExchange={handleExchangeDoubleClick}
           onDoubleClickCurrency={handleCurrencyDoubleClick}
         />
       )}
 
       {/* Step = PREVIEW Standard F&O */}
-      {step === 'PREVIEW' && !isDubaiImport && (
+      {step === 'PREVIEW' && !isElecFnoImport && (
         <NormalPreviewTable
           totalRows={parsedTrades.length}
           validFuturesCount={validFuturesCount}
@@ -1275,7 +1275,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
           showValidOnly={showValidOnly}
           statusFilter={statusFilter}
           onDoubleClickClient={handleClientDoubleClick}
-          onDoubleClickScript={handleDubaiScriptDoubleClick}
+          onDoubleClickScript={handleElecFnoScriptDoubleClick}
         />
       )}
 
@@ -1316,7 +1316,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
             onSuccess={async () => {
               setShowClientModal(false);
               await fetchClients();
-              if (!isDubaiImport) handleRevalidate();
+              if (!isElecFnoImport) handleRevalidate();
             }}
           />,
           document.body
@@ -1334,7 +1334,7 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
               setShowScriptModal(false);
               await fetchScripts();
               await fetchExchanges();
-              if (!isDubaiImport) handleRevalidate();
+              if (!isElecFnoImport) handleRevalidate();
             }}
           />,
           document.body

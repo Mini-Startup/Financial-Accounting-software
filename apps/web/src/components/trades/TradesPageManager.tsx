@@ -6,6 +6,8 @@ import { TradeFormModal } from './TradeFormModal';
 import { TradeImportModal } from './TradeImportModal';
 import { UniversalPageDropzone } from '../ui/UniversalPageDropzone';
 import { TableToolbar } from '../ui/TableToolbar';
+import { ColumnFilterPopover } from '../ui/ColumnFilterPopover';
+import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { LoadingOverlay } from '../ui/LoadingOverlay';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -26,7 +28,7 @@ import {
 import { Trash2, Plus, UploadCloud, Pencil, Lock, ChevronUp, ChevronDown, ChevronsUpDown, X, Calculator, RefreshCw } from 'lucide-react';
 import { notify } from '@/utils/toastNotify';
 import { cn } from '@/utils/cn';
-import { formatDateToDDMMYY, formatDateForInput } from '@/utils/dateUtils';
+import { formatDateToDDMMYY, formatDateToDDMMMYYYY, formatDateForInput } from '@/utils/dateUtils';
 import { formatCurrencySymbol } from '@/utils/currency';
 import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
 import { formatExpiryToDDMMMYY } from '@/utils/securityName';
@@ -162,13 +164,23 @@ export function TradesPageManager({
 
   const [visibleColumns, setVisibleColumns] = useState<string[]>(DEFAULT_VISIBLE_COLUMNS);
   const [expiryList, setExpiryList] = useState<any[]>(initialExpiries || []);
-  const [expiryFilter, setExpiryFilter] = useState('');
+  const [expiryFilter, setExpiryFilter] = useState<string[]>([]);
 
-  // Primary business filters
+  // Primary business filters (multi-select arrays; empty = All)
   const [settlementFilter, setSettlementFilter] = useState<string>('OPEN');
-  const [clientFilter, setClientFilter] = useState<string>(() => searchParams.get('clientId') || '');
-  const [brokerFilter, setBrokerFilter] = useState<string>(() => searchParams.get('brokerId') || '');
-  const [scriptFilter, setScriptFilter] = useState<string>(() => searchParams.get('scriptId') || '');
+  const [clientFilter, setClientFilter] = useState<string[]>(() => {
+    const v = searchParams.get('clientId');
+    return v ? [v] : [];
+  });
+  const [brokerFilter, setBrokerFilter] = useState<string[]>(() => {
+    const v = searchParams.get('brokerId');
+    return v ? [v] : [];
+  });
+  const [scriptFilter, setScriptFilter] = useState<string[]>(() => {
+    const v = searchParams.get('scriptId');
+    return v ? [v] : [];
+  });
+  const [contextMenu, setContextMenu] = useState<RowContextMenuState<any> | null>(null);
 
   const [selectedTrade, setSelectedTrade] = useState<any | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -193,9 +205,9 @@ export function TradesPageManager({
   const [selectedColumns, setSelectedColumns] = useState<string[]>(['ALL']);
   const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
   const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false);
-  const [exchangeFilter, setExchangeFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [tradeTypeFilter, setTradeTypeFilter] = useState('');
+  const [exchangeFilter, setExchangeFilter] = useState<string[]>([]);
+  const [typeFilter, setTypeFilter] = useState<string[]>([]);
+  const [tradeTypeFilter, setTradeTypeFilter] = useState<string[]>([]);
   const [findReplaceMatch, setFindReplaceMatch] = useState<FindReplaceMatchState | null>(null);
 
   const isOpenTrade = (t: any) =>
@@ -276,54 +288,14 @@ export function TradesPageManager({
     });
   }, [router, syncWithServer]);
 
-  // Push clean simple title & page action buttons to unified TopBar
+  // Keep unified TopBar clean with just the page title; action buttons live inside the main TableToolbar header
   useEffect(() => {
     setTopBar({
       title: 'Trades',
-      actions: (
-        <div className="flex items-center gap-2">
-          <UniversalTooltip content="Add a new trade entry (Alt+N)">
-            <button
-              type="button"
-              onClick={() => setIsAdding(true)}
-              className="h-9 px-3.5 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Add Trade</span>
-            </button>
-          </UniversalTooltip>
-          <UniversalTooltip content="Bulk import trades from Excel or CSV file">
-            <button
-              type="button"
-              onClick={() => {
-                const url = new URL(window.location.href);
-                url.searchParams.set('import', 'true');
-                window.history.pushState({}, '', url.toString());
-                setIsImportModalOpen(true);
-              }}
-              className="h-9 px-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-            >
-              <UploadCloud className="w-3.5 h-3.5 text-blue-600" />
-              <span>Import File</span>
-            </button>
-          </UniversalTooltip>
-          <UniversalTooltip content="Recalculate client brokerage on all Open Position trades">
-            <button
-              type="button"
-              onClick={handleRecalculateBrokerage}
-              disabled={isRecalculating}
-              className="h-9 px-3.5 bg-white hover:bg-blue-50/70 text-[#2652C8] border border-blue-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0 disabled:opacity-60"
-            >
-              <Calculator className={cn('w-3.5 h-3.5 text-[#2652C8]', isRecalculating && 'animate-spin')} />
-              <span>{isRecalculating ? 'Recalculating...' : 'Recalculate Brk'}</span>
-            </button>
-          </UniversalTooltip>
-        </div>
-      ),
     });
 
     return () => resetTopBar();
-  }, [setTopBar, resetTopBar, handleRecalculateBrokerage, isRecalculating]);
+  }, [setTopBar, resetTopBar]);
 
   // Sync state with query parameters (e.g. sidebar links)
   useEffect(() => {
@@ -467,7 +439,6 @@ export function TradesPageManager({
     { value: 'CARRY_FORWARD', label: 'Carry Forward' },
     { value: 'BACK_FORWARD', label: 'Backforward' },
     { value: 'SETTLEMENT', label: 'Settlement' },
-    { value: 'REGULAR', label: 'Regular / Import' },
   ], []);
 
   const handleSort = (key: string) => {
@@ -491,44 +462,44 @@ export function TradesPageManager({
       list = list.filter((t) => t.settlementId === settlementFilter);
     }
 
-    // 2. Client filter
-    if (clientFilter) {
-      list = list.filter((t) => t.accountId === clientFilter);
+    // 2. Client filter (multi-select)
+    if (clientFilter.length > 0) {
+      list = list.filter((t) => clientFilter.includes(t.accountId));
     }
 
-    // 3. Broker filter
-    if (brokerFilter) {
-      list = list.filter((t) => t.brokerId === brokerFilter);
+    // 3. Broker filter (multi-select)
+    if (brokerFilter.length > 0) {
+      list = list.filter((t) => brokerFilter.includes(t.brokerId));
     }
 
-    // 4. Script filter
-    if (scriptFilter) {
-      list = list.filter((t) => t.scriptId === scriptFilter);
+    // 4. Script filter (multi-select)
+    if (scriptFilter.length > 0) {
+      list = list.filter((t) => scriptFilter.includes(t.scriptId));
     }
 
-    // 5. Exchange filter
-    if (exchangeFilter) list = list.filter((t) => t.exchange?.code === exchangeFilter);
-
-    // 6. Buy/Sell Type filter
-    if (typeFilter) list = list.filter((t) => t.transactionType === typeFilter);
-
-    // 7. Trade Type filter
-    if (tradeTypeFilter) {
-      list = list.filter((t) =>
-        tradeTypeFilter === 'REGULAR'
-          ? !t.tradeType || t.tradeType === 'REGULAR'
-          : t.tradeType === tradeTypeFilter
-      );
+    // 5. Exchange filter (multi-select)
+    if (exchangeFilter.length > 0) {
+      list = list.filter((t) => exchangeFilter.includes(t.exchange?.code || ''));
     }
 
-    // 8. Expiry filter
-    if (expiryFilter) {
+    // 6. Buy/Sell Type filter (multi-select)
+    if (typeFilter.length > 0) {
+      list = list.filter((t) => typeFilter.includes(t.transactionType));
+    }
+
+    // 7. Trade Type / Flags filter (multi-select)
+    if (tradeTypeFilter.length > 0) {
+      list = list.filter((t) => {
+        const eff = !t.tradeType || t.tradeType === 'INTERNAL' ? 'INTERNAL' : t.tradeType;
+        return tradeTypeFilter.includes(eff);
+      });
+    }
+
+    // 8. Expiry filter (multi-select)
+    if (expiryFilter.length > 0) {
       list = list.filter((t) => {
         const formattedExp = formatDateToDDMMYY(t.expiry);
-        return (
-          formattedExp === expiryFilter ||
-          String(t.expiry || '').toUpperCase().includes(expiryFilter.toUpperCase())
-        );
+        return expiryFilter.includes(formattedExp);
       });
     }
 
@@ -831,11 +802,11 @@ export function TradesPageManager({
   };
 
   return (
-    <div className="space-y-4 relative">
+    <div className="relative h-[calc(100vh-4.25rem)] flex flex-col">
       {isDeleting && <LoadingOverlay message="Deleting selected trades..." />}
 
-      {/* Table Container Card (Clean unified card: Toolbar -> Secondary Filters -> Data Table) */}
-      <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
+      {/* Table Container Card (Sticky Toolbar -> Sticky Filters -> Scrollable Rows -> Sticky Footer) */}
+      <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative flex flex-col flex-1 min-h-0">
         <TableToolbar
           tableName="Trades"
           records={trades}
@@ -867,9 +838,6 @@ export function TradesPageManager({
             onChange: setVisibleColumns,
             storageKey: 'fintrack_trades_visible_columns',
           }}
-          /* showFindReplaceButton={true}
-          isFindReplaceOpen={isFindReplaceOpen}
-          onToggleFindReplace={() => setIsFindReplaceOpen(!isFindReplaceOpen)} */
           selectedCount={selectedIds.size}
           onBulkDelete={handleBulkDelete}
           onClearSelection={() => setSelectedIds(new Set())}
@@ -881,172 +849,216 @@ export function TradesPageManager({
           onPageChange={setCurrentPage}
           onPageSizeChange={setPageSize}
           pageSizeOptions={[25, 50, 100, 200, { value: 999999, label: 'All' }]}
-          className="border-0 rounded-none border-b border-slate-200/80 px-4 py-3"
-          filterSlot={
-            <div className="flex gap-2.5 items-center">
-              {/* 1-Click Side Segmented Control: All / BUY / SELL */}
-              <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200/80 shrink-0 select-none">
-                <UniversalTooltip content="Show all BUY and SELL trades">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTypeFilter('');
-                      setCurrentPage(1);
-                    }}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer',
-                      !typeFilter
-                        ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                        : 'text-slate-500 hover:text-slate-900'
-                    )}
-                  >
-                    All
-                  </button>
-                </UniversalTooltip>
-                <UniversalTooltip content="Filter only BUY trades">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTypeFilter('BUY');
-                      setCurrentPage(1);
-                    }}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                      typeFilter === 'BUY'
-                        ? 'bg-emerald-600 text-white shadow-2xs'
-                        : 'text-emerald-700 hover:bg-emerald-50'
-                    )}
-                  >
-                    BUY
-                  </button>
-                </UniversalTooltip>
-                <UniversalTooltip content="Filter only SELL trades">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTypeFilter('SELL');
-                      setCurrentPage(1);
-                    }}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                      typeFilter === 'SELL'
-                        ? 'bg-rose-600 text-white shadow-2xs'
-                        : 'text-rose-700 hover:bg-rose-50'
-                    )}
-                  >
-                    SELL
-                  </button>
-                </UniversalTooltip>
-              </div>
-
-              {/* Settlement Dropdown: Supports Open Positions and specific settled cycles like Settlement 1 */}
-              <div className="w-44 shrink-0">
-                <UniversalDropdown
-                  options={settlementOptions}
-                  value={settlementFilter}
-                  onChange={(val) => {
-                    const nextVal = val || 'OPEN';
-                    setSettlementFilter(nextVal);
-                    // Clear date boundaries so settled trades in older cycles are never clipped out by open-position dates
-                    if (nextVal !== 'OPEN') {
-                      setFromDate('');
-                      setToDate('');
-                    } else {
-                      const openTrades = (trades || []).filter((t: any) => isOpenTrade(t) && t.tradeDate);
-                      if (openTrades.length > 0) {
-                        setFromDate(
-                          openTrades.reduce((min: string, t: any) => {
-                            const parts = parseTradeDateString(t.tradeDate);
-                            if (!parts) return min;
-                            return !min || parts.yyyyMmDd < min ? parts.yyyyMmDd : min;
-                          }, '')
-                        );
-                        setToDate(
-                          openTrades.reduce((max: string, t: any) => {
-                            const parts = parseTradeDateString(t.tradeDate);
-                            if (!parts) return max;
-                            return !max || parts.yyyyMmDd > max ? parts.yyyyMmDd : max;
-                          }, '')
-                        );
-                      } else {
-                        setFromDate('');
-                        setToDate('');
-                      }
-                    }
-                    setCurrentPage(1);
+          className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
+          actionSlot={
+            <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+              <UniversalTooltip content="Recalculate client brokerage on all Open Position trades">
+                <button
+                  type="button"
+                  onClick={handleRecalculateBrokerage}
+                  disabled={isRecalculating}
+                  className="h-8.5 px-2.5 bg-white hover:bg-blue-50/70 text-[#2652C8] border border-blue-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Calculator className={cn('w-3.5 h-3.5 text-[#2652C8]', isRecalculating && 'animate-spin')} />
+                  <span className="hidden 2xl:inline">{isRecalculating ? 'Recalculating…' : 'Recalculate Brk'}</span>
+                  <span className="2xl:hidden hidden xl:inline">{isRecalculating ? '…' : 'Recalc'}</span>
+                </button>
+              </UniversalTooltip>
+              <UniversalTooltip content="Bulk import trades from Excel or CSV file">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('import', 'true');
+                    window.history.pushState({}, '', url.toString());
+                    setIsImportModalOpen(true);
                   }}
-                  placeholder="Settlement"
-                  searchable={true}
-                />
-              </div>
+                  className="h-8.5 px-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 text-blue-600" />
+                  <span className="hidden xl:inline">Import</span>
+                </button>
+              </UniversalTooltip>
+              <UniversalTooltip content="Add a new trade entry (Alt+N)">
+                <button
+                  type="button"
+                  onClick={() => setIsAdding(true)}
+                  className="h-8.5 px-3 bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Add Trade</span>
+                </button>
+              </UniversalTooltip>
             </div>
           }
         />
 
-        {/* Secondary Granular Filter Shelf: Clean Single Shelf (Exchange, Expiry, Script, Client, Broker, Date Range, Reset) */}
-        <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center gap-2 flex-wrap">
-          <div className="w-32">
+        {/* Secondary Multi-Select Filter Shelf: Single crisp row — zero clutter, zero wasted space */}
+        <div className="px-4 py-1.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          {/* 1-Click Side Segmented Control: All / BUY / SELL */}
+          <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200/80 shrink-0 select-none">
+            <UniversalTooltip content="Show all BUY and SELL trades">
+              <button
+                type="button"
+                onClick={() => {
+                  setTypeFilter([]);
+                  setCurrentPage(1);
+                }}
+                className={cn(
+                  'px-2 py-0.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer',
+                  typeFilter.length === 0
+                    ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                    : 'text-slate-500 hover:text-slate-900'
+                )}
+              >
+                All
+              </button>
+            </UniversalTooltip>
+            <UniversalTooltip content="Filter only BUY trades">
+              <button
+                type="button"
+                onClick={() => {
+                  setTypeFilter(['BUY']);
+                  setCurrentPage(1);
+                }}
+                className={cn(
+                  'px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer',
+                  typeFilter.length === 1 && typeFilter[0] === 'BUY'
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'text-emerald-700 hover:bg-emerald-50'
+                )}
+              >
+                BUY
+              </button>
+            </UniversalTooltip>
+            <UniversalTooltip content="Filter only SELL trades">
+              <button
+                type="button"
+                onClick={() => {
+                  setTypeFilter(['SELL']);
+                  setCurrentPage(1);
+                }}
+                className={cn(
+                  'px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer',
+                  typeFilter.length === 1 && typeFilter[0] === 'SELL'
+                    ? 'bg-rose-600 text-white shadow-2xs'
+                    : 'text-rose-700 hover:bg-rose-50'
+                )}
+              >
+                SELL
+              </button>
+            </UniversalTooltip>
+          </div>
+
+          {/* Settlement Dropdown */}
+          <div className="w-36 shrink-0">
             <UniversalDropdown
-              options={exchangeOptions}
-              value={exchangeFilter}
+              options={settlementOptions}
+              value={settlementFilter}
               onChange={(val) => {
-                setExchangeFilter(val);
+                const nextVal = val || 'OPEN';
+                setSettlementFilter(nextVal);
+                if (nextVal !== 'OPEN') {
+                  setFromDate('');
+                  setToDate('');
+                } else {
+                  const openTrades = (trades || []).filter((t: any) => isOpenTrade(t) && t.tradeDate);
+                  if (openTrades.length > 0) {
+                    setFromDate(
+                      openTrades.reduce((min: string, t: any) => {
+                        const parts = parseTradeDateString(t.tradeDate);
+                        if (!parts) return min;
+                        return !min || parts.yyyyMmDd < min ? parts.yyyyMmDd : min;
+                      }, '')
+                    );
+                    setToDate(
+                      openTrades.reduce((max: string, t: any) => {
+                        const parts = parseTradeDateString(t.tradeDate);
+                        if (!parts) return max;
+                        return !max || parts.yyyyMmDd > max ? parts.yyyyMmDd : max;
+                      }, '')
+                    );
+                  } else {
+                    setFromDate('');
+                    setToDate('');
+                  }
+                }
                 setCurrentPage(1);
               }}
-              placeholder="All Exchanges"
+              placeholder="Settlement"
               searchable={true}
             />
           </div>
-          <div className="w-32">
-            <UniversalDropdown
-              options={expiryFilterOptions}
-              value={expiryFilter}
-              preserveOrder={true}
-              onChange={(val) => {
-                setExpiryFilter(val);
-                setCurrentPage(1);
-              }}
-              placeholder="All Expiries"
-              searchable={true}
-            />
-          </div>
-          <div className="w-36">
-            <UniversalDropdown
-              options={scriptOptions}
-              value={scriptFilter}
-              onChange={(val) => {
-                setScriptFilter(val);
-                setCurrentPage(1);
-              }}
-              placeholder="All Scripts"
-              searchable={true}
-            />
-          </div>
-          <div className="w-36">
-            <UniversalDropdown
-              options={clientOptions}
-              value={clientFilter}
-              onChange={(val) => {
-                setClientFilter(val);
-                setCurrentPage(1);
-              }}
-              placeholder="All Clients"
-              searchable={true}
-            />
-          </div>
-          <div className="w-36">
-            <UniversalDropdown
-              options={brokerOptions}
-              value={brokerFilter}
-              onChange={(val) => {
-                setBrokerFilter(val);
-                setCurrentPage(1);
-              }}
-              placeholder="All Brokers"
-              searchable={true}
-            />
-          </div>
-          <div className="w-60">
+
+          <div className="h-4 w-px bg-slate-200 mx-0.5 shrink-0" />
+
+          <ColumnFilterPopover
+            variant="button"
+            label="Exchange"
+            placeholder="Exchange"
+            options={exchangeOptions.filter((o) => o.value !== '')}
+            selected={exchangeFilter}
+            onChange={(next) => {
+              setExchangeFilter(next);
+              setCurrentPage(1);
+            }}
+          />
+          <ColumnFilterPopover
+            variant="button"
+            label="Expiry"
+            placeholder="Expiry"
+            options={expiryFilterOptions.filter((o) => o.value !== '')}
+            selected={expiryFilter}
+            onChange={(next) => {
+              setExpiryFilter(next);
+              setCurrentPage(1);
+            }}
+          />
+          <ColumnFilterPopover
+            variant="button"
+            label="Script"
+            placeholder="Script"
+            options={scriptOptions.filter((o) => o.value !== '')}
+            selected={scriptFilter}
+            onChange={(next) => {
+              setScriptFilter(next);
+              setCurrentPage(1);
+            }}
+          />
+          <ColumnFilterPopover
+            variant="button"
+            label="Client"
+            placeholder="Client"
+            options={clientOptions.filter((o) => o.value !== '')}
+            selected={clientFilter}
+            onChange={(next) => {
+              setClientFilter(next);
+              setCurrentPage(1);
+            }}
+          />
+          <ColumnFilterPopover
+            variant="button"
+            label="Broker"
+            placeholder="Broker"
+            options={brokerOptions.filter((o) => o.value !== '')}
+            selected={brokerFilter}
+            onChange={(next) => {
+              setBrokerFilter(next);
+              setCurrentPage(1);
+            }}
+          />
+          <ColumnFilterPopover
+            variant="button"
+            label="Flags"
+            placeholder="Flags"
+            options={tradeTypeOptions.filter((o) => o.value !== '')}
+            selected={tradeTypeFilter}
+            onChange={(next) => {
+              setTradeTypeFilter(next);
+              setCurrentPage(1);
+            }}
+          />
+          <div className="w-52 shrink-0 ml-auto">
             <UniversalDateRangePicker
               startDate={fromDate}
               endDate={toDate}
@@ -1055,41 +1067,41 @@ export function TradesPageManager({
                 setToDate(endDate);
                 setCurrentPage(1);
               }}
-              placeholder="Filter Date Range"
+              placeholder="Date Range"
               compact={true}
             />
           </div>
 
-          {(settlementFilter !== 'OPEN' || clientFilter || brokerFilter || scriptFilter || exchangeFilter || typeFilter || tradeTypeFilter || expiryFilter || fromDate || toDate) && (
+          {(settlementFilter !== 'OPEN' || clientFilter.length > 0 || brokerFilter.length > 0 || scriptFilter.length > 0 || exchangeFilter.length > 0 || typeFilter.length > 0 || tradeTypeFilter.length > 0 || expiryFilter.length > 0 || fromDate || toDate) && (
             <UniversalTooltip content="Reset all active filters to default">
               <button
                 type="button"
                 onClick={() => {
                   setSettlementFilter('OPEN');
-                  setClientFilter('');
-                  setBrokerFilter('');
-                  setScriptFilter('');
-                  setExchangeFilter('');
-                  setTypeFilter('');
-                  setTradeTypeFilter('');
-                  setExpiryFilter('');
+                  setClientFilter([]);
+                  setBrokerFilter([]);
+                  setScriptFilter([]);
+                  setExchangeFilter([]);
+                  setTypeFilter([]);
+                  setTradeTypeFilter([]);
+                  setExpiryFilter([]);
                   setFromDate('');
                   setToDate('');
                   setSearchQuery('');
                   setCurrentPage(1);
                 }}
-                className="h-8.5 px-3 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 flex items-center gap-1.5 cursor-pointer transition shadow-2xs shrink-0"
+                className="h-8 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 flex items-center gap-1 cursor-pointer transition shrink-0 whitespace-nowrap"
               >
-                <X className="w-3.5 h-3.5 text-slate-400" />
+                <X className="w-3 h-3 text-slate-400" />
                 <span>Reset</span>
               </button>
             </UniversalTooltip>
           )}
         </div>
 
-        <div className="overflow-x-auto rounded-b-xl">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden rounded-b-xl">
           <table className="data-table data-table-dense w-full text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs">
+            <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 shadow-2xs">
               <tr className="whitespace-nowrap">
                 <th style={{ width: '36px' }} className="text-center">
                   <CustomCheckbox
@@ -1100,14 +1112,14 @@ export function TradesPageManager({
                 {visibleColumns.includes('tradeDate') && (
                   <th
                     onClick={() => handleSort('tradeDate')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <span>Date &amp; Trade No</span>
                       {sortKey === 'tradeDate' ? (
                         sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                       ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       )}
                     </div>
                   </th>
@@ -1115,74 +1127,110 @@ export function TradesPageManager({
                 {visibleColumns.includes('exchange.code') && (
                   <th
                     onClick={() => handleSort('exchange.code')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <span>Exchange</span>
                       {sortKey === 'exchange.code' ? (
                         sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                       ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       )}
+                      <ColumnFilterPopover
+                        label="Exchange"
+                        options={exchangeOptions.filter((o) => o.value !== '')}
+                        selected={exchangeFilter}
+                        onChange={(next) => {
+                          setExchangeFilter(next);
+                          setCurrentPage(1);
+                        }}
+                      />
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('securityName') && (
                   <th
                     onClick={() => handleSort('securityName')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <span>Security &amp; Symbol</span>
                       {sortKey === 'securityName' ? (
                         sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                       ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       )}
+                      <ColumnFilterPopover
+                        label="Script"
+                        options={scriptOptions.filter((o) => o.value !== '')}
+                        selected={scriptFilter}
+                        onChange={(next) => {
+                          setScriptFilter(next);
+                          setCurrentPage(1);
+                        }}
+                      />
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('expiry') && (
                   <th
                     onClick={() => handleSort('expiry')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <span>Expiry</span>
                       {sortKey === 'expiry' ? (
                         sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                       ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       )}
+                      <ColumnFilterPopover
+                        label="Expiry"
+                        options={expiryFilterOptions.filter((o) => o.value !== '')}
+                        selected={expiryFilter}
+                        onChange={(next) => {
+                          setExpiryFilter(next);
+                          setCurrentPage(1);
+                        }}
+                      />
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('transactionType') && (
                   <th
                     onClick={() => handleSort('transactionType')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <span>Side / Type</span>
                       {sortKey === 'transactionType' ? (
                         sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                       ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       )}
+                      <ColumnFilterPopover
+                        label="Side"
+                        options={typeOptions.filter((o) => o.value !== '')}
+                        selected={typeFilter}
+                        onChange={(next) => {
+                          setTypeFilter(next);
+                          setCurrentPage(1);
+                        }}
+                      />
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('quantity') && (
                   <th
-                    className="text-left cursor-pointer hover:bg-slate-100 select-none"
+                    className="group text-left cursor-pointer hover:bg-slate-100 select-none"
                     onClick={() => handleSort('quantity')}
                   >
-                    <div className="flex items-center justify-start gap-1.5">
+                    <div className="flex items-center justify-start gap-1">
                       <span>Quantity</span>
                       {sortKey === 'quantity' ? (
                         sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                       ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       )}
                     </div>
                   </th>
@@ -1190,70 +1238,101 @@ export function TradesPageManager({
                 {visibleColumns.includes('client') && (
                   <th
                     onClick={() => handleSort('account.name')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <span>Client &amp; Rate</span>
                       {sortKey === 'account.name' ? (
                         sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                       ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       )}
+                      <ColumnFilterPopover
+                        label="Client"
+                        options={clientOptions.filter((o) => o.value !== '')}
+                        selected={clientFilter}
+                        onChange={(next) => {
+                          setClientFilter(next);
+                          setCurrentPage(1);
+                        }}
+                      />
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('broker') && (
                   <th
                     onClick={() => handleSort('broker.name')}
-                    className="cursor-pointer hover:bg-slate-100 select-none"
+                    className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <span>Broker &amp; Rate</span>
                       {sortKey === 'broker.name' ? (
                         sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                       ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       )}
+                      <ColumnFilterPopover
+                        label="Broker"
+                        options={brokerOptions.filter((o) => o.value !== '')}
+                        selected={brokerFilter}
+                        onChange={(next) => {
+                          setBrokerFilter(next);
+                          setCurrentPage(1);
+                        }}
+                      />
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('price') && (
                   <th
-                    className="text-left cursor-pointer hover:bg-slate-100 select-none font-semibold text-slate-700"
+                    className="group text-left cursor-pointer hover:bg-slate-100 select-none font-semibold text-slate-700"
                     onClick={() => handleSort('price')}
                   >
-                    <div className="flex items-center justify-start gap-1.5">
+                    <div className="flex items-center justify-start gap-1">
                       <span>Market Rate</span>
                       {sortKey === 'price' ? (
                         sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
                       ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       )}
                     </div>
                   </th>
                 )}
                 {visibleColumns.includes('clientRate') && (
-                  <th className="text-right font-semibold text-slate-600">
+                  <th className="text-left font-semibold text-slate-600">
                     Client Rate
                   </th>
                 )}
                 {visibleColumns.includes('brokerRate') && (
-                  <th className="text-right font-semibold text-slate-600">
+                  <th className="text-left font-semibold text-slate-600">
                     Broker Rate
                   </th>
                 )}
                 {visibleColumns.includes('clientBrokerage') && (
-                  <th className="text-right font-semibold text-slate-600">
+                  <th className="text-left font-semibold text-slate-600">
                     Client Brk
                   </th>
                 )}
                 {visibleColumns.includes('brokerBrokerage') && (
-                  <th className="text-right font-semibold text-slate-600">
+                  <th className="text-left font-semibold text-slate-600">
                     Broker Brk
                   </th>
                 )}
                 {visibleColumns.includes('tradeType') && (
-                  <th>Trade Type</th>
+                  <th>
+                    <div className="flex items-center gap-1.5">
+                      <span>Trade Type</span>
+                      <ColumnFilterPopover
+                        label="Flags"
+                        options={tradeTypeOptions.filter((o) => o.value !== '')}
+                        selected={tradeTypeFilter}
+                        onChange={(next) => {
+                          setTradeTypeFilter(next);
+                          setCurrentPage(1);
+                        }}
+                      />
+                    </div>
+                  </th>
                 )}
               </tr>
             </thead>
@@ -1286,6 +1365,10 @@ export function TradesPageManager({
                       }
                     }}
                     onClick={() => setViewingTrade(t)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({ row: t, x: e.clientX, y: e.clientY });
+                    }}
                     className={cn(
                       'transition-colors cursor-pointer select-none whitespace-nowrap',
                       isSelected && 'bg-blue-50/60 hover:bg-blue-50/80',
@@ -1309,7 +1392,7 @@ export function TradesPageManager({
                     {visibleColumns.includes('tradeDate') && (
                       <td className="text-slate text-xs whitespace-nowrap">
                         <div className="font-mono font-medium text-slate-800">
-                          {renderWithDiff('tradeDate', formatDateToDDMMYY(t.tradeDate), isActiveMatch)}
+                          {renderWithDiff('tradeDate', formatDateToDDMMMYYYY(t.tradeDate), isActiveMatch)}
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
                           <span>{t.tradeNumber || '—'}</span>
@@ -1349,7 +1432,7 @@ export function TradesPageManager({
 
                     {visibleColumns.includes('expiry') && (
                       <td className="font-mono text-xs text-slate-600 whitespace-nowrap font-normal">
-                        {renderWithDiff('expiry', formatDateToDDMMYY(t.expiry) || '—', isActiveMatch)}
+                        {renderWithDiff('expiry', formatDateToDDMMMYYYY(t.expiry) || '—', isActiveMatch)}
                       </td>
                     )}
 
@@ -1370,7 +1453,7 @@ export function TradesPageManager({
                               {t.transactionType}
                             </span>
                           )}
-                          {t.tradeType && t.tradeType !== 'INTERNAL' && t.tradeType !== 'REGULAR' && (
+                          {t.tradeType && t.tradeType !== 'INTERNAL' && (
                             <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200">
                               {t.tradeType === 'CARRY_FORWARD' ? 'CF' : t.tradeType === 'BACK_FORWARD' ? 'BF' : t.tradeType === 'SETTLEMENT' ? 'SETTL' : t.tradeType}
                             </span>
@@ -1438,12 +1521,12 @@ export function TradesPageManager({
                       </td>
                     )}
                     {visibleColumns.includes('clientBrokerage') && (
-                      <td className="font-mono text-right text-xs whitespace-nowrap font-normal text-slate-500">
+                      <td className="font-mono text-left text-xs whitespace-nowrap font-normal text-slate-500">
                         {t.clientBrokerage != null && t.clientBrokerage > 0 ? `${currSym}${t.clientBrokerage.toFixed(2)}` : `${currSym}0.00`}
                       </td>
                     )}
                     {visibleColumns.includes('brokerBrokerage') && (
-                      <td className="font-mono text-right text-xs whitespace-nowrap font-normal text-slate-500">
+                      <td className="font-mono text-left text-xs whitespace-nowrap font-normal text-slate-500">
                         {t.brokerBrokerage != null && t.brokerBrokerage > 0 ? `${currSym}${t.brokerBrokerage.toFixed(2)}` : `${currSym}0.00`}
                       </td>
                     )}
@@ -1457,7 +1540,7 @@ export function TradesPageManager({
                             t.tradeType === 'BACK_FORWARD' && 'bg-indigo-50 text-indigo-800 border-indigo-200',
                             t.tradeType === 'SETTLEMENT' && 'bg-blue-50 text-blue-800 border-blue-200',
                             t.tradeType === 'INTERNAL' && 'bg-blue-50 text-blue-700 border-blue-200',
-                            (!t.tradeType || t.tradeType === 'REGULAR') &&
+                            (!t.tradeType || t.tradeType === 'INTERNAL') &&
                               (t.source === 'MANUAL'
                                 ? 'bg-blue-50 text-blue-700 border-blue-200'
                                 : 'bg-purple-50 text-purple-700 border-purple-200')
@@ -1471,7 +1554,7 @@ export function TradesPageManager({
                             ? 'Settlement'
                             : t.tradeType === 'INTERNAL'
                             ? 'Internal Trade'
-                            : t.tradeType && t.tradeType !== 'REGULAR'
+                            : t.tradeType && t.tradeType !== 'INTERNAL'
                             ? t.tradeType
                             : t.source}
                         </span>
@@ -1482,12 +1565,12 @@ export function TradesPageManager({
               })}
             </tbody>
             {/* Sticky Total / Summary Row */}
-            <tfoot className="sticky bottom-0 bg-slate-100/95 border-t-2 border-slate-300 font-bold text-xs text-slate-800">
+            <tfoot className="sticky bottom-0 z-20 bg-slate-100/95 border-t-2 border-slate-300 font-bold text-xs text-slate-800">
               <tr>
                 <td className="py-2.5 px-4 text-center" colSpan={Math.max(1, visibleColumns.length - 1)}>
                   Visible Trades: {visibleStats.count} of {totalItems} (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
                 </td>
-                <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
+                <td className="py-2.5 px-3 text-left font-mono font-bold text-slate-900">
                   <div className="text-[10px] text-slate-500 font-normal">Buy: {visibleStats.buyQty.toLocaleString()} | Sell: {visibleStats.sellQty.toLocaleString()}</div>
                   <div>Net: {visibleStats.netQty > 0 ? `+${visibleStats.netQty.toLocaleString()}` : visibleStats.netQty.toLocaleString()}</div>
                 </td>
@@ -1497,6 +1580,17 @@ export function TradesPageManager({
           </table>
         </div>
       </div>
+
+      {/* Unified Right-Click Context Menu */}
+      <RowContextMenu
+        state={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onEdit={(row) => setEditingTrade(row)}
+        onDelete={(row) => handleDelete(row.id)}
+        editDisabled={Boolean(contextMenu?.row?.settlementId)}
+        deleteDisabled={Boolean(contextMenu?.row?.settlementId)}
+        disabledReason="Settled trades are locked"
+      />
 
       {/* Floating Find & Replace Overlay Widget - disabled outside import flows
       {isFindReplaceOpen && (

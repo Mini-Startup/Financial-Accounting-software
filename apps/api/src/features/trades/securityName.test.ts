@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { generateSecurityName, formatExpiryToDDMMMYY } from './securityName';
 
-describe('securityName.ts - Dubai FnO Canonical Security Naming Engine', () => {
+describe('securityName.ts - F&O Canonical Security Naming Engine', () => {
   // ── Tier 1: Happy Path Coverage ──
   it('Tier 1.1: generates full options security name: [Script] [DD-MMM-YY] [Call/Put] [Strike]', () => {
     const name = generateSecurityName({
@@ -124,7 +124,7 @@ describe('securityName.ts - Dubai FnO Canonical Security Naming Engine', () => {
   });
 
   // ── Tier 4: Real-World Workload Scenarios ──
-  it('Tier 4: high-throughput formatting matches Dubai FnO exchange format exactly', () => {
+  it('Tier 4: high-throughput formatting matches F&O exchange format exactly', () => {
     const instruments = [
       { name: 'GOLD 1KG', exp: '2026-05-28', cp: 'CALL', sp: 2400, expected: 'GOLD 1KG 28-MAY-26 CALL 2400' },
       { name: 'SILVER 30KG', exp: '28MAY26', cp: 'PUT', sp: 32.5, expected: 'SILVER 30KG 28-MAY-26 PUT 32.5' },

@@ -1,6 +1,6 @@
 export type GroupByDimension = 'CLIENT' | 'BROKER' | 'SCRIPT';
 
-export type TradeClassification = 'REGULAR' | 'CARRY_FORWARD' | 'BACK_FORWARD' | 'SETTLEMENT';
+export type TradeClassification = 'INTERNAL' | 'CARRY_FORWARD' | 'BACK_FORWARD' | 'SETTLEMENT';
 
 export type BalanceType = 'Dr' | 'Cr' | 'Nil';
 

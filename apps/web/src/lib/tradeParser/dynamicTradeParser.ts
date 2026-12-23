@@ -488,7 +488,7 @@ export function parseTradesWithDynamicTemplate(
 /**
  * Backward-compatible parse function
  */
-export function parseDubaiTradeFile(
+export function parseElecFnoTradeFile(
   content: string,
   knownTemplate?: FileImportTemplateOption | null
 ): UniversalParseResult {

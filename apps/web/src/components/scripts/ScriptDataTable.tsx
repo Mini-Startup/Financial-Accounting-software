@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ScriptFormModal } from './ScriptFormModal';
 import { TableToolbar } from '../ui/TableToolbar';
+import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
 import { notify as toast } from '@/utils/toastNotify';
@@ -31,13 +32,16 @@ const SCRIPT_COLUMNS = [
 export function ScriptDataTable({
   scripts: initialScripts,
   exchanges,
+  actionSlot,
 }: {
   scripts: any[];
   exchanges: any[];
+  actionSlot?: React.ReactNode;
 }) {
   const router = useRouter();
   const [scriptsList, setScriptsList] = useState<any[]>(initialScripts);
   const [editingScript, setEditingScript] = useState<any | null>(null);
+  const [contextMenu, setContextMenu] = useState<RowContextMenuState<any> | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchColumn, setSearchColumn] = useState('ALL');
   const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
@@ -226,6 +230,8 @@ export function ScriptDataTable({
     <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative">
       {/* Top Controls Toolbar */}
       <TableToolbar
+        actionSlot={actionSlot}
+        className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
         tableName="Scripts"
         records={scriptsList}
         searchQuery={searchQuery}
@@ -270,9 +276,9 @@ export function ScriptDataTable({
         />
       )} */}
 
-      <div className="overflow-x-auto">
+      <div className="flex-1 min-h-0 max-h-[calc(100vh-11rem)] overflow-y-auto overflow-x-hidden">
         <table className="data-table w-full text-xs">
-          <thead className="bg-slate-50/90 border-b border-slate-200/80 select-none">
+          <thead className="sticky top-0 z-10 bg-slate-50/90 border-b border-slate-200/80 select-none">
             <tr className="whitespace-nowrap">
               <th style={{ width: '40px' }} className="text-center px-4 py-3">
                 <CustomCheckbox
@@ -290,7 +296,7 @@ export function ScriptDataTable({
                   {sortKey === 'shortName' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
@@ -303,7 +309,7 @@ export function ScriptDataTable({
                   {sortKey === 'fullName' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
@@ -317,19 +323,18 @@ export function ScriptDataTable({
                   {sortKey === 'lotSize' ? (
                     sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
                   ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                   )}
                 </div>
               </th>
               <th style={{ width: '110px' }} className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Exchange</th>
               <th style={{ width: '130px' }} className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Currency</th>
-              <th style={{ width: '90px' }} className="text-right px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
             {paginatedScripts.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-12 text-center text-slate-400 font-medium">
+                <td colSpan={6} className="py-12 text-center text-slate-400 font-medium">
                   No scripts found matching your search.
                 </td>
               </tr>
@@ -345,6 +350,10 @@ export function ScriptDataTable({
                 <tr
                   key={script.id}
                   onClick={() => setEditingScript(script)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setContextMenu({ row: script, x: e.clientX, y: e.clientY });
+                  }}
                   className={cn(
                     'cursor-pointer transition-colors',
                     isSelected ? 'bg-blue-50/60 hover:bg-blue-50/80' : 'hover:bg-slate-50/70'
@@ -375,30 +384,12 @@ export function ScriptDataTable({
                       {currCode}
                     </span>
                   </td>
-                  <td className="text-right px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        onClick={() => setEditingScript(script)}
-                        className="p-1.5 text-slate-400 hover:text-[#2652C8] transition-colors rounded-lg hover:bg-blue-50 cursor-pointer"
-                        title="Edit Script"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteSingle(script.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors rounded-lg hover:bg-rose-50 cursor-pointer"
-                        title="Delete Script"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
                 </tr>
               );
             })}
           </tbody>
           {/* Summary / Total Footer */}
-          <tfoot className="border-t border-slate-200 bg-slate-50/80 font-medium text-xs text-slate-600">
+          <tfoot className="sticky bottom-0 z-10 border-t border-slate-200 bg-slate-50/95 font-medium text-xs text-slate-600">
             <tr>
               <td className="py-3 px-4 text-center font-bold text-slate-700" colSpan={3}>
                 Total Visible: {paginatedScripts.length} of {totalItems} scripts
@@ -406,13 +397,20 @@ export function ScriptDataTable({
               <td className="py-3 px-4 font-mono font-bold text-slate-900">
                 Lot Total: {totalLotSize.toLocaleString()}
               </td>
-              <td className="py-3 px-4 text-slate-500 font-normal text-right" colSpan={3}>
+              <td className="py-3 px-4 text-slate-500 font-normal text-right" colSpan={2}>
                 Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))}
               </td>
             </tr>
           </tfoot>
         </table>
       </div>
+
+      <RowContextMenu
+        state={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onEdit={(row) => setEditingScript(row)}
+        onDelete={(row) => handleDeleteSingle(row.id)}
+      />
 
       {editingScript && (
         <ScriptFormModal
