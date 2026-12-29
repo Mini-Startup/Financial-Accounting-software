@@ -5,7 +5,7 @@ import { notify as toast } from '@/utils/toastNotify';
 import { 
   FileText, Search, User, Briefcase, ExternalLink, 
   RotateCcw, ArrowUpDown, ChevronDown, ChevronRight, CheckCircle2,
-  Calendar, Layers, Download
+  Calendar, Layers, Download, Asterisk
 } from 'lucide-react';
 import { ReportHeader } from './ReportHeader';
 import { MarketLotFallbackAlert } from './MarketLotFallbackAlert';
@@ -35,21 +35,34 @@ export function InvoiceReportManager() {
   const [invoiceData, setInvoiceData] = useState<InvoiceReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Accordion open state per entityId (collapsed by default so users can scan all clients quickly)
+  // Accordion open state per entityId & per script group (both collapsed by default)
   const [openInvoices, setOpenInvoices] = useState<Record<string, boolean>>({});
+  const [openScripts, setOpenScripts] = useState<Record<string, boolean>>({});
 
   const toggleInvoice = (entityId: string) => {
     setOpenInvoices((prev) => ({ ...prev, [entityId]: !prev[entityId] }));
   };
 
+  const toggleScript = (key: string) => {
+    setOpenScripts((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const expandAllInvoices = () => {
-    const next: Record<string, boolean> = {};
-    for (const inv of filteredInvoices) next[inv.entityId] = true;
-    setOpenInvoices(next);
+    const nextInv: Record<string, boolean> = {};
+    const nextScr: Record<string, boolean> = {};
+    for (const inv of filteredInvoices) {
+      nextInv[inv.entityId] = true;
+      for (const s of inv.scripts) {
+        nextScr[`${inv.entityId}::${s.securityName}`] = true;
+      }
+    }
+    setOpenInvoices(nextInv);
+    setOpenScripts(nextScr);
   };
 
   const collapseAllInvoices = () => {
     setOpenInvoices({});
+    setOpenScripts({});
   };
 
   // Options
@@ -554,115 +567,142 @@ export function InvoiceReportManager() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {invoice.scripts.map((scriptGroup) => (
-                            <React.Fragment key={scriptGroup.securityName}>
-                              {scriptGroup.trades.map((trade, idx) => (
-                                <tr key={trade.id || idx} className="hover:bg-slate-50/70 transition-colors whitespace-nowrap">
-                                  <td className="py-2 px-3 font-mono font-medium text-slate-600">
-                                    {trade.exchangeCode}
+                          {invoice.scripts.map((scriptGroup) => {
+                            const scriptKey = `${invoice.entityId}::${scriptGroup.securityName}`;
+                            const isScriptOpen = Boolean(openScripts[scriptKey]);
+                            const firstTrade = scriptGroup.trades[0];
+
+                            return (
+                              <React.Fragment key={scriptGroup.securityName}>
+                                {/* Script Summary / Total Row (Collapsed by default; click to expand trades) */}
+                                <tr
+                                  onClick={() => toggleScript(scriptKey)}
+                                  className="bg-slate-50/90 hover:bg-blue-50/50 font-bold border-t border-b border-slate-200 text-slate-900 whitespace-nowrap cursor-pointer transition-colors"
+                                >
+                                  <td className="py-2.5 px-3 font-mono text-slate-600">
+                                    <div className="inline-flex items-center gap-1.5">
+                                      {isScriptOpen ? (
+                                        <ChevronDown className="w-3.5 h-3.5 text-[#2652C8] shrink-0" />
+                                      ) : (
+                                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                      )}
+                                      <span>{scriptGroup.exchangeCode}</span>
+                                    </div>
                                   </td>
-                                  <td className="py-2 px-3 font-mono text-slate-600">
-                                    {trade.expiryFormatted}
+                                  <td className="py-2.5 px-3 font-mono font-semibold text-slate-600">
+                                    {firstTrade?.expiryFormatted || '—'}
                                   </td>
-                                  <td className="py-2 px-3 font-bold text-slate-900 font-mono">
-                                    {trade.scripName}
-                                  </td>
-                                  <td className="py-2 px-3 text-center">
-                                    {trade.tradeTypeFlag === 'B' ? (
-                                      <span className="inline-block px-2 py-0.5 bg-blue-100 text-blue-700 font-mono font-bold text-[10px] rounded-full border border-blue-200" title="Back Forwarded Trade">
-                                        BF
+                                  <td className="py-2.5 px-3">
+                                    <div className="inline-flex items-center gap-2">
+                                      <span className="font-mono font-bold text-slate-900">
+                                        {firstTrade?.scripName || scriptGroup.securityName}
                                       </span>
-                                    ) : trade.tradeTypeFlag === 'C' ? (
-                                      <span className="inline-block px-2 py-0.5 bg-amber-100 text-amber-700 font-mono font-bold text-[10px] rounded-full border border-amber-200" title="Carry Forwarded Trade">
-                                        CF
+                                      <span className={cn(
+                                        'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border',
+                                        scriptGroup.isNetZero
+                                          ? 'bg-emerald-100/70 text-emerald-800 border-emerald-300/80'
+                                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                                      )}>
+                                        {scriptGroup.isNetZero && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />}
+                                        {scriptGroup.isNetZero ? 'Net = 0' : `Net: ${formatNum(scriptGroup.netQty, 0)}`}
                                       </span>
-                                    ) : (
-                                      <span className="text-slate-300 font-mono">-</span>
-                                    )}
+                                    </div>
                                   </td>
-                                  <td className="py-2 px-3 font-mono text-slate-600">
-                                    {trade.tradeDateFormatted}
+                                  <td className="py-2.5 px-3 text-center align-middle">
+                                    <div className="inline-flex items-center justify-center text-slate-400">
+                                      <Asterisk className="w-2.5 h-2.5 stroke-[2.5]" />
+                                      <Asterisk className="w-2.5 h-2.5 stroke-[2.5] -mx-0.5" />
+                                      <Asterisk className="w-2.5 h-2.5 stroke-[2.5]" />
+                                    </div>
                                   </td>
-                                  <td className="py-2 px-3 text-right font-mono font-semibold text-emerald-700">
-                                    {trade.buyQty !== null ? formatNum(trade.buyQty, 0) : '—'}
+                                  <td className="py-2.5 px-3 text-[10px] font-sans font-semibold text-slate-500">
+                                    {scriptGroup.trades.length} trade{scriptGroup.trades.length === 1 ? '' : 's'} · Avg
                                   </td>
-                                  <td className="py-2 px-3 text-right font-mono text-slate-700">
-                                    {trade.buyRate !== null ? formatNum(trade.buyRate, 4) : '—'}
+                                  <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800">
+                                    {formatNum(scriptGroup.totalBuyQty, 0)}
                                   </td>
-                                  <td className="py-2 px-3 text-right font-mono text-emerald-700">
-                                    {trade.buyAmount !== null ? formatNum(trade.buyAmount, 2) : '—'}
+                                  <td className="py-2.5 px-3 text-right font-mono font-semibold text-emerald-700">
+                                    {scriptGroup.totalBuyQty > 0 ? formatNum(scriptGroup.buyAvgRate, 4) : '—'}
                                   </td>
-                                  <td className="py-2 px-3 text-right font-mono font-semibold text-rose-700">
-                                    {trade.sellQty !== null ? formatNum(trade.sellQty, 0) : '—'}
+                                  <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800">
+                                    {formatNum(scriptGroup.totalBuyAmount, 2)}
                                   </td>
-                                  <td className="py-2 px-3 text-right font-mono text-slate-700">
-                                    {trade.sellRate !== null ? formatNum(trade.sellRate, 4) : '—'}
+                                  <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-800">
+                                    {formatNum(scriptGroup.totalSellQty, 0)}
                                   </td>
-                                  <td className="py-2 px-3 text-right font-mono text-rose-700">
-                                    {trade.sellAmount !== null ? formatNum(trade.sellAmount, 2) : '—'}
+                                  <td className="py-2.5 px-3 text-right font-mono font-semibold text-rose-700">
+                                    {scriptGroup.totalSellQty > 0 ? formatNum(scriptGroup.sellAvgRate, 4) : '—'}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-800">
+                                    {formatNum(scriptGroup.totalSellAmount, 2)}
                                   </td>
                                   <td className={cn(
-                                    'py-2 px-3 text-right font-mono font-bold',
-                                    trade.amount < 0 ? 'text-rose-600' : 'text-emerald-700'
+                                    'py-2.5 px-3 text-right font-mono font-extrabold text-sm border-b-2',
+                                    scriptGroup.netAmount < 0
+                                      ? 'text-rose-700 border-rose-300'
+                                      : 'text-emerald-700 border-emerald-300'
                                   )}>
-                                    {formatNum(trade.amount, 2)}
+                                    {formatNum(scriptGroup.netAmount, 2)}
                                   </td>
                                 </tr>
-                              ))}
 
-                              {/* Script Summary Subtotal Row */}
-                              <tr className="bg-slate-50/90 font-bold border-t border-b border-slate-200 text-slate-900 whitespace-nowrap">
-                                <td className="py-2.5 px-3 font-mono text-slate-600">
-                                  {scriptGroup.exchangeCode}
-                                </td>
-                                <td className="py-2.5 px-3" colSpan={2}>
-                                  <span className={cn(
-                                    'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-bold border',
-                                    scriptGroup.isNetZero
-                                      ? 'bg-emerald-100/70 text-emerald-800 border-emerald-300/80'
-                                      : 'bg-amber-50 text-amber-800 border-amber-200'
-                                  )}>
-                                    {scriptGroup.isNetZero && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
-                                    {scriptGroup.isNetZero ? 'Net = zero' : `Net: ${formatNum(scriptGroup.netQty, 0)}`}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 text-center align-middle">
-                                  <span className="inline-block translate-y-[0.18em] font-mono font-bold text-slate-400 leading-none">
-                                    ***
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 text-[10px] font-sans font-semibold text-slate-500">
-                                  Avg / Total
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800">
-                                  {formatNum(scriptGroup.totalBuyQty, 0)}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono font-semibold text-emerald-700">
-                                  {scriptGroup.totalBuyQty > 0 ? formatNum(scriptGroup.buyAvgRate, 4) : '—'}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800">
-                                  {formatNum(scriptGroup.totalBuyAmount, 2)}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-800">
-                                  {formatNum(scriptGroup.totalSellQty, 0)}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono font-semibold text-rose-700">
-                                  {scriptGroup.totalSellQty > 0 ? formatNum(scriptGroup.sellAvgRate, 4) : '—'}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-800">
-                                  {formatNum(scriptGroup.totalSellAmount, 2)}
-                                </td>
-                                <td className={cn(
-                                  'py-2.5 px-3 text-right font-mono font-extrabold text-sm border-b-2',
-                                  scriptGroup.netAmount < 0
-                                    ? 'text-rose-700 border-rose-300'
-                                    : 'text-emerald-700 border-emerald-300'
-                                )}>
-                                  {formatNum(scriptGroup.netAmount, 2)}
-                                </td>
-                              </tr>
-                            </React.Fragment>
-                          ))}
+                                {/* Trade Legs (only visible when this script row is clicked/expanded) */}
+                                {isScriptOpen && scriptGroup.trades.map((trade, idx) => (
+                                  <tr key={trade.id || idx} className="bg-white hover:bg-slate-50/70 transition-colors whitespace-nowrap">
+                                    <td className="py-2 pl-8 pr-3 font-mono font-medium text-slate-500">
+                                      {trade.exchangeCode}
+                                    </td>
+                                    <td className="py-2 px-3 font-mono text-slate-500">
+                                      {trade.expiryFormatted}
+                                    </td>
+                                    <td className="py-2 px-3 font-semibold text-slate-700 font-mono">
+                                      {trade.scripName}
+                                    </td>
+                                    <td className="py-2 px-3 text-center">
+                                      {trade.tradeTypeFlag === 'B' ? (
+                                        <span className="inline-block px-2 py-0.5 bg-blue-100 text-blue-700 font-mono font-bold text-[10px] rounded-full border border-blue-200" title="Back Forwarded Trade">
+                                          BF
+                                        </span>
+                                      ) : trade.tradeTypeFlag === 'C' ? (
+                                        <span className="inline-block px-2 py-0.5 bg-amber-100 text-amber-700 font-mono font-bold text-[10px] rounded-full border border-amber-200" title="Carry Forwarded Trade">
+                                          CF
+                                        </span>
+                                      ) : (
+                                        <span className="text-slate-300 font-mono">-</span>
+                                      )}
+                                    </td>
+                                    <td className="py-2 px-3 font-mono text-slate-500">
+                                      {trade.tradeDateFormatted}
+                                    </td>
+                                    <td className="py-2 px-3 text-right font-mono font-medium text-emerald-700">
+                                      {trade.buyQty !== null ? formatNum(trade.buyQty, 0) : '—'}
+                                    </td>
+                                    <td className="py-2 px-3 text-right font-mono text-slate-600">
+                                      {trade.buyRate !== null ? formatNum(trade.buyRate, 4) : '—'}
+                                    </td>
+                                    <td className="py-2 px-3 text-right font-mono text-emerald-700">
+                                      {trade.buyAmount !== null ? formatNum(trade.buyAmount, 2) : '—'}
+                                    </td>
+                                    <td className="py-2 px-3 text-right font-mono font-medium text-rose-700">
+                                      {trade.sellQty !== null ? formatNum(trade.sellQty, 0) : '—'}
+                                    </td>
+                                    <td className="py-2 px-3 text-right font-mono text-slate-600">
+                                      {trade.sellRate !== null ? formatNum(trade.sellRate, 4) : '—'}
+                                    </td>
+                                    <td className="py-2 px-3 text-right font-mono text-rose-700">
+                                      {trade.sellAmount !== null ? formatNum(trade.sellAmount, 2) : '—'}
+                                    </td>
+                                    <td className={cn(
+                                      'py-2 px-3 text-right font-mono font-semibold',
+                                      trade.amount < 0 ? 'text-rose-600' : 'text-emerald-700'
+                                    )}>
+                                      {formatNum(trade.amount, 2)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </React.Fragment>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
