@@ -246,8 +246,13 @@ export interface InvoiceTradeLeg {
   tradeDateFormatted: string;
   tradeType: TradeClassification;
   tradeTypeFlag: 'B' | 'C' | '';
+  marketLot?: number;
   buyQty: number | null;
+  buyRate: number | null;
+  buyAmount: number | null;
   sellQty: number | null;
+  sellRate: number | null;
+  sellAmount: number | null;
   netRate: number;
   amount: number;
 }
@@ -258,6 +263,11 @@ export interface InvoiceScriptGroup {
   trades: InvoiceTradeLeg[];
   totalBuyQty: number;
   totalSellQty: number;
+  netQty: number;
+  buyAvgRate: number;
+  sellAvgRate: number;
+  totalBuyAmount: number;
+  totalSellAmount: number;
   netAmount: number;
   isNetZero: boolean;
 }
@@ -273,6 +283,11 @@ export interface InvoiceEntityGroup {
   scripts: InvoiceScriptGroup[];
   totalBuyQty: number;
   totalSellQty: number;
+  netQty: number;
+  buyAvgRate: number;
+  sellAvgRate: number;
+  totalBuyAmount: number;
+  totalSellAmount: number;
   totalNetAmount: number;
   netPayableOrReceivable: number;
   balanceType: BalanceType;
