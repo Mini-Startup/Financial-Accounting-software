@@ -49,15 +49,10 @@ export function InvoiceReportManager() {
 
   const expandAllInvoices = () => {
     const nextInv: Record<string, boolean> = {};
-    const nextScr: Record<string, boolean> = {};
     for (const inv of filteredInvoices) {
       nextInv[inv.entityId] = true;
-      for (const s of inv.scripts) {
-        nextScr[`${inv.entityId}::${s.securityName}`] = true;
-      }
     }
     setOpenInvoices(nextInv);
-    setOpenScripts(nextScr);
   };
 
   const collapseAllInvoices = () => {
