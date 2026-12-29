@@ -81,14 +81,11 @@ export function NetPositionTable({
   const renderQtyWithUnits = (qty: number, marketLot: number, colorClass = 'text-slate-800', showPlus = false) => {
     const lot = marketLot && marketLot > 0 ? marketLot : 1;
     const units = qty * lot;
-    const qtyText = showPlus && qty > 0 ? `+${qty.toLocaleString('en-IN')}` : qty.toLocaleString('en-IN');
+    const qtyText = showPlus && units > 0 ? `+${units.toLocaleString('en-IN')}` : units.toLocaleString('en-IN');
     return (
-      <div className="inline-flex items-baseline gap-1 justify-end whitespace-nowrap">
-        <span className={cn('font-mono font-bold', colorClass)}>{qtyText}</span>
-        <span className="font-mono text-[10px] font-normal text-slate-400">
-          ({units.toLocaleString('en-IN')})
-        </span>
-      </div>
+      <span className={cn('font-mono font-bold whitespace-nowrap', colorClass)}>
+        {qtyText}
+      </span>
     );
   };
 

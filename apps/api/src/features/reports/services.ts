@@ -1039,11 +1039,15 @@ export class ReportsService {
       const scriptGroups: InvoiceScriptGroup[] = [];
       let entityTotalBuyQty = 0;
       let entityTotalSellQty = 0;
+      let entityTotalBuyAmount = 0;
+      let entityTotalSellAmount = 0;
       let entityTotalNetAmount = 0;
 
       for (const [secName, secTrades] of Array.from(securityMap.entries())) {
         let secBuyQty = 0;
         let secSellQty = 0;
+        let secBuyAmount = 0;
+        let secSellAmount = 0;
         const tradeLegs: InvoiceTradeLeg[] = [];
 
         for (const t of secTrades) {
@@ -1053,11 +1057,19 @@ export class ReportsService {
           if (usedDefaultOne) {
             lotFallbackScripts.add(t.script?.shortName || t.script?.fullName || secName || 'Unknown Script');
           }
+          // Display & aggregate final quantity = trade quantity * market lot
+          const finalQty = roundTo(qty * marketLot, 4);
           const rate = entityType === 'CLIENT' ? (t.clientRate ?? t.rate) : (t.brokerRate ?? t.rate);
-          const tradeAmt = isBuy ? (qty * rate * marketLot) : -(qty * rate * marketLot);
+          const grossAmt = roundTo(finalQty * rate, 4);
+          const tradeAmt = isBuy ? grossAmt : -grossAmt;
 
-          if (isBuy) secBuyQty += qty;
-          else secSellQty += qty;
+          if (isBuy) {
+            secBuyQty += finalQty;
+            secBuyAmount += grossAmt;
+          } else {
+            secSellQty += finalQty;
+            secSellAmount += grossAmt;
+          }
 
           // Trade classification flag
           let flag: 'B' | 'C' | '' = '';
@@ -1073,8 +1085,13 @@ export class ReportsService {
             tradeDateFormatted: formatDateToDDMMYY(t.tradeDate),
             tradeType: t.tradeType as TradeClassification,
             tradeTypeFlag: flag,
-            buyQty: isBuy ? qty : null,
-            sellQty: !isBuy ? qty : null,
+            marketLot,
+            buyQty: isBuy ? finalQty : null,
+            buyRate: isBuy ? rate : null,
+            buyAmount: isBuy ? grossAmt : null,
+            sellQty: !isBuy ? finalQty : null,
+            sellRate: !isBuy ? rate : null,
+            sellAmount: !isBuy ? grossAmt : null,
             netRate: rate,
             amount: roundTo(tradeAmt, 4),
           });
@@ -1089,19 +1106,30 @@ export class ReportsService {
             tradeLegs.reduce((sum, leg) => sum + leg.amount, 0),
             4
           );
+          const roundedBuyQty = roundTo(secBuyQty, 4);
+          const roundedSellQty = roundTo(secSellQty, 4);
+          const roundedBuyAmt = roundTo(secBuyAmount, 4);
+          const roundedSellAmt = roundTo(secSellAmount, 4);
 
           scriptGroups.push({
             securityName: secName,
             exchangeCode: secTrades[0]?.exchange.code || 'NSE',
             trades: tradeLegs,
-            totalBuyQty: secBuyQty,
-            totalSellQty: secSellQty,
+            totalBuyQty: roundedBuyQty,
+            totalSellQty: roundedSellQty,
+            netQty,
+            buyAvgRate: roundedBuyQty > 0 ? roundTo(roundedBuyAmt / roundedBuyQty, 4) : 0,
+            sellAvgRate: roundedSellQty > 0 ? roundTo(roundedSellAmt / roundedSellQty, 4) : 0,
+            totalBuyAmount: roundedBuyAmt,
+            totalSellAmount: roundedSellAmt,
             netAmount: scriptNetAmount,
             isNetZero,
           });
 
-          entityTotalBuyQty += secBuyQty;
-          entityTotalSellQty += secSellQty;
+          entityTotalBuyQty += roundedBuyQty;
+          entityTotalSellQty += roundedSellQty;
+          entityTotalBuyAmount += roundedBuyAmt;
+          entityTotalSellAmount += roundedSellAmt;
           entityTotalNetAmount = roundTo(entityTotalNetAmount + scriptNetAmount, 4);
         }
       }
@@ -1110,6 +1138,11 @@ export class ReportsService {
         scriptGroups.sort((a, b) =>
           a.securityName.localeCompare(b.securityName, undefined, { sensitivity: 'base', numeric: true })
         );
+        const eBuyQty = roundTo(entityTotalBuyQty, 4);
+        const eSellQty = roundTo(entityTotalSellQty, 4);
+        const eBuyAmt = roundTo(entityTotalBuyAmount, 4);
+        const eSellAmt = roundTo(entityTotalSellAmount, 4);
+
         invoiceEntities.push({
           entityId: entity.entityId,
           entityCode: entity.entityCode,
@@ -1119,8 +1152,13 @@ export class ReportsService {
           settlementFromDate,
           settlementToDate,
           scripts: scriptGroups,
-          totalBuyQty: entityTotalBuyQty,
-          totalSellQty: entityTotalSellQty,
+          totalBuyQty: eBuyQty,
+          totalSellQty: eSellQty,
+          netQty: roundTo(eBuyQty - eSellQty, 4),
+          buyAvgRate: eBuyQty > 0 ? roundTo(eBuyAmt / eBuyQty, 4) : 0,
+          sellAvgRate: eSellQty > 0 ? roundTo(eSellAmt / eSellQty, 4) : 0,
+          totalBuyAmount: eBuyAmt,
+          totalSellAmount: eSellAmt,
           totalNetAmount: entityTotalNetAmount,
           netPayableOrReceivable: Math.abs(entityTotalNetAmount),
           balanceType: entityTotalNetAmount >= 0 ? 'Dr' : 'Cr',

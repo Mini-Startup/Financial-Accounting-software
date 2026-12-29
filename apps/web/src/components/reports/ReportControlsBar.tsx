@@ -86,7 +86,7 @@ export function ReportControlsBar({
   onResetFilters,
 }: ReportControlsBarProps) {
   return (
-    <div className="print:hidden bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3.5">
+    <div className="print:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-sm border border-slate-200/90 rounded-2xl p-4 shadow-xs space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* ─── GROUP BY DIMENSION TOGGLE ────────────────────────────────────── */}
         {groupBy && onGroupByChange && (

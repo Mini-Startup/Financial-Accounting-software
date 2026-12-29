@@ -371,6 +371,7 @@ export function TradesPageManager({
 
   const settlementOptions = useMemo(() => [
     { value: 'OPEN', label: 'Open Positions' },
+    { value: 'ALL', label: 'All Trades' },
     ...(settlements || []).map((s: any) => ({
       value: s.id,
       label: s.name || `Settlement (${formatDateToDDMMYY(s.toDate)})`,
@@ -455,10 +456,10 @@ export function TradesPageManager({
   const filteredTrades = useMemo(() => {
     let list = filterRecordsWithAdvanced(trades, searchQuery, searchColumn, advancedConditions, selectedColumns);
 
-    // 1. Settlement filter (default 'OPEN' shows open/unsettled positions, including manually added SETTLEMENT trades; specific settlement ID shows all trades settled in that cycle)
+    // 1. Settlement filter (default 'OPEN' shows open/unsettled positions; 'ALL' shows open + all settled trades; specific settlement ID shows that cycle)
     if (settlementFilter === 'OPEN') {
       list = list.filter((t) => isOpenTrade(t));
-    } else if (settlementFilter) {
+    } else if (settlementFilter && settlementFilter !== 'ALL') {
       list = list.filter((t) => t.settlementId === settlementFilter);
     }
 
@@ -553,14 +554,19 @@ export function TradesPageManager({
   const visibleStats = useMemo(() => {
     let buyQty = 0;
     let sellQty = 0;
+    let buyValue = 0;
+    let sellValue = 0;
     let totalProfit = 0;
 
     for (const t of paginatedTrades) {
       const qty = Math.abs(Number(t.quantity) || 0);
+      const rate = Number(t.clientRate ?? t.rate ?? t.price) || 0;
       if (t.transactionType === 'BUY') {
         buyQty += qty;
+        buyValue += qty * rate;
       } else {
         sellQty += qty;
+        sellValue += qty * rate;
       }
       totalProfit += Number(t.profitTotal) || 0;
     }
@@ -568,6 +574,8 @@ export function TradesPageManager({
     return {
       buyQty,
       sellQty,
+      buyAvg: buyQty > 0 ? buyValue / buyQty : 0,
+      sellAvg: sellQty > 0 ? sellValue / sellQty : 0,
       netQty: buyQty - sellQty,
       totalProfit,
       count: paginatedTrades.length,
@@ -1570,8 +1578,10 @@ export function TradesPageManager({
                 <td className="py-2.5 px-4 text-center" colSpan={Math.max(1, visibleColumns.length - 1)}>
                   Visible Trades: {visibleStats.count} of {totalItems} (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
                 </td>
-                <td className="py-2.5 px-3 text-left font-mono font-bold text-slate-900">
-                  <div className="text-[10px] text-slate-500 font-normal">Buy: {visibleStats.buyQty.toLocaleString()} | Sell: {visibleStats.sellQty.toLocaleString()}</div>
+                <td className="py-2.5 px-3 text-left font-mono font-bold text-slate-900 whitespace-nowrap">
+                  <div className="text-[10px] text-slate-500 font-normal">
+                    Buy: {visibleStats.buyQty.toLocaleString()} (Avg: {visibleStats.buyAvg.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) | Sell: {visibleStats.sellQty.toLocaleString()} (Avg: {visibleStats.sellAvg.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                  </div>
                   <div>Net: {visibleStats.netQty > 0 ? `+${visibleStats.netQty.toLocaleString()}` : visibleStats.netQty.toLocaleString()}</div>
                 </td>
                 <td className="py-2.5 px-3"></td>
