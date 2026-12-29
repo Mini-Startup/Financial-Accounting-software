@@ -143,7 +143,7 @@ export function UniversalFileUploader({
           </h4>
 
           <p className="text-xs text-slate-500 mt-0.5 max-w-sm">
-            {statusText || 'Unsupported format or mismatched columns. Drop or browse to replace.'}
+            {statusText || 'Invalid file format or mismatched columns. Try with a supported file format (CSV or TXT).'}
           </p>
 
           <div className="mt-3 flex items-center justify-center gap-2">

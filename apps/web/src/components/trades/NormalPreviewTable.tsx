@@ -299,10 +299,10 @@ export function NormalPreviewTable({
           </span>
         </h3>
         <div className="card border border-slate-200 overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
+          <div className="trade-import-scroll-x">
             <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
-              <thead>
-                <tr className="bg-slate-100/80 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider select-none text-[11px]">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider select-none text-[11px]">
                   <th className="py-3 px-3 text-center" style={{ width: '40px' }}>
                     <CustomCheckbox
                       checked={isAllFilteredSelected}

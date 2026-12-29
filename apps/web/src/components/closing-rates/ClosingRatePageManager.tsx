@@ -401,6 +401,32 @@ export function ClosingRatePageManager({
 
   const handleFileSelect = (file: File) => {
     setFileName(file.name);
+
+    const lastDot = file.name.lastIndexOf('.');
+    const ext = lastDot !== -1 ? file.name.slice(lastDot).toLowerCase() : '';
+    const allowedExtensions = ['.csv', '.txt'];
+    if (!allowedExtensions.includes(ext)) {
+      const formatLabel = ext ? ext.toUpperCase() : 'unknown format';
+      const msg = `Invalid file format (${formatLabel}). Please try with a CSV or TXT file.`;
+      setFileValidationError({
+        isValid: false,
+        fileType: 'UNKNOWN',
+        totalLines: 0,
+        detectedHeaders: [],
+        missingHeaders: [],
+        errors: [msg],
+        warnings: [],
+      });
+      setRawOpenPositionRows([]);
+      setParsedItems([]);
+      notify.error('Unsupported File Format', {
+        description: msg,
+        duration: 8000,
+      });
+      setIsProcessing(false);
+      return;
+    }
+
     setIsProcessing(true);
 
     const reader = new FileReader();
@@ -1016,6 +1042,7 @@ export function ClosingRatePageManager({
                       fileName={fileName}
                       isProcessing={isProcessing}
                       isInvalid={Boolean(fileValidationError)}
+                      statusText={fileValidationError?.errors?.[0]}
                       accept=".csv, .txt"
                       title="Select or drop Open Position CSV"
                       description="Supports CSV, TXT files (drag & drop or click to browse)"

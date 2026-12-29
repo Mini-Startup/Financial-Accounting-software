@@ -297,10 +297,10 @@ export function DubaiPreviewTable({
 
       {/* Main Table Card */}
       <div className="card shadow-sm border border-slate-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="trade-import-scroll-x">
           <table className="data-table whitespace-nowrap" style={{ tableLayout: 'auto', minWidth: '2200px' }}>
-            <thead>
-              <tr className="bg-slate-100/80 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider select-none text-[11px]">
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider select-none text-[11px]">
                 <th className="py-3 px-3 text-center" style={{ width: '40px' }}>
                   <CustomCheckbox
                     checked={isAllFilteredSelected}
@@ -309,19 +309,9 @@ export function DubaiPreviewTable({
                 </th>
                 <th className="py-3 px-3 text-center">Sr. No.</th>
                 <th className="py-3 px-3">Trade Date</th>
-                <th className="py-3 px-3">Trade Time</th>
-                <th className="py-3 px-3">Client</th>
-                <th className="py-3 px-3">Dealer Code</th>
-                <th className="py-3 px-3">Exchange</th>
-                <th className="py-3 px-3">Curr</th>
                 <th className="py-3 px-3 min-w-55">Security Name</th>
-                <th className="py-3 px-3">Del Month</th>
+                <th className="py-3 px-3">Client</th>
                 <th className="py-3 px-3">Expiry Date</th>
-                <th className="py-3 px-3 text-right">Market Lot</th>
-                <th className="py-3 px-3">Call/Put</th>
-                <th className="py-3 px-3 text-right">Strike Price</th>
-                <th className="py-3 px-3">Short Code</th>
-                <th className="py-3 px-3">Bloomberg</th>
                 <th className="py-3 px-3 text-center">Side</th>
                 <th className="py-3 px-3 text-right font-bold">Qty</th>
                 <th className="py-3 px-3 text-right font-bold">Mkt Value</th>
@@ -343,12 +333,24 @@ export function DubaiPreviewTable({
                   Broker Brk
                 </th>
 
+                <th className="py-3 px-3">Short Code</th>
+                <th className="py-3 px-3 text-right">Market Lot</th>
+                <th className="py-3 px-3">Call/Put</th>
+                <th className="py-3 px-3 text-right">Strike Price</th>
+                <th className="py-3 px-3">Bloomberg</th>
                 <th className="py-3 px-3 text-right">Commission</th>
                 <th className="py-3 px-3 text-right">Ex Charges</th>
                 <th className="py-3 px-3 text-right">Charges 1</th>
                 <th className="py-3 px-3 text-right">Charges 2</th>
                 <th className="py-3 px-3 text-center">Status</th>
                 <th className="py-3 px-3 text-center">Edit</th>
+
+                {/* Secondary / Less-Used Columns Moved to End */}
+                <th className="py-3 px-3">Trade Time</th>
+                <th className="py-3 px-3">Dealer Code</th>
+                <th className="py-3 px-3">Exchange</th>
+                <th className="py-3 px-3">Curr</th>
+                <th className="py-3 px-3">Del Month</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
