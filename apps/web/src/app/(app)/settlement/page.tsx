@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { toast } from 'sonner';
+import { notify as toast } from '@/utils/toastNotify';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SettlementCycleSelector } from '@/components/settlement/SettlementCycleSelector';
 import { PositionSummaryCards } from '@/components/settlement/PositionSummaryCards';
@@ -11,6 +11,7 @@ import { SettledTradesTable } from '@/components/settlement/SettledTradesTable';
 import { SettlementPreviewModal } from '@/components/settlement/SettlementPreviewModal';
 import { formatCurrencySymbol } from '@/utils/currency';
 import { usePermissions } from '@/context/AuthPermissionsContext';
+import { useTopBar } from '@/context/TopBarContext';
 import { apiFetch } from '@/utils/apiClient';
 import type {
   SettlementItem,
@@ -23,6 +24,12 @@ export default function SettlementPage() {
   const { hasPermission } = usePermissions();
   const canDeleteSettlement = hasPermission('SETTLEMENT', 'DELETE');
   const canExecuteSettlement = hasPermission('SETTLEMENT', 'EXECUTE');
+  const { setTopBar, resetTopBar } = useTopBar();
+
+  useEffect(() => {
+    setTopBar({ title: 'Settlement Operations' });
+    return () => resetTopBar();
+  }, [setTopBar, resetTopBar]);
 
   const [reportDate, setReportDate] = useState('');
   const [closingRateDates, setClosingRateDates] = useState<string[]>([]);
@@ -471,25 +478,7 @@ export default function SettlementPage() {
     0;
 
   return (
-    <div className="space-y-6">
-      {/* Executive Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/90 pb-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#2652C8] border border-blue-200 font-mono shadow-2xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-              Double-Entry Settlement Engine
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 font-display">
-            Settlement Operations
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-3xl leading-relaxed">
-            Position exposure auditing, automated mark-to-market valuations, bilateral client-broker rollovers (Carry Forward / Back Forward), and automated journal vouchers.
-          </p>
-        </div>
-      </div>
-
+    <div className="space-y-4 p-3">
       {/* Cycle Selector */}
       <SettlementCycleSelector
         selectedSettlementId={selectedSettlementId}

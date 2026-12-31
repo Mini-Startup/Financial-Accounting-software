@@ -122,65 +122,378 @@ export class TradesService {
     });
   }
 
-  async findAll(params?: {
-    limit?: number | string;
-    offset?: number | string;
-    fromDate?: string;
-    toDate?: string;
-    accountId?: string;
-    brokerId?: string;
-    scriptId?: string;
-    exchangeId?: string;
-    tradeType?: string;
-    settlementId?: string;
-  }) {
-    const where: Prisma.TradeWhereInput = {
-      isDeleted: false,
+  async findAll(params?: Record<string, any>) {
+    const {
+      parsePaginationQuery,
+      buildPaginatedResponse,
+      parseMultiParam,
+    } = await import('../../utils/pagination');
+    const { limit, offset } = parsePaginationQuery(params || {});
+    const where: Prisma.TradeWhereInput = this.buildWhere(params);
+
+    // Sort allowlist (fixes `price` -> `rate`)
+    const sortKey = String(params?.sortKey || 'tradeDate');
+    const sortDir: 'asc' | 'desc' = String(params?.sortDir || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
+    let orderBy: Prisma.TradeOrderByWithRelationInput[];
+    switch (sortKey) {
+      case 'account.code':
+      case 'client':
+        orderBy = [{ account: { code: sortDir } }, { tradeDate: 'desc' }];
+        break;
+      case 'account.name':
+        orderBy = [{ account: { name: sortDir } }, { tradeDate: 'desc' }];
+        break;
+      case 'broker.code':
+      case 'broker':
+        orderBy = [{ broker: { code: sortDir } }, { tradeDate: 'desc' }];
+        break;
+      case 'broker.name':
+        orderBy = [{ broker: { name: sortDir } }, { tradeDate: 'desc' }];
+        break;
+      case 'script.shortName':
+      case 'securityName':
+        orderBy = [{ securityName: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'exchange.code':
+        orderBy = [{ exchange: { code: sortDir } }, { tradeDate: 'desc' }];
+        break;
+      case 'expiry':
+        orderBy = [{ expiry: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'transactionType':
+        orderBy = [{ transactionType: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'tradeType':
+        orderBy = [{ tradeType: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'quantity':
+        orderBy = [{ quantity: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'price':
+      case 'rate':
+        orderBy = [{ rate: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'clientRate':
+        orderBy = [{ clientRate: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'brokerRate':
+        orderBy = [{ brokerRate: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'clientBrokerage':
+        orderBy = [{ clientBrokerage: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'brokerBrokerage':
+        orderBy = [{ brokerBrokerage: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'tradeNumber':
+        orderBy = [{ tradeNumber: sortDir }, { tradeDate: 'desc' }];
+        break;
+      case 'tradeDate':
+      default:
+        orderBy = [{ tradeDate: sortDir }, { createdAt: 'desc' }];
+        break;
+    }
+
+    const [rows, total, summaryAgg] = await Promise.all([
+      prisma.trade.findMany({
+        where,
+        orderBy,
+        take: limit,
+        skip: offset,
+        include: {
+          account: true,
+          script: { include: { currency: true } },
+          exchange: true,
+          broker: true,
+          settlement: {
+            select: { id: true, name: true, fromDate: true, toDate: true },
+          },
+        },
+      }),
+      prisma.trade.count({ where }),
+      // DB-wide summary over full filtered `where` clause using clientRate ONLY
+      prisma.trade.findMany({
+        where,
+        select: {
+          transactionType: true,
+          quantity: true,
+          clientRate: true,
+        },
+      }),
+    ]);
+
+    // Batch-resolve originSettlement for CF/BF/settled trades
+    const originIds = Array.from(
+      new Set(
+        rows
+          .map((r) => r.originSettlementId)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    const originMap = new Map<string, { id: string; name: string; fromDate: Date; toDate: Date }>();
+    if (originIds.length > 0) {
+      const origins = await prisma.settlement.findMany({
+        where: { id: { in: originIds } },
+        select: { id: true, name: true, fromDate: true, toDate: true },
+      });
+      origins.forEach((o) => originMap.set(o.id, o));
+    }
+
+    const enrichedRows = rows.map((r) => ({
+      ...r,
+      originSettlement: r.originSettlementId ? originMap.get(r.originSettlementId) || null : null,
+    }));
+
+    // Compute DB-wide Buy/Sell/Net Qty & Avg using clientRate strictly (no rate/price fallback)
+    let buyQty = 0;
+    let sellQty = 0;
+    let buyValue = 0;
+    let sellValue = 0;
+    for (const r of summaryAgg) {
+      const qty = Math.abs(r.quantity || 0);
+      const price = r.clientRate ?? 0;
+      if (String(r.transactionType || '').toUpperCase() === 'BUY') {
+        buyQty += qty;
+        buyValue += qty * price;
+      } else {
+        sellQty += qty;
+        sellValue += qty * price;
+      }
+    }
+    const netQty = buyQty - sellQty;
+    const buyAvg = buyQty > 0 ? buyValue / buyQty : 0;
+    const sellAvg = sellQty > 0 ? sellValue / sellQty : 0;
+    const netAvg = netQty !== 0 ? Math.abs((buyValue - sellValue) / netQty) : null;
+
+    // Fetch open trade min/max dates for initial UI context without shrinking to top 100
+    const openBounds =
+      !params?.settlementId || String(params.settlementId).toUpperCase() === 'OPEN'
+        ? await prisma.trade.aggregate({
+            where: {
+              isDeleted: false,
+              settlementId: null,
+              NOT: { AND: [{ source: 'SYSTEM' }, { tradeType: 'SETTLEMENT' }] },
+            },
+            _min: { tradeDate: true },
+            _max: { tradeDate: true },
+          })
+        : null;
+
+    void parseMultiParam;
+    return buildPaginatedResponse(
+      enrichedRows,
+      total,
+      limit,
+      offset,
+      {
+        count: total,
+        buyQty,
+        sellQty,
+        netQty,
+        buyValue,
+        sellValue,
+        buyAvg,
+        sellAvg,
+        netAvg,
+      },
+      openBounds
+        ? {
+            openTradesMinDate: openBounds._min.tradeDate
+              ? openBounds._min.tradeDate.toISOString().split('T')[0]
+              : null,
+            openTradesMaxDate: openBounds._max.tradeDate
+              ? openBounds._max.tradeDate.toISOString().split('T')[0]
+              : null,
+          }
+        : undefined
+    );
+  }
+
+  private buildWhere(params?: Record<string, any>): Prisma.TradeWhereInput {
+    const where: Prisma.TradeWhereInput = { isDeleted: false };
+    const andClauses: Prisma.TradeWhereInput[] = [];
+    if (!params) return where;
+
+    const toList = (v: unknown): string[] => {
+      if (!v) return [];
+      const arr = Array.isArray(v) ? v : [v];
+      return Array.from(
+        new Set(
+          arr
+            .flatMap((x) => String(x).split(','))
+            .map((s) => s.trim())
+            .filter(Boolean)
+        )
+      );
     };
 
-    if (params) {
-      if (params.accountId) where.accountId = params.accountId;
-      if (params.brokerId) where.brokerId = params.brokerId;
-      if (params.scriptId) where.scriptId = params.scriptId;
-      if (params.exchangeId) where.exchangeId = params.exchangeId;
-      if (params.tradeType) where.tradeType = params.tradeType;
-      if (params.settlementId) where.settlementId = params.settlementId;
+    const settlementId = params.settlementId ? String(params.settlementId).trim() : '';
+    if (settlementId === 'OPEN') {
+      where.settlementId = null;
+      andClauses.push({ NOT: { AND: [{ source: 'SYSTEM' }, { tradeType: 'SETTLEMENT' }] } });
+    } else if (settlementId && settlementId !== 'ALL') {
+      where.settlementId = settlementId;
+    }
 
-      if (params.fromDate || params.toDate) {
-        const dateFilter: Prisma.DateTimeFilter = {};
-        if (params.fromDate) {
-          const from = parseFlexibleDate(params.fromDate);
-          from.setUTCHours(0, 0, 0, 0);
-          dateFilter.gte = from;
+    const accountIds = [...toList(params.accountIds), ...toList(params.accountId)];
+    if (accountIds.length > 0) where.accountId = { in: accountIds };
+
+    const brokerIds = [...toList(params.brokerIds), ...toList(params.brokerId)];
+    if (brokerIds.length > 0) where.brokerId = { in: brokerIds };
+
+    const scriptIds = [...toList(params.scriptIds), ...toList(params.scriptId)];
+    if (scriptIds.length > 0) where.scriptId = { in: scriptIds };
+
+    const exchangeIds = [...toList(params.exchangeIds), ...toList(params.exchangeId)];
+    if (exchangeIds.length > 0) where.exchangeId = { in: exchangeIds };
+
+    const sides = toList(params.sides).map((s) => s.toUpperCase());
+    if (sides.length > 0) where.transactionType = { in: sides };
+
+    const tradeTypes = [...toList(params.tradeTypes), ...toList(params.tradeType)].map((s) => s.toUpperCase());
+    if (tradeTypes.length > 0) where.tradeType = { in: tradeTypes };
+
+    const sources = toList(params.sources).map((s) => s.toUpperCase());
+    if (sources.length > 0) where.source = { in: sources };
+
+    const expiries = toList(params.expiries);
+    if (expiries.length > 0) {
+      where.expiry = { in: expiries };
+    }
+
+    if (params.fromDate || params.toDate) {
+      const dateFilter: Prisma.DateTimeFilter = {};
+      if (params.fromDate) {
+        const from = parseFlexibleDate(String(params.fromDate));
+        from.setUTCHours(0, 0, 0, 0);
+        dateFilter.gte = from;
+      }
+      if (params.toDate) {
+        const to = parseFlexibleDate(String(params.toDate));
+        to.setUTCHours(23, 59, 59, 999);
+        dateFilter.lte = to;
+      }
+      where.tradeDate = dateFilter;
+    }
+
+    const search = String(params.search || '').trim();
+    if (search) {
+      andClauses.push({
+        OR: [
+          { tradeNumber: { contains: search, mode: 'insensitive' } },
+          { orderId: { contains: search, mode: 'insensitive' } },
+          { securityName: { contains: search, mode: 'insensitive' } },
+          { expiry: { contains: search, mode: 'insensitive' } },
+          { remarks: { contains: search, mode: 'insensitive' } },
+          { account: { code: { contains: search, mode: 'insensitive' } } },
+          { account: { name: { contains: search, mode: 'insensitive' } } },
+          { broker: { code: { contains: search, mode: 'insensitive' } } },
+          { broker: { name: { contains: search, mode: 'insensitive' } } },
+          { script: { shortName: { contains: search, mode: 'insensitive' } } },
+          { script: { fullName: { contains: search, mode: 'insensitive' } } },
+          { exchange: { code: { contains: search, mode: 'insensitive' } } },
+        ],
+      });
+    }
+
+    // Advanced multi-column Ctrl+F rules
+    if (params.advancedConditions) {
+      try {
+        const parsed =
+          typeof params.advancedConditions === 'string'
+            ? JSON.parse(params.advancedConditions)
+            : params.advancedConditions;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const matchMode = String(params.searchMatchMode || 'AND').toUpperCase();
+          const condClauses: Prisma.TradeWhereInput[] = [];
+          for (const cond of parsed) {
+            const val = String(cond?.value || '').trim();
+            if (!val) continue;
+            const col = String(cond?.column || '').trim();
+            const op = String(cond?.operator || 'contains').toLowerCase();
+            const strFilter =
+              op === 'equals'
+                ? { equals: val, mode: 'insensitive' as const }
+                : { contains: val, mode: 'insensitive' as const };
+            if (col === 'tradeNumber') condClauses.push({ tradeNumber: strFilter });
+            else if (col === 'securityName') condClauses.push({ securityName: strFilter });
+            else if (col === 'expiry') condClauses.push({ expiry: strFilter });
+            else if (col === 'transactionType') condClauses.push({ transactionType: strFilter });
+            else if (col === 'tradeType') condClauses.push({ tradeType: strFilter });
+            else if (col === 'source') condClauses.push({ source: strFilter });
+            else if (col === 'client' || col === 'account.code') condClauses.push({ account: { code: strFilter } });
+            else if (col === 'account.name') condClauses.push({ account: { name: strFilter } });
+            else if (col === 'broker' || col === 'broker.code') condClauses.push({ broker: { code: strFilter } });
+            else if (col === 'broker.name') condClauses.push({ broker: { name: strFilter } });
+            else if (col === 'exchange.code') condClauses.push({ exchange: { code: strFilter } });
+            else if (col === 'script.shortName') condClauses.push({ script: { shortName: strFilter } });
+            else if (col === 'quantity' && !isNaN(Number(val))) condClauses.push({ quantity: Number(val) });
+            else if ((col === 'rate' || col === 'price') && !isNaN(Number(val))) condClauses.push({ rate: Number(val) });
+          }
+          if (condClauses.length > 0) {
+            andClauses.push(matchMode === 'OR' ? { OR: condClauses } : { AND: condClauses });
+          }
         }
-        if (params.toDate) {
-          const to = parseFlexibleDate(params.toDate);
-          to.setUTCHours(23, 59, 59, 999);
-          dateFilter.lte = to;
-        }
-        where.tradeDate = dateFilter;
+      } catch {
+        // Ignore malformed JSON filter payload safely
       }
     }
 
-    const take = params?.limit ? Math.min(Math.max(parseInt(String(params.limit), 10), 1), 1000) : undefined;
-    const skip = params?.offset ? Math.max(parseInt(String(params.offset), 10), 0) : undefined;
+    if (andClauses.length > 0) {
+      where.AND = andClauses;
+    }
+    return where;
+  }
 
-    return prisma.trade.findMany({
-      where,
-      orderBy: [{ tradeDate: 'desc' }, { createdAt: 'desc' }],
-      take,
-      skip,
-      include: {
-        account: true,
-        script: {
-          include: {
-            currency: true,
-          },
-        },
-        exchange: true,
-        broker: true,
-      },
+  async getFilterOptions(params?: Record<string, any>) {
+    const scopeWhere = this.buildWhere({
+      settlementId: params?.settlementId,
     });
+    const rows = await prisma.trade.findMany({
+      where: scopeWhere,
+      select: {
+        expiry: true,
+        exchangeId: true,
+        scriptId: true,
+        accountId: true,
+        brokerId: true,
+        tradeType: true,
+        source: true,
+        exchange: { select: { id: true, code: true, name: true } },
+        script: { select: { id: true, shortName: true, fullName: true } },
+        account: { select: { id: true, code: true, name: true } },
+        broker: { select: { id: true, code: true, name: true } },
+      },
+      distinct: ['exchangeId', 'scriptId', 'accountId', 'brokerId', 'expiry', 'tradeType', 'source'],
+    });
+
+    const exchanges = new Map<string, { id: string; code: string; name: string | null }>();
+    const scripts = new Map<string, { id: string; shortName: string; fullName: string }>();
+    const clients = new Map<string, { id: string; code: string; name: string }>();
+    const brokers = new Map<string, { id: string; code: string; name: string }>();
+    const expiries = new Set<string>();
+    const tradeTypes = new Set<string>();
+    const sources = new Set<string>();
+
+    for (const r of rows) {
+      if (r.exchange) exchanges.set(r.exchange.id, r.exchange);
+      if (r.script) scripts.set(r.script.id, r.script);
+      if (r.account) clients.set(r.account.id, r.account);
+      if (r.broker) brokers.set(r.broker.id, r.broker);
+      if (r.expiry) expiries.add(r.expiry);
+      if (r.tradeType) tradeTypes.add(r.tradeType);
+      if (r.source) sources.add(r.source);
+    }
+
+    return {
+      exchanges: Array.from(exchanges.values()).sort((a, b) => a.code.localeCompare(b.code)),
+      scripts: Array.from(scripts.values()).sort((a, b) => a.shortName.localeCompare(b.shortName)),
+      clients: Array.from(clients.values()).sort((a, b) => a.code.localeCompare(b.code)),
+      brokers: Array.from(brokers.values()).sort((a, b) => a.code.localeCompare(b.code)),
+      expiries: Array.from(expiries).sort(),
+      tradeTypes: Array.from(tradeTypes).sort(),
+      sources: Array.from(sources).sort(),
+    };
   }
 
   async findOne(id: string) {

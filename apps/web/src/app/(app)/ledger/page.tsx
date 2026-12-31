@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { LedgerReportManager } from '@/components/ledger/LedgerReportManager';
-import { safeServerFetch } from '@/utils/serverApi';
+import { safeServerFetchList } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Ledger Statement | FinTrack',
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function LedgerReportPage() {
-  const accounts = await safeServerFetch('/account-masters', []);
+  const accounts = await safeServerFetchList('/account-masters/options');
 
   return <LedgerReportManager accounts={accounts} />;
 }

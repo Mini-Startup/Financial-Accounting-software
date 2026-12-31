@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { BrokeragePageManager } from '@/components/brokerage/BrokeragePageManager';
-import { safeServerFetch } from '@/utils/serverApi';
+import { safeServerFetchList } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Brokerage Rules | FinTrack',
@@ -11,10 +11,10 @@ export const dynamic = 'force-dynamic';
 
 export default async function BrokeragePage() {
   const [brokerages, exchanges, accounts, scripts] = await Promise.all([
-    safeServerFetch('/brokerages', []),
-    safeServerFetch('/exchanges?active=true', []),
-    safeServerFetch('/account-masters', []),
-    safeServerFetch('/scripts', []),
+    safeServerFetchList('/brokerages?limit=500'),
+    safeServerFetchList('/exchanges?active=true&limit=500'),
+    safeServerFetchList('/account-masters/options'),
+    safeServerFetchList('/scripts/options'),
   ]);
 
   return (

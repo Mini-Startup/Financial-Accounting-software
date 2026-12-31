@@ -52,6 +52,18 @@ const MONTH_MAP: Record<string, string> = {
   jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
 };
 
+export function isValidCalendarDay(year: number, month: number, day: number): boolean {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  if (year < 1900 || year > 2099 || month < 1 || month > 12 || day < 1) return false;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
+}
+
+/**
+ * Strictly parses a date string according to the template's declared transform rule.
+ * NEVER silently swaps day and month or guesses ambiguous DD/MM vs MM/DD formats.
+ * Returns '' if invalid so callers can record an explicit row-level error.
+ */
 export function normalizeDateToDDMMYYYY(
   dateStr: string,
   rule?: string | null
@@ -63,46 +75,54 @@ export function normalizeDateToDDMMYYYY(
   // Extract date part before any time component
   const datePart = trimmed.split(/\s+/)[0];
 
-  // Specific transform: DATE_MM_DD_YYYY (e.g. "10/06/2026" -> "06/10/2026")
-  if (rule === 'DATE_MM_DD_YYYY') {
-    const parts = datePart.split(/[-/]/);
-    if (parts.length === 3) {
-      let [mm, dd, year] = parts;
-      if (year.length === 2) year = `20${year}`;
-      return `${dd.padStart(2, '0')}/${mm.padStart(2, '0')}/${year}`;
-    }
-  }
-
-  // Handle DD-MMM-YY (e.g. "30-Jun-26" or "30-Jun-2026")
+  // Explicit DD-MMM-YY / DD-MMM-YYYY (unambiguous text month, e.g. "30-Jun-26")
   const mmmMatch = datePart.match(/^(\d{1,2})[-/]([A-Za-z]{3})[-/](\d{2,4})$/);
   if (mmmMatch) {
-    const day = mmmMatch[1].padStart(2, '0');
-    const mon = MONTH_MAP[mmmMatch[2].toLowerCase()] || '01';
-    let yr = mmmMatch[3];
-    if (yr.length === 2) yr = `20${yr}`;
-    return `${day}/${mon}/${yr}`;
+    const dayNum = parseInt(mmmMatch[1], 10);
+    const monStr = MONTH_MAP[mmmMatch[2].toLowerCase()];
+    if (!monStr) return '';
+    const monNum = parseInt(monStr, 10);
+    const yr = mmmMatch[3].length === 2 ? `20${mmmMatch[3]}` : mmmMatch[3];
+    const yrNum = parseInt(yr, 10);
+    if (!isValidCalendarDay(yrNum, monNum, dayNum)) return '';
+    return `${String(dayNum).padStart(2, '0')}/${monStr}/${yr}`;
   }
 
-  // Handle standard numeric parts (YYYY-MM-DD, DD/MM/YYYY or MM/DD/YYYY)
-  const parts = datePart.split(/[-/]/);
-  if (parts.length === 3) {
-    let [p1, p2, year] = parts;
-    if (p1.length === 4) {
-      // YYYY-MM-DD or YYYY/MM/DD -> DD/MM/YYYY
-      return `${year.padStart(2, '0')}/${p2.padStart(2, '0')}/${p1}`;
-    }
-    if (year.length === 2) year = `20${year}`;
-
-    // If second part > 12, then p1 is month and p2 is day
-    if (parseInt(p2, 10) > 12) {
-      return `${p2.padStart(2, '0')}/${p1.padStart(2, '0')}/${year}`;
-    }
-
-    // Default assume DD/MM/YYYY
-    return `${p1.padStart(2, '0')}/${p2.padStart(2, '0')}/${year}`;
+  // Explicit ISO YYYY-MM-DD / YYYY/MM/DD (unambiguous)
+  const ymdMatch = datePart.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (ymdMatch) {
+    const yrNum = parseInt(ymdMatch[1], 10);
+    const monNum = parseInt(ymdMatch[2], 10);
+    const dayNum = parseInt(ymdMatch[3], 10);
+    if (!isValidCalendarDay(yrNum, monNum, dayNum)) return '';
+    return `${String(dayNum).padStart(2, '0')}/${String(monNum).padStart(2, '0')}/${yrNum}`;
   }
 
-  return datePart;
+  // Numeric separated date (must strictly match the declared rule — NO silent swapping!)
+  const numMatch = datePart.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+  if (numMatch) {
+    const p1 = parseInt(numMatch[1], 10);
+    const p2 = parseInt(numMatch[2], 10);
+    const yr = numMatch[3].length === 2 ? `20${numMatch[3]}` : numMatch[3];
+    const yrNum = parseInt(yr, 10);
+
+    if (rule === 'DATE_MM_DD_YYYY') {
+      // Strictly MM/DD/YYYY — reject invalid month (e.g. > 12) or day
+      if (!isValidCalendarDay(yrNum, p1, p2)) return '';
+      return `${String(p2).padStart(2, '0')}/${String(p1).padStart(2, '0')}/${yr}`;
+    }
+
+    if (rule === 'DATE_DD_MM_YYYY' || rule === 'DATE_DD_MM_YY') {
+      // Strictly DD/MM/YYYY — reject invalid month (e.g. > 12) or day
+      if (!isValidCalendarDay(yrNum, p2, p1)) return '';
+      return `${String(p1).padStart(2, '0')}/${String(p2).padStart(2, '0')}/${yr}`;
+    }
+
+    // No explicit numeric order rule declared: reject rather than guess/swap!
+    return '';
+  }
+
+  return '';
 }
 
 export function transformBuySell(val: string): 'Buy' | 'Sell' {
@@ -386,8 +406,26 @@ export function parseTradesWithDynamicTemplate(
     const tradeDateRule = transformRules.get('tradeDate');
     const expiryDateRule = transformRules.get('expiryDate');
 
-    const tradeDate = normalizeDateToDDMMYYYY(getCell('tradeDate'), tradeDateRule);
-    const expiryDate = normalizeDateToDDMMYYYY(getCell('expiryDate'), expiryDateRule);
+    const rawTradeDate = getCell('tradeDate');
+    const tradeDate = normalizeDateToDDMMYYYY(rawTradeDate, tradeDateRule);
+    if (rawTradeDate && !tradeDate) {
+      errors.push({
+        row: r + 1,
+        rawLine,
+        reason: `Invalid TradeDate "${rawTradeDate}" — does not match expected format ${tradeDateRule || 'DD-MMM-YY / YYYY-MM-DD'}. No auto-swap performed.`,
+      });
+      continue;
+    }
+    const rawExpiryDate = getCell('expiryDate');
+    const expiryDate = normalizeDateToDDMMYYYY(rawExpiryDate, expiryDateRule);
+    if (rawExpiryDate && !expiryDate) {
+      errors.push({
+        row: r + 1,
+        rawLine,
+        reason: `Invalid ExpiryDate "${rawExpiryDate}" — does not match expected format ${expiryDateRule || 'DD-MMM-YY / YYYY-MM-DD'}. No auto-swap performed.`,
+      });
+      continue;
+    }
     const buySellFlag = transformBuySell(getCell('buySell'));
 
     const rawQty = getCell('quantity', '0');

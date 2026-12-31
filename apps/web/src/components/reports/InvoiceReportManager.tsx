@@ -5,14 +5,15 @@ import { notify as toast } from '@/utils/toastNotify';
 import { 
   FileText, Search, User, Briefcase, ExternalLink, 
   RotateCcw, ArrowUpDown, ChevronDown, ChevronRight, CheckCircle2,
-  Calendar, Layers, Download, Asterisk
+  Calendar, Download, Asterisk
 } from 'lucide-react';
-import { ReportHeader } from './ReportHeader';
 import { MarketLotFallbackAlert } from './MarketLotFallbackAlert';
+import { ReportAccordionSkeleton } from '@/components/ui/Skeleton';
+import { useTopBar } from '@/context/TopBarContext';
 import { UniversalDropdown, type DropdownOption } from '@/components/ui/UniversalDropdown';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { apiFetch } from '@/utils/apiClient';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDateToDDMMYY, formatDateToDDMMMYYYY } from '@/utils/dateUtils';
 import { formatCurrencySymbol } from '@/utils/currency';
 import { cn } from '@/utils/cn';
 import { downloadReportPdf, type PdfExportGroup, type PdfExportKpi } from '@/lib/pdf/reportPdfGenerator';
@@ -35,12 +36,21 @@ export function InvoiceReportManager() {
   const [invoiceData, setInvoiceData] = useState<InvoiceReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Accordion open state per entityId & per script group (both collapsed by default)
+  // Accordion open state per entityId+settlementId & per script group (both collapsed by default)
   const [openInvoices, setOpenInvoices] = useState<Record<string, boolean>>({});
   const [openScripts, setOpenScripts] = useState<Record<string, boolean>>({});
 
-  const toggleInvoice = (entityId: string) => {
-    setOpenInvoices((prev) => ({ ...prev, [entityId]: !prev[entityId] }));
+  const { setTopBar, resetTopBar } = useTopBar();
+  useEffect(() => {
+    setTopBar({ title: 'Invoice Report' });
+    return () => resetTopBar();
+  }, [setTopBar, resetTopBar]);
+
+  const getInvoiceKey = (inv: InvoiceEntityGroup) =>
+    `${inv.entityId}::${inv.settlementId || 'LATEST'}`;
+
+  const toggleInvoice = (invoiceKey: string) => {
+    setOpenInvoices((prev) => ({ ...prev, [invoiceKey]: !prev[invoiceKey] }));
   };
 
   const toggleScript = (key: string) => {
@@ -50,7 +60,7 @@ export function InvoiceReportManager() {
   const expandAllInvoices = () => {
     const nextInv: Record<string, boolean> = {};
     for (const inv of filteredInvoices) {
-      nextInv[inv.entityId] = true;
+      nextInv[getInvoiceKey(inv)] = true;
     }
     setOpenInvoices(nextInv);
   };
@@ -75,10 +85,14 @@ export function InvoiceReportManager() {
           const list = await res.json();
           if (Array.isArray(list) && list.length > 0) {
             const opts: DropdownOption[] = [
-              { value: 'LATEST', label: `Latest (${list[0].name})` },
+              { value: 'ALL', label: 'All Settlements' },
+              {
+                value: 'LATEST',
+                label: `Latest (${list[0].name} — ${formatDateToDDMMMYYYY(list[0].fromDate)} – ${formatDateToDDMMMYYYY(list[0].toDate)})`,
+              },
               ...list.map((s: any) => ({
                 value: s.id,
-                label: `${s.name} (${formatDateToDDMMYY(s.fromDate)} - ${formatDateToDDMMYY(s.toDate)})`,
+                label: `${s.name} (${formatDateToDDMMMYYYY(s.fromDate)} – ${formatDateToDDMMMYYYY(s.toDate)})`,
               })),
             ];
             setSettlementOptions(opts);
@@ -95,19 +109,28 @@ export function InvoiceReportManager() {
     loadSettlements();
   }, []);
 
-  // Load counterparty accounts (Clients / Brokers)
+  // Load counterparty accounts (Clients = Sundry Debtors / Brokers = Sundry Creditors)
   useEffect(() => {
     async function loadAccounts() {
       try {
-        const res = await apiFetch('/account-masters');
+        const res = await apiFetch('/account-masters/options');
         if (res.ok) {
-          const accs = await res.json();
+          const payload = await res.json();
+          const accs = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
           if (Array.isArray(accs)) {
+            const isBrokerAccount = (a: any) => {
+              const g = (a.group?.name || '').toUpperCase();
+              return g.includes('CREDITOR') || g.includes('BROKER');
+            };
+            const isClientAccount = (a: any) => {
+              const g = (a.group?.name || '').toUpperCase();
+              return g.includes('DEBTOR') || g.includes('CLIENT');
+            };
             if (entityType === 'CLIENT') {
               const clients: DropdownOption[] = [
                 { value: 'ALL', label: 'All Clients' },
                 ...accs
-                  .filter((a: any) => !a.group?.name?.toUpperCase()?.includes('BROKER'))
+                  .filter(isClientAccount)
                   .map((a: any) => ({
                     value: a.id,
                     label: `${a.code} - ${a.name}`,
@@ -118,7 +141,7 @@ export function InvoiceReportManager() {
               const brokers: DropdownOption[] = [
                 { value: 'ALL', label: 'All Brokers' },
                 ...accs
-                  .filter((a: any) => a.group?.name?.toUpperCase()?.includes('BROKER'))
+                  .filter(isBrokerAccount)
                   .map((a: any) => ({
                     value: a.id,
                     label: `${a.code} - ${a.name}`,
@@ -358,26 +381,15 @@ export function InvoiceReportManager() {
   };
 
   return (
-    <div className="space-y-5">
-      <ReportHeader
-        title="Invoice Report (Futures Bill)"
-        subtitle="Bilateral settled trade invoices and futures bills grouped by client, broker, and script."
-        isLoading={isLoading}
-        onRefresh={fetchInvoiceReport}
-        onPreviewReport={handlePreviewReport}
-        onExportPdf={handleExportPdf}
-        onExportCsv={handleExportCsv}
-        onPrint={() => window.print()}
-      />
-
+    <div className="space-y-3 p-3">
       <MarketLotFallbackAlert scripts={invoiceData?.lotFallbackScripts} />
 
-      {/* ── Sticky Control & Filter Toolbar ────────────────────────────────── */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/90 shadow-xs space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Left: Entity Type Toggle & Entity Dropdown */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="inline-flex rounded-lg border border-slate-200 p-1 bg-slate-50 shadow-2xs">
+      {/* ── Sticky Control & Filter Toolbar (Single Unified Header Row) ──── */}
+      <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm px-3.5 py-2.5 rounded-xl border border-slate-200/90 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Left: Entity Type Toggle & Entity/Settlement Dropdowns */}
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 shadow-2xs shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -385,14 +397,14 @@ export function InvoiceReportManager() {
                   setSelectedEntityId('ALL');
                 }}
                 className={cn(
-                  'px-3.5 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5',
+                  'px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5',
                   entityType === 'CLIENT'
                     ? 'bg-white text-[#2652C8] shadow-2xs font-bold'
                     : 'text-slate-500 hover:text-slate-900'
                 )}
               >
                 <User className="w-3.5 h-3.5" />
-                <span>Client Invoice</span>
+                <span>Client</span>
               </button>
               <button
                 type="button"
@@ -401,19 +413,19 @@ export function InvoiceReportManager() {
                   setSelectedEntityId('ALL');
                 }}
                 className={cn(
-                  'px-3.5 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5',
+                  'px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5',
                   entityType === 'BROKER'
                     ? 'bg-white text-[#2652C8] shadow-2xs font-bold'
                     : 'text-slate-500 hover:text-slate-900'
                 )}
               >
                 <Briefcase className="w-3.5 h-3.5" />
-                <span>Broker Invoice</span>
+                <span>Broker</span>
               </button>
             </div>
 
             {/* Entity Selection Dropdown */}
-            <div className="w-60">
+            <div className="w-48 shrink-0">
               <UniversalDropdown
                 value={selectedEntityId}
                 options={entityOptions}
@@ -423,7 +435,7 @@ export function InvoiceReportManager() {
             </div>
 
             {/* Settlement Cycle Selector */}
-            <div className="w-64">
+            <div className="w-56 shrink-0">
               <UniversalDropdown
                 value={selectedSettlementId}
                 options={settlementOptions}
@@ -433,50 +445,80 @@ export function InvoiceReportManager() {
             </div>
           </div>
 
-          {/* Right: Search Input + Expand/Collapse All */}
-          <div className="flex items-center gap-2.5 flex-wrap">
+          {/* Right: Search Input + Expand/Collapse All + Compact Actions */}
+          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+            <div className="relative w-44">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search scrip, code..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full h-8 text-xs pl-8 pr-2.5 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-[#2652C8] focus:bg-white transition-all font-medium text-slate-900 placeholder:text-slate-400"
+              />
+            </div>
             {filteredInvoices.length > 0 && (
-              <div className="flex items-center gap-2 text-xs shrink-0">
+              <>
                 <button
                   type="button"
                   onClick={expandAllInvoices}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 text-[#2652C8] font-semibold cursor-pointer"
+                  className="h-8 px-2 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 text-[#2652C8] text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
-                  Expand All
+                  Expand
                 </button>
                 <button
                   type="button"
                   onClick={collapseAllInvoices}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-semibold cursor-pointer"
+                  className="h-8 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
-                  Collapse All
+                  Collapse
                 </button>
-              </div>
+              </>
             )}
-            <div className="relative w-full lg:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search scrip, code, or name..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full text-xs pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-[#2652C8] focus:bg-white transition-all font-medium text-slate-900 placeholder:text-slate-400"
-              />
-            </div>
+            <UniversalTooltip content="Refresh invoice report">
+              <button
+                type="button"
+                onClick={fetchInvoiceReport}
+                disabled={isLoading}
+                className="h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center cursor-pointer disabled:opacity-50 shrink-0"
+                aria-label="Refresh invoice report"
+              >
+                <RotateCcw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
+              </button>
+            </UniversalTooltip>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <FileText className="w-3.5 h-3.5 text-slate-500" />
+              <span>PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePreviewReport}
+              className="h-8 px-2.5 rounded-lg bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-2xs whitespace-nowrap"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Preview</span>
+            </button>
           </div>
         </div>
       </div>
 
       {/* ── Main Invoices View ─────────────────────────────────────────────── */}
       {isLoading ? (
-        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 animate-pulse">
-            <Layers className="w-4 h-4 animate-spin text-[#2652C8]" />
-            Loading invoice data with pre-selected filters…
-          </div>
-        </div>
+        <ReportAccordionSkeleton groups={10} />
       ) : filteredInvoices.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-3xl border border-slate-200/90 shadow-2xs space-y-3">
+        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#2652C8] mx-auto shadow-2xs">
             <FileText className="w-6 h-6" />
           </div>
@@ -488,16 +530,17 @@ export function InvoiceReportManager() {
       ) : (
         <div className="space-y-3">
           {filteredInvoices.map((invoice) => {
-            const isExpanded = Boolean(openInvoices[invoice.entityId]);
+            const invoiceKey = getInvoiceKey(invoice);
+            const isExpanded = Boolean(openInvoices[invoiceKey]);
             return (
               <div
-                key={invoice.entityId}
+                key={invoiceKey}
                 className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden transition-all"
               >
                 {/* Accordion Invoice Header (Summary visible even when collapsed) */}
                 <button
                   type="button"
-                  onClick={() => toggleInvoice(invoice.entityId)}
+                  onClick={() => toggleInvoice(invoiceKey)}
                   className="w-full px-5 py-3.5 bg-slate-50/80 hover:bg-blue-50/40 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-left cursor-pointer transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -510,6 +553,11 @@ export function InvoiceReportManager() {
                       {invoice.entityCode}
                     </span>
                     <h3 className="text-sm font-bold text-slate-900 truncate">{invoice.entityName}</h3>
+                    {selectedSettlementId === 'ALL' && invoice.settlementName && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-semibold whitespace-nowrap shrink-0">
+                        {invoice.settlementName}
+                      </span>
+                    )}
                     <span className="text-[11px] font-medium text-slate-500 shrink-0">
                       ({invoice.scripts.length} scrip{invoice.scripts.length === 1 ? '' : 's'})
                     </span>
@@ -563,7 +611,7 @@ export function InvoiceReportManager() {
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {invoice.scripts.map((scriptGroup) => {
-                            const scriptKey = `${invoice.entityId}::${scriptGroup.securityName}`;
+                            const scriptKey = `${invoiceKey}::${scriptGroup.securityName}`;
                             const isScriptOpen = Boolean(openScripts[scriptKey]);
                             const firstTrade = scriptGroup.trades[0];
 

@@ -274,6 +274,7 @@ export interface InvoiceEntityGroup {
   entityCode: string;
   entityName: string;
   entityRole: 'CLIENT' | 'BROKER';
+  settlementId?: string | null;
   settlementName: string;
   settlementFromDate: string;
   settlementToDate: string;

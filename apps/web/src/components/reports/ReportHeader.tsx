@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Download, Calendar, FileText, FileSpreadsheet, ExternalLink, ChevronDown, Loader2 } from 'lucide-react';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDateToDDMMYY, formatDateToDDMMMYYYY } from '@/utils/dateUtils';
 
 interface ReportHeaderProps {
   title: string;
@@ -33,8 +33,18 @@ export function ReportHeader({
   onPrint,
   onGenerateReport,
 }: ReportHeaderProps) {
-  const formattedDate = asOfDate ? formatDateToDDMMYY(asOfDate) : formatDateToDDMMYY(new Date());
-  const printTimestamp = `${formatDateToDDMMYY(new Date())} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const formattedDate = (() => {
+    if (!asOfDate) return formatDateToDDMMMYYYY(new Date());
+    const trimmed = asOfDate.trim();
+    const rangeMatch = trimmed.match(/^(.+?)\s+(?:to|–|-)\s+(.+)$/i);
+    if (rangeMatch && !/^\d{4}-\d{2}-\d{2}$/.test(trimmed) && !/^\d{2}-\d{2}-\d{2,4}$/.test(trimmed)) {
+      const start = formatDateToDDMMMYYYY(rangeMatch[1].trim());
+      const end = formatDateToDDMMMYYYY(rangeMatch[2].trim());
+      if (start && end) return start === end ? start : `${start} – ${end}`;
+    }
+    return formatDateToDDMMMYYYY(trimmed) || formatDateToDDMMYY(trimmed) || trimmed;
+  })();
+  const printTimestamp = `${formatDateToDDMMMYYYY(new Date())} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   const [exportOpen, setExportOpen] = useState(false);
   const [exportingType, setExportingType] = useState<'pdf' | 'csv' | null>(null);
   const exportRef = useRef<HTMLDivElement>(null);

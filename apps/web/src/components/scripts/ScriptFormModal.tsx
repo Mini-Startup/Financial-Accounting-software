@@ -114,8 +114,9 @@ export function ScriptFormModal({
 
   const fetchScripts = async () => {
     try {
-      const res = await apiFetch('/scripts');
-      const data = await res.json();
+      const res = await apiFetch('/scripts/options');
+      const payload = await res.json();
+      const data = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
       if (Array.isArray(data)) {
         setScriptList(data);
         return data;
@@ -152,8 +153,9 @@ export function ScriptFormModal({
 
   const fetchExchanges = async () => {
     try {
-      const res = await apiFetch('/exchanges');
-      const data = await res.json();
+      const res = await apiFetch('/exchanges?limit=500');
+      const payload = await res.json();
+      const data = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
       if (Array.isArray(data)) {
         setExchanges(data);
         return data;
@@ -166,8 +168,9 @@ export function ScriptFormModal({
 
   const fetchCurrencies = async () => {
     try {
-      const res = await apiFetch('/currencies');
-      const data = await res.json();
+      const res = await apiFetch('/currencies?limit=500');
+      const payload = await res.json();
+      const data = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
       if (Array.isArray(data)) {
         setCurrencies(data);
         return data;

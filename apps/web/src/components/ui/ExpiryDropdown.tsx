@@ -49,9 +49,10 @@ export function ExpiryDropdown({
     const fetchExpiries = async () => {
       try {
         setIsLoading(true);
-        const res = await apiFetch('/expiry-dates');
+        const res = await apiFetch('/expiry-dates?limit=500');
         if (res.ok) {
-          const data = await res.json();
+          const payload = await res.json();
+          const data = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
           if (isMounted && Array.isArray(data)) {
             setInternalList(data);
           }

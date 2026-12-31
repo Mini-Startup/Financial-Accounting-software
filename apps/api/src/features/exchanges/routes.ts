@@ -13,7 +13,7 @@ router.post('/', requirePermission('EXCHANGES', 'CREATE'), async (req, res, next
 
 router.get('/', requirePermission('EXCHANGES', 'VIEW'), async (req, res, next) => {
   try {
-    const result = await exchangesService.findAll();
+    const result = await exchangesService.findAll(req.query as Record<string, any>);
     res.json(result);
   } catch (err) { next(err); }
 });

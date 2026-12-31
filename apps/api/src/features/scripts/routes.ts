@@ -11,9 +11,19 @@ router.post('/', requirePermission('SCRIPTS', 'CREATE'), async (req, res, next) 
   } catch (err) { next(err); }
 });
 
+router.get('/options', requirePermission('SCRIPTS', 'VIEW'), async (_req, res, next) => {
+  try {
+    const result = await scriptsService.getOptions();
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
 router.get('/', requirePermission('SCRIPTS', 'VIEW'), async (req, res, next) => {
   try {
-    const result = await scriptsService.findAll(req.query.search as string | undefined);
+    const result = await scriptsService.findAll(
+      req.query.search as string | undefined,
+      req.query as Record<string, any>
+    );
     res.json(result);
   } catch (err) { next(err); }
 });

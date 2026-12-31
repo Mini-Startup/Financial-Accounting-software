@@ -35,6 +35,16 @@ router.post('/', canCreateAccounts, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+router.get('/options', canViewAccounts, async (req, res, next) => {
+  try {
+    const result = await accountMastersService.getOptions({
+      group: req.query.group as string | undefined,
+      excludeGroups: req.query.excludeGroups as string | undefined,
+    });
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
 router.get('/', canViewAccounts, async (req, res, next) => {
   try {
     const { group, search, excludeGroups, directOnly } = req.query;
@@ -42,7 +52,8 @@ router.get('/', canViewAccounts, async (req, res, next) => {
       group as string | undefined,
       search as string | undefined,
       excludeGroups as string | undefined,
-      directOnly === 'true'
+      directOnly === 'true',
+      req.query as Record<string, any>
     );
     res.json(result);
   } catch (err) { next(err); }

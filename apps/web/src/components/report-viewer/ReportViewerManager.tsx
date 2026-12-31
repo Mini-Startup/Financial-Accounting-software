@@ -19,7 +19,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { apiFetch } from '@/utils/apiClient';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDateToDDMMYY, formatDateToDDMMMYYYY } from '@/utils/dateUtils';
 import { cn } from '@/utils/cn';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ExportModal, type ExportConfig } from './ExportModal';
@@ -133,8 +133,10 @@ export function ReportViewerManager() {
         const params = new URLSearchParams();
         if (asOfDate) params.set('asOfDate', asOfDate);
         if (groupBy) params.set('groupBy', groupBy);
-        if (entityId) params.set('entityId', entityId);
-        if (entityType) params.set('entityType', entityType);
+        if (entityId) {
+          if (entityType === 'BROKER') params.set('brokerId', entityId);
+          else params.set('accountId', entityId);
+        }
         if (scriptId) params.set('scriptId', scriptId);
         if (expiry) params.set('expiry', expiry);
 
@@ -394,92 +396,128 @@ export function ReportViewerManager() {
         totalRows,
       };
     } else {
-      // Settlement Summary (Matching Image 2 - Futures Settlement Clearing Sheet)
+      // Settlement Summary (5-column layout: Account Name [CODE], Account Balance, Debit, Credit, Final Amount)
       const title = 'Financial Settlement Summary Sheet';
       const subtitle = `Consolidated counterparty settlement clearing for ${settlementSummaryData?.settlement?.name || 'Cycle'}`;
-      const headers = ['Account Name', 'Code', 'Gross PnL', 'Brokerage', 'Debit', 'Credit'];
-      const alignments: ('left' | 'center' | 'right' | 'right' | 'right' | 'right')[] = [
-        'left',
-        'center',
-        'right',
-        'right',
-        'right',
-        'right',
+      const headers = ['Account Name', 'Account Balance', 'Debit', 'Credit', 'Final Amount'];
+      const alignments: ('left' | 'right')[] = ['left', 'right', 'right', 'right', 'right'];
+
+      const sumTotals = (rows: { ledgerBal: number; debit: number; credit: number; finalAmt: number }[]) =>
+        rows.reduce(
+          (acc, r) => ({
+            ledgerBal: acc.ledgerBal + r.ledgerBal,
+            debit: acc.debit + r.debit,
+            credit: acc.credit + r.credit,
+            finalAmt: acc.finalAmt + r.finalAmt,
+          }),
+          { ledgerBal: 0, debit: 0, credit: 0, finalAmt: 0 }
+        );
+
+      const clientMapped = (settlementSummaryData?.clientSummary?.rows || []).map((r: any) => {
+        const debit = r.type === 'Dr' ? Math.abs(r.netAmount || 0) : 0;
+        const credit = r.type === 'Cr' ? Math.abs(r.netAmount || 0) : 0;
+        const ledgerBal = Number(r.ledgerBalance || 0);
+        const finalAmt =
+          r.finalAmount !== undefined ? Number(r.finalAmount) : ledgerBal + debit - credit;
+        return {
+          name: r.accountName,
+          code: r.accountCode,
+          ledgerBal,
+          debit,
+          credit,
+          finalAmt,
+        };
+      });
+
+      const brokerMapped = (settlementSummaryData?.brokerSummary?.rows || []).map((r: any) => {
+        const debit = r.type === 'Dr' ? Math.abs(r.netAmount || 0) : 0;
+        const credit = r.type === 'Cr' ? Math.abs(r.netAmount || 0) : 0;
+        const ledgerBal = Number(r.ledgerBalance || 0);
+        const finalAmt =
+          r.finalAmount !== undefined ? Number(r.finalAmount) : ledgerBal + debit - credit;
+        return {
+          name: r.brokerName,
+          code: r.brokerCode,
+          ledgerBal,
+          debit,
+          credit,
+          finalAmt,
+        };
+      });
+
+      const clientTotals = sumTotals(clientMapped);
+      const brokerTotals = sumTotals(brokerMapped);
+
+      const rawVar =
+        Math.round((clientTotals.debit + brokerTotals.debit - (clientTotals.credit + brokerTotals.credit)) * 100) /
+        100;
+      const brokRaw = (settlementSummaryData as any)?.brokerageAccountRow;
+      const brokRow = brokRaw
+        ? {
+            name: brokRaw.name || 'Brokerage Account',
+            code: 'ZZZ',
+            ledgerBal: Number(brokRaw.ledgerBalance || 0),
+            debit: Number(brokRaw.debit || 0),
+            credit: Number(brokRaw.credit || 0),
+            finalAmt: Number(brokRaw.finalAmount || 0),
+          }
+        : {
+            name: 'Brokerage Account',
+            code: 'ZZZ',
+            ledgerBal: 0,
+            debit: rawVar < 0 ? Math.abs(rawVar) : 0,
+            credit: rawVar > 0 ? rawVar : 0,
+            finalAmt: rawVar < 0 ? Math.abs(rawVar) : -rawVar,
+          };
+
+      const grandLedgerBal = clientTotals.ledgerBal + brokerTotals.ledgerBal + brokRow.ledgerBal;
+      const grandDebit = clientTotals.debit + brokerTotals.debit + brokRow.debit;
+      const grandCredit = clientTotals.credit + brokerTotals.credit + brokRow.credit;
+      const grandFinalAmt = clientTotals.finalAmt + brokerTotals.finalAmt + brokRow.finalAmt;
+
+      const toRow = (r: { name: string; code: string; ledgerBal: number; debit: number; credit: number; finalAmt: number }): (string | number)[] => [
+        `${r.name} [${r.code}]`,
+        r.ledgerBal.toFixed(2),
+        r.debit > 0 ? r.debit.toFixed(2) : '-',
+        r.credit > 0 ? r.credit.toFixed(2) : '-',
+        r.finalAmt.toFixed(2),
       ];
-
-      let totalDebit = 0;
-      let totalCredit = 0;
-
-      const clientRows: (string | number)[][] =
-        settlementSummaryData?.clientSummary?.rows?.map((r) => {
-          const isDebit = r.type === 'Dr';
-          const debitVal = isDebit ? r.netAmount : 0;
-          const creditVal = !isDebit ? r.netAmount : 0;
-          totalDebit += debitVal;
-          totalCredit += creditVal;
-
-          return [
-            r.accountName,
-            r.accountCode,
-            r.grossPnL.toFixed(2),
-            r.brokerage.toFixed(2),
-            isDebit ? r.netAmount.toFixed(2) : '-',
-            !isDebit ? r.netAmount.toFixed(2) : '-',
-          ];
-        }) || [];
-
-      const brokerRows: (string | number)[][] =
-        settlementSummaryData?.brokerSummary?.rows?.map((r) => {
-          const isDebit = r.type === 'Dr';
-          const debitVal = isDebit ? r.netAmount : 0;
-          const creditVal = !isDebit ? r.netAmount : 0;
-          totalDebit += debitVal;
-          totalCredit += creditVal;
-
-          return [
-            r.brokerName,
-            r.brokerCode,
-            r.netTradingAmount.toFixed(2),
-            r.charges.toFixed(2),
-            isDebit ? r.netAmount.toFixed(2) : '-',
-            !isDebit ? r.netAmount.toFixed(2) : '-',
-          ];
-        }) || [];
 
       const groups: ViewerGroup[] = [
         {
-          groupTitle: `Client Settlement Accounts (${clientRows.length})`,
-          rows: clientRows,
+          groupTitle: `Clients (${clientMapped.length})`,
+          rows: clientMapped.map(toRow),
           subtotalRow: [
-            'Total Clients',
-            '-',
-            (settlementSummaryData?.clientSummary?.totals?.grossTradingPnL || 0).toFixed(2),
-            (settlementSummaryData?.clientSummary?.totals?.totalBrokerage || 0).toFixed(2),
-            (settlementSummaryData?.clientSummary?.totals?.netPayable || 0).toFixed(2),
-            (settlementSummaryData?.clientSummary?.totals?.netReceivable || 0).toFixed(2),
+            'Clients Total',
+            clientTotals.ledgerBal.toFixed(2),
+            clientTotals.debit.toFixed(2),
+            clientTotals.credit.toFixed(2),
+            clientTotals.finalAmt.toFixed(2),
           ],
         },
         {
-          groupTitle: `Broker Clearing Accounts (${brokerRows.length})`,
-          rows: brokerRows,
+          groupTitle: `Brokers (${brokerMapped.length})`,
+          rows: brokerMapped.map(toRow),
           subtotalRow: [
-            'Total Brokers',
-            '-',
-            (settlementSummaryData?.brokerSummary?.totals?.netTradingAmount || 0).toFixed(2),
-            (settlementSummaryData?.brokerSummary?.totals?.totalCharges || 0).toFixed(2),
-            (settlementSummaryData?.brokerSummary?.totals?.netPayable || 0).toFixed(2),
-            (settlementSummaryData?.brokerSummary?.totals?.netReceivable || 0).toFixed(2),
+            'Brokers Total',
+            brokerTotals.ledgerBal.toFixed(2),
+            brokerTotals.debit.toFixed(2),
+            brokerTotals.credit.toFixed(2),
+            brokerTotals.finalAmt.toFixed(2),
           ],
+        },
+        {
+          groupTitle: 'Brokerage Account',
+          rows: [toRow(brokRow)],
         },
       ];
 
       const grandTotalRow: (string | number)[] = [
-        'BALANCED SETTLEMENT TOTAL',
-        '-',
-        '-',
-        '-',
-        totalDebit.toFixed(2),
-        totalCredit.toFixed(2),
+        'GRAND TOTAL',
+        grandLedgerBal.toFixed(2),
+        grandDebit.toFixed(2),
+        grandCredit.toFixed(2),
+        grandFinalAmt.toFixed(2),
       ];
 
       return {
@@ -487,13 +525,13 @@ export function ReportViewerManager() {
         subtitle,
         periodLabel: 'Settlement Period',
         asOfDate: settlementSummaryData?.settlement
-          ? `${formatDateToDDMMYY(settlementSummaryData.settlement.fromDate)} - ${formatDateToDDMMYY(settlementSummaryData.settlement.toDate)}`
+          ? `${formatDateToDDMMMYYYY(settlementSummaryData.settlement.fromDate)} – ${formatDateToDDMMMYYYY(settlementSummaryData.settlement.toDate)}`
           : asOfDate,
         headers,
         alignments,
         groups,
         grandTotalRow,
-        totalRows: clientRows.length + brokerRows.length,
+        totalRows: clientMapped.length + brokerMapped.length + 1,
       };
     }
   }, [reportType, groupBy, asOfDate, entityType, netPositionData, invoiceData, settlementSummaryData]);
@@ -687,6 +725,8 @@ export function ReportViewerManager() {
     }
   };
 
+  const isLandscape = reportConfig.headers.length >= 7;
+
   // Close tab or back
   const handleBack = () => {
     if (typeof window !== 'undefined' && window.opener) {
@@ -732,11 +772,11 @@ export function ReportViewerManager() {
             <h1 className="text-xs font-bold text-slate-900 truncate flex items-center gap-2">
               <span>{reportConfig.title}</span>
               <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-50 text-[#1D4ED8] border border-blue-200/80">
-                PORTRAIT
+                {isLandscape ? 'LANDSCAPE' : 'PORTRAIT'}
               </span>
             </h1>
             <p className="text-[10px] text-slate-500 truncate hidden md:block">
-              {reportConfig.periodLabel}: {formatDateToDDMMYY(reportConfig.asOfDate)} · {reportConfig.totalRows} Records
+              {reportConfig.periodLabel}: {reportConfig.asOfDate && (reportConfig.asOfDate.includes('–') || reportConfig.asOfDate.includes(' - ')) ? reportConfig.asOfDate : formatDateToDDMMMYYYY(reportConfig.asOfDate)} · {reportConfig.totalRows} Records
             </p>
           </div>
         </div>
@@ -980,7 +1020,10 @@ export function ReportViewerManager() {
               transformOrigin: 'top center',
               transition: 'transform 0.15s ease-out',
             }}
-            className="flex flex-col items-center space-y-8 print:space-y-0 print:transform-none w-full max-w-[794px]"
+            className={cn(
+              'flex flex-col items-center space-y-8 print:space-y-0 print:transform-none w-full',
+              isLandscape ? 'max-w-[1123px]' : 'max-w-[794px]'
+            )}
           >
             {isLoading ? (
               <div className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-md p-10 space-y-6 min-h-[720px]">
@@ -1005,7 +1048,7 @@ export function ReportViewerManager() {
                 id={`doc-sheet-page-${page.pageNumber}`}
                 className={cn(
                   'w-full bg-white text-slate-900 shadow-md rounded-2xl border border-slate-200/90 flex flex-col justify-between print:shadow-none print:border-none print:rounded-none print:w-full print:h-screen print:page-break-after-always',
-                  'min-h-[1123px] p-8 sm:p-10' // Standard A4 Portrait Proportions
+                  isLandscape ? 'min-h-[794px] p-6 sm:p-8' : 'min-h-[1123px] p-8 sm:p-10'
                 )}
               >
                 <div>
@@ -1043,7 +1086,7 @@ export function ReportViewerManager() {
                         <div>
                           <span className="text-slate-500">{reportConfig.periodLabel}:</span>{' '}
                           <strong className="text-slate-900 font-mono font-bold whitespace-nowrap">
-                            {formatDateToDDMMYY(reportConfig.asOfDate)}
+                            {reportConfig.asOfDate && (reportConfig.asOfDate.includes('–') || reportConfig.asOfDate.includes(' - ')) ? reportConfig.asOfDate : formatDateToDDMMMYYYY(reportConfig.asOfDate)}
                           </strong>
                         </div>
                         <div>
@@ -1058,9 +1101,9 @@ export function ReportViewerManager() {
                     </div>
                   </header>
 
-                  {/* ── Document Page Data Table ── */}
-                  <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs mb-4">
-                    <table className="w-full text-[11px] border-collapse">
+                  {/* ── Document Page Data Table (Never horizontally scrolls on PDF sheet!) ── */}
+                  <div className="overflow-hidden rounded-lg border border-slate-200 mb-4">
+                    <table className="w-full text-[10px] border-collapse">
                       <thead>
                         <tr className="bg-[#0A1A4A] text-white">
                           {reportConfig.headers.map((h, hIdx) => {
@@ -1069,7 +1112,7 @@ export function ReportViewerManager() {
                               <th
                                 key={hIdx}
                                 className={cn(
-                                  'py-2 px-3 font-bold tracking-wider uppercase text-[10px] whitespace-nowrap',
+                                  'py-1.5 px-2 font-bold tracking-wide uppercase text-[9.5px] leading-tight',
                                   align === 'right' && 'text-right',
                                   align === 'center' && 'text-center',
                                   align === 'left' && 'text-left'
@@ -1089,7 +1132,7 @@ export function ReportViewerManager() {
                               <tr className="bg-slate-50/90 font-bold border-y border-slate-200">
                                 <td
                                   colSpan={reportConfig.headers.length}
-                                  className="py-1.5 px-3 text-[11px] font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap"
+                                  className="py-1.5 px-2 text-[10px] font-bold text-slate-800 uppercase tracking-wide"
                                 >
                                   {group.groupTitle}
                                 </td>
@@ -1118,10 +1161,10 @@ export function ReportViewerManager() {
                                       <td
                                         key={cIdx}
                                         className={cn(
-                                          'py-1.5 px-3 whitespace-nowrap',
-                                          align === 'right' && 'text-right font-mono',
-                                          align === 'center' && 'text-center font-mono',
-                                          align === 'left' && 'text-left',
+                                          'py-1.5 px-2 leading-tight',
+                                          align === 'right' && 'text-right font-mono tabular-nums whitespace-nowrap',
+                                          align === 'center' && 'text-center font-mono whitespace-nowrap',
+                                          align === 'left' && 'text-left break-words',
                                           isInlineSubtotal && cIdx === 0 && 'text-blue-900 font-bold',
                                           numVal !== null && numVal < 0 && 'text-rose-600 font-semibold',
                                           numVal !== null && numVal > 0 && cIdx === row.length - 1 && 'text-emerald-600 font-semibold',
@@ -1145,10 +1188,10 @@ export function ReportViewerManager() {
                                     <td
                                       key={sIdx}
                                       className={cn(
-                                        'py-1.5 px-3 text-slate-900 font-bold whitespace-nowrap',
-                                        align === 'right' && 'text-right font-mono',
-                                        align === 'center' && 'text-center font-mono',
-                                        align === 'left' && 'text-left font-semibold text-slate-800'
+                                        'py-1.5 px-2 text-slate-900 font-bold',
+                                        align === 'right' && 'text-right font-mono tabular-nums whitespace-nowrap',
+                                        align === 'center' && 'text-center font-mono whitespace-nowrap',
+                                        align === 'left' && 'text-left font-semibold text-slate-800 break-words'
                                       )}
                                     >
                                       {cell}
@@ -1169,10 +1212,10 @@ export function ReportViewerManager() {
                                 <td
                                   key={gIdx}
                                   className={cn(
-                                    'py-2 px-3 font-black text-xs whitespace-nowrap',
-                                    align === 'right' && 'text-right font-mono',
-                                    align === 'center' && 'text-center font-mono',
-                                    align === 'left' && 'text-left font-black tracking-wider uppercase'
+                                    'py-2 px-2 font-black text-[10px]',
+                                    align === 'right' && 'text-right font-mono tabular-nums whitespace-nowrap',
+                                    align === 'center' && 'text-center font-mono whitespace-nowrap',
+                                    align === 'left' && 'text-left font-black tracking-wide uppercase break-words'
                                   )}
                                 >
                                   {cell}

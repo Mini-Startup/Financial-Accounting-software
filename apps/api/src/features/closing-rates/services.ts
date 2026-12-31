@@ -164,71 +164,152 @@ export class ClosingRatesService {
     });
   }
 
-  async findAll(params?: string | ClosingRateQueryParams) {
-    const where: Prisma.ClosingRateWhereInput = {
-      isDeleted: false,
-    };
+  async findAll(params?: string | Record<string, any>) {
+    const {
+      parsePaginationQuery,
+      buildPaginatedResponse,
+      parseMultiParam,
+    } = await import('../../utils/pagination');
+    const queryObj: Record<string, any> = typeof params === 'string' ? { search: params } : params || {};
+    const { limit, offset } = parsePaginationQuery(queryObj);
 
-    if (typeof params === 'string') {
-      if (params) {
-        where.OR = [
-          { securityName: { contains: params, mode: 'insensitive' } },
-          { exchange: { code: { contains: params, mode: 'insensitive' } } },
-          { script: { shortName: { contains: params, mode: 'insensitive' } } },
-          { script: { fullName: { contains: params, mode: 'insensitive' } } },
-        ];
-      }
-    } else if (params) {
-      if (params.search) {
-        where.OR = [
-          { securityName: { contains: params.search, mode: 'insensitive' } },
-          { exchange: { code: { contains: params.search, mode: 'insensitive' } } },
-          { script: { shortName: { contains: params.search, mode: 'insensitive' } } },
-          { script: { fullName: { contains: params.search, mode: 'insensitive' } } },
-        ];
-      }
+    const where: Prisma.ClosingRateWhereInput = { isDeleted: false };
+    const andClauses: Prisma.ClosingRateWhereInput[] = [];
 
-      if (params.date) {
-        const d = parseFlexibleDate(params.date);
-        const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0));
-        const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59, 999));
-        where.rateDate = { gte: start, lte: end };
-      } else if (params.fromDate || params.toDate) {
-        const dateRange: { gte?: Date; lte?: Date } = {};
-        if (params.fromDate) {
-          const start = parseFlexibleDate(params.fromDate);
-          start.setUTCHours(0, 0, 0, 0);
-          dateRange.gte = start;
-        }
-        if (params.toDate) {
-          const end = parseFlexibleDate(params.toDate);
-          end.setUTCHours(23, 59, 59, 999);
-          dateRange.lte = end;
-        }
-        where.rateDate = dateRange;
-      }
-
-      if (params.scriptId) {
-        where.scriptId = params.scriptId;
-      }
-
-      if (params.exchangeId) {
-        where.exchangeId = params.exchangeId;
+    if (queryObj.search) {
+      const s = String(queryObj.search).trim();
+      if (s) {
+        andClauses.push({
+          OR: [
+            { securityName: { contains: s, mode: 'insensitive' } },
+            { expiry: { contains: s, mode: 'insensitive' } },
+            { exchange: { code: { contains: s, mode: 'insensitive' } } },
+            { script: { shortName: { contains: s, mode: 'insensitive' } } },
+            { script: { fullName: { contains: s, mode: 'insensitive' } } },
+          ],
+        });
       }
     }
 
-    return prisma.closingRate.findMany({
-      where,
-      orderBy: { rateDate: 'desc' },
-      include: {
-        exchange: true,
-        script: {
-          include: {
-            currency: true,
+    const dates = parseMultiParam(queryObj.dates);
+    if (dates.length > 0) {
+      const dateOr = dates.map((ds) => {
+        const d = parseFlexibleDate(ds);
+        return {
+          rateDate: {
+            gte: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0)),
+            lte: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59, 999)),
           },
+        };
+      });
+      andClauses.push({ OR: dateOr });
+    } else if (queryObj.date) {
+      const d = parseFlexibleDate(String(queryObj.date));
+      where.rateDate = {
+        gte: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0)),
+        lte: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59, 999)),
+      };
+    } else if (queryObj.fromDate || queryObj.toDate) {
+      const dateRange: { gte?: Date; lte?: Date } = {};
+      if (queryObj.fromDate) {
+        const start = parseFlexibleDate(String(queryObj.fromDate));
+        start.setUTCHours(0, 0, 0, 0);
+        dateRange.gte = start;
+      }
+      if (queryObj.toDate) {
+        const end = parseFlexibleDate(String(queryObj.toDate));
+        end.setUTCHours(23, 59, 59, 999);
+        dateRange.lte = end;
+      }
+      where.rateDate = dateRange;
+    }
+
+    const scriptIds = [...parseMultiParam(queryObj.scriptIds), ...parseMultiParam(queryObj.scriptId)];
+    if (scriptIds.length > 0) where.scriptId = { in: scriptIds };
+
+    const exchangeIds = [...parseMultiParam(queryObj.exchangeIds), ...parseMultiParam(queryObj.exchangeId)];
+    if (exchangeIds.length > 0) where.exchangeId = { in: exchangeIds };
+
+    const securityNames = parseMultiParam(queryObj.securityNames);
+    if (securityNames.length > 0) where.securityName = { in: securityNames };
+
+    const expiries = parseMultiParam(queryObj.expiries);
+    if (expiries.length > 0) where.expiry = { in: expiries };
+
+    if (andClauses.length > 0) where.AND = andClauses;
+
+    const groupBy = String(queryObj.groupBy || 'DATE').toUpperCase();
+    const sortKey = String(queryObj.sortKey || '');
+    const sortDir: 'asc' | 'desc' = String(queryObj.sortDir || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
+
+    let orderBy: Prisma.ClosingRateOrderByWithRelationInput[];
+    if (groupBy === 'DATE') {
+      orderBy = [{ rateDate: sortKey === 'rateDate' ? sortDir : 'desc' }, { exchange: { code: 'asc' } }, { script: { shortName: 'asc' } }];
+    } else if (groupBy === 'SCRIPT') {
+      orderBy = [{ script: { shortName: sortKey === 'script.shortName' ? sortDir : 'asc' } }, { rateDate: 'desc' }];
+    } else {
+      switch (sortKey) {
+        case 'exchange.code': orderBy = [{ exchange: { code: sortDir } }, { rateDate: 'desc' }]; break;
+        case 'securityName': orderBy = [{ securityName: sortDir }, { rateDate: 'desc' }]; break;
+        case 'script.shortName': orderBy = [{ script: { shortName: sortDir } }, { rateDate: 'desc' }]; break;
+        case 'expiry': orderBy = [{ expiry: sortDir }, { rateDate: 'desc' }]; break;
+        case 'rate': orderBy = [{ rate: sortDir }, { rateDate: 'desc' }]; break;
+        case 'rateDate':
+        default: orderBy = [{ rateDate: sortDir }, { exchange: { code: 'asc' } }, { script: { shortName: 'asc' } }]; break;
+      }
+    }
+
+    const [rows, total] = await Promise.all([
+      prisma.closingRate.findMany({
+        where,
+        orderBy,
+        take: limit,
+        skip: offset,
+        include: {
+          exchange: true,
+          script: { include: { currency: true } },
         },
+      }),
+      prisma.closingRate.count({ where }),
+    ]);
+
+    return buildPaginatedResponse(rows, total, limit, offset);
+  }
+
+  async getFilterOptions() {
+    const rows = await prisma.closingRate.findMany({
+      where: { isDeleted: false },
+      select: {
+        rateDate: true,
+        securityName: true,
+        expiry: true,
+        exchangeId: true,
+        scriptId: true,
+        exchange: { select: { id: true, code: true, name: true } },
+        script: { select: { id: true, shortName: true, fullName: true } },
       },
     });
+    const dates = new Set<string>();
+    const exchanges = new Map<string, { id: string; code: string; name: string | null }>();
+    const scripts = new Map<string, { id: string; shortName: string; fullName: string }>();
+    const securityNames = new Set<string>();
+    const expiries = new Set<string>();
+
+    for (const r of rows) {
+      if (r.rateDate) dates.add(r.rateDate.toISOString().split('T')[0]);
+      if (r.exchange) exchanges.set(r.exchange.id, r.exchange);
+      if (r.script) scripts.set(r.script.id, r.script);
+      if (r.securityName) securityNames.add(r.securityName);
+      if (r.expiry) expiries.add(r.expiry);
+    }
+
+    return {
+      dates: Array.from(dates).sort().reverse(),
+      exchanges: Array.from(exchanges.values()).sort((a, b) => a.code.localeCompare(b.code)),
+      scripts: Array.from(scripts.values()).sort((a, b) => a.shortName.localeCompare(b.shortName)),
+      securityNames: Array.from(securityNames).sort(),
+      expiries: Array.from(expiries).sort(),
+    };
   }
 
   async findOne(id: string) {

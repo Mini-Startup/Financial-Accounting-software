@@ -128,10 +128,17 @@ export class AccountMastersService {
     });
   }
 
-  async findAll(groupName?: string, search?: string, excludeGroups?: string, directOnly?: boolean) {
-    const where: Prisma.AccountWhereInput = {
-      isDeleted: false,
-    };
+  async findAll(
+    groupName?: string,
+    search?: string,
+    excludeGroups?: string,
+    directOnly?: boolean,
+    query?: Record<string, any>
+  ) {
+    const { parsePaginationQuery, buildPaginatedResponse, parseMultiParam } = await import('../../utils/pagination');
+    const q = query || {};
+    const { limit, offset } = parsePaginationQuery(q);
+    const where: Prisma.AccountWhereInput = { isDeleted: false };
 
     if (groupName) {
       const lower = groupName.trim().toLowerCase();
@@ -141,49 +148,98 @@ export class AccountMastersService {
           where: { name: { equals: groupName.trim(), mode: 'insensitive' } },
           select: { id: true },
         });
-        if (grp) {
-          gId = grp.id;
-          groupCache.set(lower, gId);
-        } else {
-          groupCache.set(lower, -1);
-          gId = -1;
-        }
+        gId = grp ? grp.id : -1;
+        groupCache.set(lower, gId);
       }
-      if (gId > 0) {
-        where.groupId = gId;
-      } else {
-        where.groupId = -1;
-      }
+      where.groupId = gId > 0 ? gId : -1;
     }
+
+    const groupIds = parseMultiParam(q.groupIds).map((x) => parseInt(x, 10)).filter((n) => !isNaN(n));
+    if (groupIds.length > 0) where.groupId = { in: groupIds };
 
     if (excludeGroups) {
       const excludedList = excludeGroups.split(',').map((g) => g.trim());
+      where.group = { name: { notIn: excludedList, mode: 'insensitive' } };
+    }
+
+    const isActiveVals = parseMultiParam(q.isActive).map((s) => s.toLowerCase());
+    if (isActiveVals.length === 1) {
+      if (isActiveVals[0] === 'true') where.isActive = true;
+      else if (isActiveVals[0] === 'false') where.isActive = false;
+    }
+
+    if (search) {
+      const s = search.trim();
+      where.OR = [
+        { code: { contains: s, mode: 'insensitive' } },
+        { name: { contains: s, mode: 'insensitive' } },
+        { email: { contains: s, mode: 'insensitive' } },
+        { mobileNumber: { contains: s, mode: 'insensitive' } },
+        { officeNumber: { contains: s, mode: 'insensitive' } },
+        { contactPersonName: { contains: s, mode: 'insensitive' } },
+        { bankName: { contains: s, mode: 'insensitive' } },
+      ];
+    }
+
+    if (directOnly) where.isDirectClient = true;
+
+    const sortKey = String(q.sortKey || 'name');
+    const sortDir: 'asc' | 'desc' = String(q.sortDir || 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc';
+    let orderBy: Prisma.AccountOrderByWithRelationInput[] = [{ name: sortDir }];
+    switch (sortKey) {
+      case 'code': orderBy = [{ code: sortDir }]; break;
+      case 'openingBalance': orderBy = [{ openingBalance: sortDir }]; break;
+      case 'group.name': orderBy = [{ group: { name: sortDir } }, { name: 'asc' }]; break;
+      case 'isActive': orderBy = [{ isActive: sortDir }, { name: 'asc' }]; break;
+      case 'createdAt': orderBy = [{ createdAt: sortDir }]; break;
+      default: orderBy = [{ name: sortDir }]; break;
+    }
+
+    const [rows, total, agg] = await Promise.all([
+      prisma.account.findMany({
+        where,
+        orderBy,
+        take: limit,
+        skip: offset,
+        include: { group: true },
+      }),
+      prisma.account.count({ where }),
+      prisma.account.aggregate({ where, _sum: { openingBalance: true } }),
+    ]);
+
+    return buildPaginatedResponse(rows, total, limit, offset, {
+      totalOpeningBalance: agg._sum.openingBalance ?? 0,
+    });
+  }
+
+  async getOptions(params?: { group?: string; excludeGroups?: string }) {
+    const where: Prisma.AccountWhereInput = { isDeleted: false };
+    if (params?.group) {
+      where.group = { name: { equals: params.group.trim(), mode: 'insensitive' } };
+    } else if (params?.excludeGroups) {
       where.group = {
         name: {
-          notIn: excludedList,
+          notIn: params.excludeGroups.split(',').map((g) => g.trim()),
           mode: 'insensitive',
         },
       };
     }
-
-    if (search) {
-      where.name = {
-        contains: search,
-        mode: 'insensitive',
-      };
-    }
-
-    if (directOnly) {
-      where.isDirectClient = true;
-    }
-
-    return prisma.account.findMany({
+    const rows = await prisma.account.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        group: true,
+      orderBy: [{ name: 'asc' }],
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        groupId: true,
+        isActive: true,
+        group: { select: { id: true, name: true } },
       },
     });
+    return {
+      data: rows,
+      meta: { total: rows.length, limit: rows.length, offset: 0, hasMore: false },
+    };
   }
 
   async findOne(id: string) {

@@ -56,7 +56,10 @@ export class ExpiryDatesService {
     return this.upsertExpiry(data.date, data.normalizedDate ? new Date(data.normalizedDate) : undefined);
   }
 
-  async findAll(filter?: ExpiryDateFilter) {
+  async findAll(filter?: ExpiryDateFilter & Record<string, any>) {
+    const { parsePaginationQuery, buildPaginatedResponse } = await import('../../utils/pagination');
+    const q = filter || {};
+    const { limit, offset } = parsePaginationQuery(q);
     const where: Prisma.ExpiryDateWhereInput = {};
 
     if (!filter?.includeDeleted) {
@@ -66,16 +69,25 @@ export class ExpiryDatesService {
     if (filter?.minDate) {
       const minDateObj = new Date(filter.minDate);
       if (!isNaN(minDateObj.getTime())) {
-        where.normalizedDate = {
-          gte: minDateObj,
-        };
+        where.normalizedDate = { gte: minDateObj };
       }
     }
 
-    return prisma.expiryDate.findMany({
-      where,
-      orderBy: { normalizedDate: 'asc' },
-    });
+    if (q.search) {
+      const s = String(q.search).trim();
+      where.date = { contains: s, mode: 'insensitive' };
+    }
+
+    const sortDir: 'asc' | 'desc' = String(q.sortDir || 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc';
+    const orderBy: Prisma.ExpiryDateOrderByWithRelationInput =
+      String(q.sortKey || '') === 'date' ? { date: sortDir } : { normalizedDate: sortDir };
+
+    const [rows, total] = await Promise.all([
+      prisma.expiryDate.findMany({ where, orderBy, take: limit, skip: offset }),
+      prisma.expiryDate.count({ where }),
+    ]);
+
+    return buildPaginatedResponse(rows, total, limit, offset);
   }
 
   async findOne(id: string) {

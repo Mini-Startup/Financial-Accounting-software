@@ -63,3 +63,38 @@ export async function safeServerFetch<T = any>(endpoint: string, fallback: T = [
     return fallback;
   }
 }
+
+/**
+ * Fetches a unified `{ data, meta, summary? }` endpoint and returns `.data` array.
+ */
+export async function safeServerFetchList<T = any>(endpoint: string): Promise<T[]> {
+  const payload = await safeServerFetch<any>(endpoint, null);
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload as T[];
+  return Array.isArray(payload.data) ? (payload.data as T[]) : [];
+}
+
+/**
+ * Fetches a unified `{ data, meta, summary? }` endpoint and preserves the full envelope.
+ */
+export async function safeServerFetchPaginated<T = any, S = Record<string, unknown>>(
+  endpoint: string,
+  fallbackLimit: number = 100
+): Promise<{ data: T[]; meta: { total: number; limit: number; offset: number; hasMore: boolean; [k: string]: unknown }; summary?: S }> {
+  const payload = await safeServerFetch<any>(endpoint, null);
+  if (!payload) {
+    return { data: [], meta: { total: 0, limit: fallbackLimit, offset: 0, hasMore: false } };
+  }
+  if (Array.isArray(payload)) {
+    return {
+      data: payload as T[],
+      meta: { total: payload.length, limit: fallbackLimit, offset: 0, hasMore: false },
+    };
+  }
+  const rows = Array.isArray(payload.data) ? (payload.data as T[]) : [];
+  return {
+    data: rows,
+    meta: payload.meta || { total: rows.length, limit: fallbackLimit, offset: 0, hasMore: false },
+    summary: payload.summary,
+  };
+}

@@ -52,26 +52,78 @@ export class ScriptsService {
     });
   }
 
-  async findAll(search?: string) {
-    const where: Prisma.ScriptWhereInput = {
-      isDeleted: false,
-    };
+  async findAll(search?: string, query?: Record<string, any>) {
+    const { parsePaginationQuery, buildPaginatedResponse, parseMultiParam } = await import('../../utils/pagination');
+    const q = query || {};
+    const { limit, offset } = parsePaginationQuery(q);
+    const where: Prisma.ScriptWhereInput = { isDeleted: false };
 
     if (search) {
-      where.fullName = {
-        contains: search,
-        mode: 'insensitive',
-      };
+      const s = search.trim();
+      where.OR = [
+        { shortName: { contains: s, mode: 'insensitive' } },
+        { fullName: { contains: s, mode: 'insensitive' } },
+        { exchange: { code: { contains: s, mode: 'insensitive' } } },
+        { currency: { code: { contains: s, mode: 'insensitive' } } },
+      ];
     }
 
-    return prisma.script.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        exchange: true,
-        currency: true,
+    const exchangeIds = parseMultiParam(q.exchangeIds);
+    if (exchangeIds.length > 0) where.exchangeId = { in: exchangeIds };
+
+    const currencyIds = parseMultiParam(q.currencyIds);
+    if (currencyIds.length > 0) where.currencyId = { in: currencyIds };
+
+    const sortKey = String(q.sortKey || 'shortName');
+    const sortDir: 'asc' | 'desc' = String(q.sortDir || 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc';
+    let orderBy: Prisma.ScriptOrderByWithRelationInput[] = [{ shortName: sortDir }];
+    switch (sortKey) {
+      case 'fullName': orderBy = [{ fullName: sortDir }]; break;
+      case 'lotSize':
+      case 'marketLot': orderBy = [{ lotSize: sortDir }]; break;
+      case 'exchange.code': orderBy = [{ exchange: { code: sortDir } }, { shortName: 'asc' }]; break;
+      case 'currency.code': orderBy = [{ currency: { code: sortDir } }, { shortName: 'asc' }]; break;
+      case 'createdAt': orderBy = [{ createdAt: sortDir }]; break;
+      default: orderBy = [{ shortName: sortDir }]; break;
+    }
+
+    const [rows, total, agg] = await Promise.all([
+      prisma.script.findMany({
+        where,
+        orderBy,
+        take: limit,
+        skip: offset,
+        include: { exchange: true, currency: true },
+      }),
+      prisma.script.count({ where }),
+      prisma.script.aggregate({ where, _sum: { lotSize: true } }),
+    ]);
+
+    return buildPaginatedResponse(rows, total, limit, offset, {
+      totalMarketLot: agg._sum?.lotSize ?? 0,
+    });
+  }
+
+  async getOptions() {
+    const rows = await prisma.script.findMany({
+      where: { isDeleted: false },
+      orderBy: [{ shortName: 'asc' }],
+      select: {
+        id: true,
+        shortName: true,
+        fullName: true,
+        lotSize: true,
+        exchangeId: true,
+        currencyId: true,
+        isActive: true,
+        exchange: { select: { id: true, code: true } },
+        currency: { select: { id: true, code: true, symbol: true } },
       },
     });
+    return {
+      data: rows,
+      meta: { total: rows.length, limit: rows.length, offset: 0, hasMore: false },
+    };
   }
 
   async findOne(id: string) {

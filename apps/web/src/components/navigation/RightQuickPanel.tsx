@@ -242,17 +242,17 @@ export function RightQuickPanel() {
     if (loadedRefs.current.has(key)) return;
     loadedRefs.current.add(key);
     const endpointMap = {
-      exchanges: '/exchanges',
-      currencies: '/currencies',
-      scripts: '/scripts',
-      accounts: '/account-masters',
+      exchanges: '/exchanges?limit=500',
+      currencies: '/currencies?limit=500',
+      scripts: '/scripts/options',
+      accounts: '/account-masters/options',
       groups: '/groups',
     };
     try {
       const res = await apiFetch(endpointMap[key]);
       if (!res.ok) return;
       const data = await res.json();
-      const arr = Array.isArray(data) ? data : [];
+      const arr = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
       if (key === 'exchanges') setRefExchanges(arr);
       if (key === 'currencies') setRefCurrencies(arr);
       if (key === 'scripts') setRefScripts(arr);
@@ -285,7 +285,7 @@ export function RightQuickPanel() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!controller.signal.aborted) {
-          setItems(Array.isArray(data) ? data : []);
+          setItems(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : []);
         }
       })
       .catch((err: any) => {

@@ -1,11 +1,5 @@
-import { StatCardsSkeleton, TableSkeleton, PageHeaderSkeleton } from '@/components/ui/Skeleton';
+import { ReportAccordionSkeleton } from '@/components/ui/Skeleton';
 
 export default function NetPositionLoading() {
-  return (
-    <div className="p-4 sm:p-6 space-y-6 animate-in fade-in duration-150">
-      <PageHeaderSkeleton titleWidth="w-56" />
-      <StatCardsSkeleton count={3} />
-      <TableSkeleton columns={7} rows={8} />
-    </div>
-  );
+  return <ReportAccordionSkeleton groups={6} kpiCount={4} />;
 }

@@ -63,9 +63,10 @@ export function AccountMasterFormModal({
     if (!initialAccounts || initialAccounts.length === 0) {
       const fetchAccounts = async () => {
         try {
-          const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/account-masters`);
+          const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/account-masters/options`);
           if (res.ok) {
-            const data = await res.json();
+            const payload = await res.json();
+            const data = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
             setExistingAccounts(data);
           }
         } catch (err) {

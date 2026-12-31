@@ -5,6 +5,9 @@ import { notify as toast } from '@/utils/toastNotify';
 import { ExchangeFormModal } from './ExchangeFormModal';
 import { ExchangeDeleteModal } from './ExchangeDeleteModal';
 import { TableToolbar } from '@/components/ui/TableToolbar';
+import { TableFilterOverlay, useFilterFeedback } from '@/components/ui/TableFilterOverlay';
+import { TableColumnHeader } from '@/components/ui/TableColumnHeader';
+import { TableFooterBar } from '@/components/ui/TableFooterBar';
 import { RowContextMenu, type RowContextMenuState } from '@/components/ui/RowContextMenu';
 import { FindAndReplace } from '@/components/ui/FindAndReplace';
 import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
@@ -46,6 +49,7 @@ export function ExchangeDataTable({ exchanges: initialExchanges, actionSlot }: {
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const isFiltering = useFilterFeedback([searchQuery, searchColumn, advancedConditions]);
 
   useEffect(() => {
     syncWithServer(initialExchanges);
@@ -150,35 +154,34 @@ export function ExchangeDataTable({ exchanges: initialExchanges, actionSlot }: {
         />
       )} */}
 
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+      <div className="fin-table-scroll relative">
+        <TableFilterOverlay visible={isFiltering} label="Filtering exchanges…" />
         <table className="data-table data-table-dense w-full text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs select-none">
             <tr className="whitespace-nowrap">
               <th
                 onClick={() => handleSort('code')}
-                className="cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px]"
+                className="group cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4"
               >
-                <div className="flex items-center gap-1.5">
-                  <span>Exchange Code</span>
-                  {sortKey === 'code' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
-                  ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                  )}
-                </div>
+                <TableColumnHeader
+                  label="Exchange Code"
+                  sortKey="code"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                  onSort={handleSort}
+                />
               </th>
               <th
                 onClick={() => handleSort('name')}
-                className="cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4 font-bold uppercase tracking-wider text-slate-600 text-[11px]"
+                className="group cursor-pointer hover:bg-slate-100 select-none py-2.5 px-4"
               >
-                <div className="flex items-center gap-1.5">
-                  <span>Exchange Full Name</span>
-                  {sortKey === 'name' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
-                  ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                  )}
-                </div>
+                <TableColumnHeader
+                  label="Exchange Full Name"
+                  sortKey="name"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                  onSort={handleSort}
+                />
               </th>
             </tr>
           </thead>
@@ -216,11 +219,16 @@ export function ExchangeDataTable({ exchanges: initialExchanges, actionSlot }: {
         </table>
       </div>
       {/* Unified Bottom-Pinned Footer */}
-      <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-        <span className="font-semibold text-slate-700">
-          Total Records: {sortedExchanges.length} <span className="font-normal text-slate-500">(Page {currentPage} of {Math.max(1, Math.ceil(sortedExchanges.length / pageSize))})</span>
-        </span>
-      </div>
+      <TableFooterBar
+        left={
+          <span>
+            <span className="font-semibold text-slate-700">Total Records: {sortedExchanges.length}</span>{' '}
+            <span className="font-normal text-slate-500">
+              (Page {currentPage} of {Math.max(1, Math.ceil(sortedExchanges.length / pageSize))})
+            </span>
+          </span>
+        }
+      />
     </div>
 
     <RowContextMenu

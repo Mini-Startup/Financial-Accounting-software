@@ -242,8 +242,8 @@ export function NetPositionTable({
                 <div className="bg-white">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50/90 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200 whitespace-nowrap">
+                      <thead className="sticky top-0 z-10 bg-slate-50">
+                        <tr className="bg-slate-50 text-slate-600 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200 whitespace-nowrap">
                           <th className="py-2.5 px-4">
                             {group.category === 'SCRIPT' ? 'Client / Broker Name' : 'Script Name'}
                           </th>

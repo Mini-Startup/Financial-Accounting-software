@@ -10,7 +10,11 @@ import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { useTopBar } from '@/context/TopBarContext';
 import { UniversalTooltip } from '@/components/ui/UniversalTooltip';
 import { TableToolbar } from '@/components/ui/TableToolbar';
+import { TableFilterOverlay, useFilterFeedback } from '@/components/ui/TableFilterOverlay';
+import { TableColumnHeader } from '@/components/ui/TableColumnHeader';
+import { TableFooterBar } from '@/components/ui/TableFooterBar';
 import { RowContextMenu, type RowContextMenuState } from '@/components/ui/RowContextMenu';
+import { apiFetch } from '@/utils/apiClient';
 import type { AdvancedCondition } from '@/utils/tableFilter';
 
 export interface ExpiryDateRecord {
@@ -101,6 +105,11 @@ export function ExpiryDatePageManager({
   const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [sortKey, setSortKey] = useState<string | null>('date');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [selectedMonths, setSelectedMonths] = useState<string[]>([]);
+  const [selectedTimelineTypes, setSelectedTimelineTypes] = useState<string[]>([]);
+  const isFiltering = useFilterFeedback([searchQuery, searchColumn, advancedConditions, selectedMonths, selectedTimelineTypes]);
   const [isAdding, setIsAdding] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newDate, setNewDate] = useState('');
@@ -117,6 +126,35 @@ export function ExpiryDatePageManager({
     setTopBar({ title: 'Expiry Dates' });
     return () => resetTopBar();
   }, [setTopBar, resetTopBar]);
+
+  const handleSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  };
+
+  const monthFilterOptions = useMemo(() => {
+    const months = new Set<string>();
+    expiries.forEach((e) => {
+      const details = getExpiryCalendarDetails(e.normalizedDate || e.date);
+      if (details.contractMonth && details.contractMonth !== '—') {
+        months.add(details.contractMonth);
+      }
+    });
+    return Array.from(months).map((m) => ({ value: m, label: m }));
+  }, [expiries]);
+
+  const timelineFilterOptions = useMemo(
+    () => [
+      { value: 'upcoming', label: 'Upcoming' },
+      { value: 'today', label: 'Expires Today' },
+      { value: 'matured', label: 'Matured' },
+    ],
+    []
+  );
 
   // Filtered & Sorted list
   const filteredExpiries = useMemo(() => {
@@ -139,12 +177,37 @@ export function ExpiryDatePageManager({
       });
     }
 
+    if (selectedMonths.length > 0) {
+      list = list.filter((e) => {
+        const details = getExpiryCalendarDetails(e.normalizedDate || e.date);
+        return selectedMonths.includes(details.contractMonth);
+      });
+    }
+
+    if (selectedTimelineTypes.length > 0) {
+      list = list.filter((e) => {
+        const details = getExpiryCalendarDetails(e.normalizedDate || e.date);
+        return selectedTimelineTypes.includes(details.timelineType);
+      });
+    }
+
+    const mult = sortDir === 'desc' ? -1 : 1;
     return list.sort((a, b) => {
+      if (sortKey === 'dayOfWeek') {
+        const da = getExpiryCalendarDetails(a.normalizedDate || a.date).dayOfWeek;
+        const db = getExpiryCalendarDetails(b.normalizedDate || b.date).dayOfWeek;
+        return da.localeCompare(db) * mult;
+      }
+      if (sortKey === 'contractMonth') {
+        const ma = getExpiryCalendarDetails(a.normalizedDate || a.date).contractMonth;
+        const mb = getExpiryCalendarDetails(b.normalizedDate || b.date).contractMonth;
+        return ma.localeCompare(mb) * mult;
+      }
       const timeA = new Date(a.normalizedDate || a.date).getTime() || 0;
       const timeB = new Date(b.normalizedDate || b.date).getTime() || 0;
-      return timeA - timeB;
+      return (timeA - timeB) * mult;
     });
-  }, [expiries, searchQuery, searchColumn]);
+  }, [expiries, searchQuery, searchColumn, selectedMonths, selectedTimelineTypes, sortKey, sortDir]);
 
   const paginatedExpiries = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -158,7 +221,7 @@ export function ExpiryDatePageManager({
     setIsDeleting(true);
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/expiry-dates/${target.id}`, {
+      const res = await apiFetch(`/expiry-dates/${target.id}`, {
         method: 'DELETE',
       });
       if (!res.ok) {
@@ -196,7 +259,7 @@ export function ExpiryDatePageManager({
 
     setIsSubmitting(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/expiry-dates`, {
+      const res = await apiFetch('/expiry-dates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -268,14 +331,70 @@ export function ExpiryDatePageManager({
       />
 
       {/* Unified Table View */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+      <div className="fin-table-scroll relative">
+        <TableFilterOverlay visible={isFiltering} label="Filtering expiry dates…" />
         <table className="data-table w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-slate-50/90 border-b border-slate-200/80 select-none">
+          <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 select-none">
             <tr className="whitespace-nowrap">
-              <th className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Expiry Date</th>
-              <th className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Day of Week</th>
-              <th className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Contract Month</th>
-              <th className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Timeline</th>
+              <th
+                onClick={() => handleSort('date')}
+                className="group cursor-pointer hover:bg-slate-100 px-4 py-3"
+              >
+                <TableColumnHeader
+                  label="Expiry Date"
+                  sortKey="date"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                />
+              </th>
+              <th
+                onClick={() => handleSort('dayOfWeek')}
+                className="group cursor-pointer hover:bg-slate-100 px-4 py-3"
+              >
+                <TableColumnHeader
+                  label="Day of Week"
+                  sortKey="dayOfWeek"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                />
+              </th>
+              <th
+                onClick={() => handleSort('contractMonth')}
+                className="group cursor-pointer hover:bg-slate-100 px-4 py-3"
+              >
+                <TableColumnHeader
+                  label="Contract Month"
+                  sortKey="contractMonth"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                  filter={{
+                    label: 'Contract Month',
+                    options: monthFilterOptions,
+                    selected: selectedMonths,
+                    onChange: (next) => {
+                      setSelectedMonths(next);
+                      setCurrentPage(1);
+                    },
+                  }}
+                />
+              </th>
+              <th className="group px-4 py-3">
+                <TableColumnHeader
+                  label="Timeline"
+                  filter={{
+                    label: 'Timeline',
+                    options: timelineFilterOptions,
+                    selected: selectedTimelineTypes,
+                    onChange: (next) => {
+                      setSelectedTimelineTypes(next);
+                      setCurrentPage(1);
+                    },
+                  }}
+                />
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white font-sans">
@@ -333,11 +452,16 @@ export function ExpiryDatePageManager({
         </table>
       </div>
       {/* Unified Bottom-Pinned Footer */}
-      <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-        <span className="font-semibold text-slate-700">
-          Total Records: {filteredExpiries.length} <span className="font-normal text-slate-500">(Visible: {paginatedExpiries.length})</span>
-        </span>
-      </div>
+      <TableFooterBar
+        left={
+          <span>
+            <span className="font-semibold text-slate-700">Total Records: {filteredExpiries.length}</span>{' '}
+            <span className="font-normal text-slate-500">
+              (Visible: {paginatedExpiries.length})
+            </span>
+          </span>
+        }
+      />
 
       <RowContextMenu
         state={contextMenu}

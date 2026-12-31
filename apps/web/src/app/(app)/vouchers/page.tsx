@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { VoucherForm } from '@/components/vouchers/VoucherForm';
-import { safeServerFetch } from '@/utils/serverApi';
+import { safeServerFetch, safeServerFetchList } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Vouchers & Journals | FinTrack',
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function VouchersPage() {
   const [accounts, vouchers] = await Promise.all([
-    safeServerFetch('/account-masters', []),
+    safeServerFetchList('/account-masters/options'),
     safeServerFetch('/vouchers', []),
   ]);
 

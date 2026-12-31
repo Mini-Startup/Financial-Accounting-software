@@ -11,13 +11,31 @@ export class ExchangesService {
     });
   }
 
-  async findAll() {
-    return prisma.exchange.findMany({
-      where: {
-        isDeleted: false,
-      },
-      orderBy: { code: 'asc' },
-    });
+  async findAll(query?: Record<string, any>) {
+    const { parsePaginationQuery, buildPaginatedResponse } = await import('../../utils/pagination');
+    const q = query || {};
+    const { limit, offset } = parsePaginationQuery(q);
+    const where: Prisma.ExchangeWhereInput = { isDeleted: false };
+
+    if (q.search) {
+      const s = String(q.search).trim();
+      where.OR = [
+        { code: { contains: s, mode: 'insensitive' } },
+        { name: { contains: s, mode: 'insensitive' } },
+      ];
+    }
+
+    const sortKey = String(q.sortKey || 'code');
+    const sortDir: 'asc' | 'desc' = String(q.sortDir || 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc';
+    const orderBy: Prisma.ExchangeOrderByWithRelationInput =
+      sortKey === 'name' ? { name: sortDir } : { code: sortDir };
+
+    const [rows, total] = await Promise.all([
+      prisma.exchange.findMany({ where, orderBy, take: limit, skip: offset }),
+      prisma.exchange.count({ where }),
+    ]);
+
+    return buildPaginatedResponse(rows, total, limit, offset);
   }
 
   async findOne(id: string) {

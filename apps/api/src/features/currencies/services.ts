@@ -12,13 +12,32 @@ export class CurrenciesService {
     });
   }
 
-  async findAll() {
-    return prisma.currency.findMany({
-      where: {
-        isDeleted: false,
-      },
-      orderBy: { code: 'asc' },
-    });
+  async findAll(query?: Record<string, any>) {
+    const { parsePaginationQuery, buildPaginatedResponse } = await import('../../utils/pagination');
+    const q = query || {};
+    const { limit, offset } = parsePaginationQuery(q);
+    const where: Prisma.CurrencyWhereInput = { isDeleted: false };
+
+    if (q.search) {
+      const s = String(q.search).trim();
+      where.OR = [
+        { code: { contains: s, mode: 'insensitive' } },
+        { name: { contains: s, mode: 'insensitive' } },
+        { symbol: { contains: s, mode: 'insensitive' } },
+      ];
+    }
+
+    const sortKey = String(q.sortKey || 'code');
+    const sortDir: 'asc' | 'desc' = String(q.sortDir || 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc';
+    const orderBy: Prisma.CurrencyOrderByWithRelationInput =
+      sortKey === 'name' ? { name: sortDir } : sortKey === 'symbol' ? { symbol: sortDir } : { code: sortDir };
+
+    const [rows, total] = await Promise.all([
+      prisma.currency.findMany({ where, orderBy, take: limit, skip: offset }),
+      prisma.currency.count({ where }),
+    ]);
+
+    return buildPaginatedResponse(rows, total, limit, offset);
   }
 
   async findOne(id: string) {

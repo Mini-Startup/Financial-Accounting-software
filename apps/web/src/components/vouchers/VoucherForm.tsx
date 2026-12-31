@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { notify as toast } from '@/utils/toastNotify';
 import { Trash2, AlertCircle, CheckCircle, Scale, FileText, Plus, Sparkles, Loader2 } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { apiFetch } from '@/utils/apiClient';
+import { useTopBar } from '@/context/TopBarContext';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
@@ -53,6 +55,12 @@ export function VoucherForm({
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [remarks, setRemarks] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const { setTopBar, resetTopBar } = useTopBar();
+  useEffect(() => {
+    setTopBar({ title: 'Voucher Entry' });
+    return () => resetTopBar();
+  }, [setTopBar, resetTopBar]);
 
   // Dynamic lines state (default to 2 rows)
   const [lines, setLines] = useState<VoucherLineItem[]>([
@@ -192,7 +200,7 @@ export function VoucherForm({
 
     setSaving(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/vouchers`, {
+      const res = await apiFetch('/vouchers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -232,7 +240,7 @@ export function VoucherForm({
     if (!deleteTargetId) return;
     setIsDeleting(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/vouchers/${deleteTargetId}`, {
+      const res = await apiFetch(`/vouchers/${deleteTargetId}`, {
         method: 'DELETE',
       });
       if (res.ok) {

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { AccountMasterPageManager } from '@/components/account-master/AccountMasterPageManager';
-import { safeServerFetch } from '@/utils/serverApi';
+import { safeServerFetch, safeServerFetchList } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Account Master | FinTrack',
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function AccountMasterPage() {
   const [accounts, groups] = await Promise.all([
-    safeServerFetch('/account-masters?excludeGroups=Sundry%20Debtors,Sundry%20Creditors', []),
+    safeServerFetchList('/account-masters?excludeGroups=Sundry%20Debtors,Sundry%20Creditors&limit=500'),
     safeServerFetch('/groups', []),
   ]);
 

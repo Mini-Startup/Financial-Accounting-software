@@ -1,18 +1,20 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { TradeFormModal } from './TradeFormModal';
 import { TradeImportModal } from './TradeImportModal';
 import { UniversalPageDropzone } from '../ui/UniversalPageDropzone';
 import { TableToolbar } from '../ui/TableToolbar';
+import { TableFilterOverlay } from '../ui/TableFilterOverlay';
 import { ColumnFilterPopover } from '../ui/ColumnFilterPopover';
+import { TableColumnHeader } from '../ui/TableColumnHeader';
+import { TableFooterBar } from '../ui/TableFooterBar';
 import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { LoadingOverlay } from '../ui/LoadingOverlay';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
-import { UniversalDatePicker } from '../ui/UniversalDatePicker';
 import { UniversalDateRangePicker } from '../ui/UniversalDateRangePicker';
 import { UniversalTooltip } from '../ui/UniversalTooltip';
 import { apiFetch } from '@/utils/apiClient';
@@ -20,18 +22,24 @@ import { useTopBar } from '@/context/TopBarContext';
 import { FindAndReplace, type FindReplaceMatchState } from '../ui/FindAndReplace';
 import {
   sortRecords,
-  filterRecordsWithAdvanced,
   replaceValueInRecords,
   type SortDirection,
   type AdvancedCondition,
 } from '@/utils/tableFilter';
-import { Trash2, Plus, UploadCloud, Pencil, Lock, ChevronUp, ChevronDown, ChevronsUpDown, X, Calculator, RefreshCw } from 'lucide-react';
+import { Trash2, Plus, UploadCloud, Download, X, Calculator, RefreshCw } from 'lucide-react';
 import { notify } from '@/utils/toastNotify';
 import { cn } from '@/utils/cn';
-import { formatDateToDDMMYY, formatDateToDDMMMYYYY, formatDateForInput } from '@/utils/dateUtils';
+import {
+  formatDateToDDMMMYYYY,
+  formatDateForInput,
+  formatSettlementLabel,
+  formatShortSettlementCode,
+  formatDateRangeDDMMMYYYY,
+} from '@/utils/dateUtils';
 import { formatCurrencySymbol } from '@/utils/currency';
-import { useOptimisticEntityList } from '@/hooks/useOptimisticEntityList';
-import { formatExpiryToDDMMMYY } from '@/utils/securityName';
+import { useInfiniteTableData } from '@/hooks/useInfiniteTableData';
+import { exportTableToExcel, type ExcelColumnSpec } from '@/lib/excel/tableExcelExport';
+import type { PaginationMeta, TradeSummaryStats } from '@/types/api';
 import type { ColumnDefinition } from '../ui/ColumnSettingsPopover';
 
 type DateFilterMode = 'ALL' | 'DATE' | 'MONTH' | 'RANGE';
@@ -67,13 +75,13 @@ const TRADE_COLUMNS: ColumnDefinition[] = [
   { key: 'transactionType', label: 'Side / Type', isDefault: true, required: true },
   { key: 'quantity', label: 'Quantity', isDefault: true, required: true },
   { key: 'client', label: 'Client & Rate', isDefault: true, required: true },
-  { key: 'broker', label: 'Broker & Rate', isDefault: true, required: true },
-  { key: 'price', label: 'Market Rate', isDefault: true },
+  { key: 'broker', label: 'Broker', isDefault: true, required: true },
+  { key: 'brokerBrokerage', label: 'Broker Brk', isDefault: true },
+  { key: 'rate', label: 'Market Rate', isDefault: true },
   { key: 'exchange.code', label: 'Exchange', isDefault: false },
   { key: 'clientRate', label: 'Client Rate', isDefault: false },
   { key: 'brokerRate', label: 'Broker Rate', isDefault: false },
   { key: 'clientBrokerage', label: 'Client Brk', isDefault: false },
-  { key: 'brokerBrokerage', label: 'Broker Brk', isDefault: false },
   { key: 'tradeType', label: 'Trade Type', isDefault: false },
 ];
 
@@ -85,7 +93,8 @@ const DEFAULT_VISIBLE_COLUMNS = [
   'quantity',
   'client',
   'broker',
-  'price',
+  'brokerBrokerage',
+  'rate',
 ];
 
 export function TradesPageManager({
@@ -93,6 +102,8 @@ export function TradesPageManager({
   accounts,
   scripts,
   initialTrades,
+  initialMeta,
+  initialSummary,
   settlements = [],
   initialExpiries = [],
 }: {
@@ -100,6 +111,8 @@ export function TradesPageManager({
   accounts: any[];
   scripts: any[];
   initialTrades: any[];
+  initialMeta?: PaginationMeta;
+  initialSummary?: TradeSummaryStats;
   settlements?: any[];
   initialExpiries?: any[];
 }) {
@@ -153,18 +166,12 @@ export function TradesPageManager({
     return () => window.removeEventListener('fintrack-open-add-trade', handleOpenAdd);
   }, []);
 
-  const {
-    items: trades,
-    setItems: setTrades,
-    addEntity,
-    updateEntity,
-    removeEntity,
-    syncWithServer,
-  } = useOptimisticEntityList<any>(initialTrades);
-
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [visibleColumns, setVisibleColumns] = useState<string[]>(DEFAULT_VISIBLE_COLUMNS);
   const [expiryList, setExpiryList] = useState<any[]>(initialExpiries || []);
   const [expiryFilter, setExpiryFilter] = useState<string[]>([]);
+  const [sourceFilter, setSourceFilter] = useState<string[]>([]);
+  const [isExporting, setIsExporting] = useState(false);
 
   // Primary business filters (multi-select arrays; empty = All)
   const [settlementFilter, setSettlementFilter] = useState<string>('OPEN');
@@ -213,33 +220,109 @@ export function TradesPageManager({
   const isOpenTrade = (t: any) =>
     !t.settlementId && !(t.source === 'SYSTEM' && t.tradeType === 'SETTLEMENT');
 
-  // Date filter state: defaults from earliest open trade to latest open trade in data
-  const [fromDate, setFromDate] = useState<string>(() => {
-    const openTrades = (initialTrades || []).filter((t: any) => isOpenTrade(t) && t.tradeDate);
-    if (openTrades.length === 0) return '';
-    return openTrades.reduce((min: string, t: any) => {
-      const parts = parseTradeDateString(t.tradeDate);
-      if (!parts) return min;
-      return !min || parts.yyyyMmDd < min ? parts.yyyyMmDd : min;
-    }, '');
-  });
-  const [toDate, setToDate] = useState<string>(() => {
-    const openTrades = (initialTrades || []).filter((t: any) => isOpenTrade(t) && t.tradeDate);
-    if (openTrades.length === 0) return '';
-    return openTrades.reduce((max: string, t: any) => {
-      const parts = parseTradeDateString(t.tradeDate);
-      if (!parts) return max;
-      return !max || parts.yyyyMmDd > max ? parts.yyyyMmDd : max;
-    }, '');
-  });
+  // Default date filters unbounded under server pagination so older open trades are never hidden
+  const [fromDate, setFromDate] = useState<string>('');
+  const [toDate, setToDate] = useState<string>('');
 
-  // Sorting & Pagination
+  // Sorting & Pagination (-1 = All with dynamic infinite scroll, 100 rows per fetch)
   const [sortKey, setSortKey] = useState<string | null>('tradeDate');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize, setPageSize] = useState<number>(-1);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const isInfiniteMode = pageSize === -1;
+
+  // Map exchange codes selected in UI to IDs for backend query
+  const exchangeIdsForApi = useMemo(() => {
+    if (exchangeFilter.length === 0) return [];
+    const codeSet = new Set(exchangeFilter.map((c) => c.toUpperCase()));
+    return (exchanges || [])
+      .filter((ex) => codeSet.has(String(ex.code).toUpperCase()))
+      .map((ex) => ex.id);
+  }, [exchangeFilter, exchanges]);
+
+  const queryParams = useMemo(
+    () => ({
+      settlementId: settlementFilter || 'OPEN',
+      accountIds: clientFilter,
+      brokerIds: brokerFilter,
+      scriptIds: scriptFilter,
+      exchangeIds: exchangeIdsForApi,
+      sides: typeFilter,
+      tradeTypes: tradeTypeFilter,
+      sources: sourceFilter,
+      expiries: expiryFilter,
+      fromDate: fromDate || undefined,
+      toDate: toDate || undefined,
+      search: searchQuery.trim() || undefined,
+      advancedConditions:
+        advancedConditions.length > 0 ? JSON.stringify(advancedConditions) : undefined,
+    }),
+    [
+      settlementFilter,
+      clientFilter,
+      brokerFilter,
+      scriptFilter,
+      exchangeIdsForApi,
+      typeFilter,
+      tradeTypeFilter,
+      sourceFilter,
+      expiryFilter,
+      fromDate,
+      toDate,
+      searchQuery,
+      advancedConditions,
+    ]
+  );
+
+  const {
+    items: trades,
+    setItems: setTrades,
+    meta: tradesMeta,
+    summary: tradesSummary,
+    isLoading: isFetchingTrades,
+    isLoadingMore,
+    sentinelRef,
+    loadMore,
+    refetch: refetchTrades,
+    fetchAllFiltered,
+  } = useInfiniteTableData<any, TradeSummaryStats>({
+    endpoint: '/trades',
+    params: queryParams,
+    initialData: initialTrades,
+    initialMeta,
+    initialSummary,
+    chunkSize: 100,
+    infinite: isInfiniteMode,
+    page: currentPage,
+    pageSize: isInfiniteMode ? 100 : pageSize,
+    scrollRootRef: scrollContainerRef,
+  });
+
+  // Compatibility shims for existing handlers
+  const addEntity = useCallback((item: any) => {
+    setTrades((prev) => [item, ...prev]);
+    void refetchTrades();
+  }, [setTrades, refetchTrades]);
+  const updateEntity = useCallback((id: string, item: any) => {
+    setTrades((prev) => prev.map((t) => (t.id === id ? item : t)));
+    void refetchTrades();
+  }, [setTrades, refetchTrades]);
+  const removeEntity = useCallback((id: string) => {
+    setTrades((prev) => prev.filter((t) => t.id !== id));
+    void refetchTrades();
+  }, [setTrades, refetchTrades]);
+  const syncWithServer = useCallback((next?: any[]) => {
+    if (Array.isArray(next)) setTrades(next);
+    void refetchTrades();
+  }, [setTrades, refetchTrades]);
+
+  // Clear stale selections whenever filters/search change
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [settlementFilter, clientFilter, brokerFilter, scriptFilter, exchangeFilter, typeFilter, tradeTypeFilter, sourceFilter, expiryFilter, fromDate, toDate, searchQuery]);
   const [batchDeleteModal, setBatchDeleteModal] = useState<{
     isOpen: boolean;
     total: number;
@@ -374,7 +457,7 @@ export function TradesPageManager({
     { value: 'ALL', label: 'All Trades' },
     ...(settlements || []).map((s: any) => ({
       value: s.id,
-      label: s.name || `Settlement (${formatDateToDDMMYY(s.toDate)})`,
+      label: formatSettlementLabel(s),
     })),
   ], [settlements]);
 
@@ -417,14 +500,10 @@ export function TradesPageManager({
     const sortedIsos = Array.from(byIso.keys()).sort((a, b) => b.localeCompare(a));
     return [
       { value: '', label: 'All Expiries' },
-      ...sortedIsos.map((iso) => {
-        const formatted = formatDateToDDMMYY(iso);
-        const code = formatExpiryToDDMMMYY(iso);
-        return {
-          value: formatted,
-          label: `${formatted} (${code})`,
-        };
-      }),
+      ...sortedIsos.map((iso) => ({
+        value: iso,
+        label: formatDateToDDMMMYYYY(iso),
+      })),
     ];
   }, [expiryList, trades]);
 
@@ -436,10 +515,16 @@ export function TradesPageManager({
 
   const tradeTypeOptions = useMemo(() => [
     { value: '', label: 'All Trade Types' },
-    { value: 'INTERNAL', label: 'Internal Trade' },
+    { value: 'INTERNAL', label: 'Internal' },
     { value: 'CARRY_FORWARD', label: 'Carry Forward' },
-    { value: 'BACK_FORWARD', label: 'Backforward' },
+    { value: 'BACK_FORWARD', label: 'Back Forward' },
     { value: 'SETTLEMENT', label: 'Settlement' },
+  ], []);
+
+  const sourceOptions = useMemo(() => [
+    { value: 'IMPORT', label: 'Import' },
+    { value: 'MANUAL', label: 'Manual' },
+    { value: 'SYSTEM', label: 'System' },
   ], []);
 
   const handleSort = (key: string) => {
@@ -452,115 +537,37 @@ export function TradesPageManager({
     }
   };
 
-  // Filter trades list with column targeting + advanced conditions + business filters
-  const filteredTrades = useMemo(() => {
-    let list = filterRecordsWithAdvanced(trades, searchQuery, searchColumn, advancedConditions, selectedColumns);
+  // Server-backed filters + instant client-side sorting (zero loading flash on sort!)
+  const filteredTrades = trades;
+  const totalItems = tradesMeta.total ?? trades.length;
+  const paginatedTrades = useMemo(
+    () => (sortKey ? sortRecords(trades, sortKey, sortDir) : trades),
+    [trades, sortKey, sortDir]
+  );
 
-    // 1. Settlement filter (default 'OPEN' shows open/unsettled positions; 'ALL' shows open + all settled trades; specific settlement ID shows that cycle)
-    if (settlementFilter === 'OPEN') {
-      list = list.filter((t) => isOpenTrade(t));
-    } else if (settlementFilter && settlementFilter !== 'ALL') {
-      list = list.filter((t) => t.settlementId === settlementFilter);
-    }
-
-    // 2. Client filter (multi-select)
-    if (clientFilter.length > 0) {
-      list = list.filter((t) => clientFilter.includes(t.accountId));
-    }
-
-    // 3. Broker filter (multi-select)
-    if (brokerFilter.length > 0) {
-      list = list.filter((t) => brokerFilter.includes(t.brokerId));
-    }
-
-    // 4. Script filter (multi-select)
-    if (scriptFilter.length > 0) {
-      list = list.filter((t) => scriptFilter.includes(t.scriptId));
-    }
-
-    // 5. Exchange filter (multi-select)
-    if (exchangeFilter.length > 0) {
-      list = list.filter((t) => exchangeFilter.includes(t.exchange?.code || ''));
-    }
-
-    // 6. Buy/Sell Type filter (multi-select)
-    if (typeFilter.length > 0) {
-      list = list.filter((t) => typeFilter.includes(t.transactionType));
-    }
-
-    // 7. Trade Type / Flags filter (multi-select)
-    if (tradeTypeFilter.length > 0) {
-      list = list.filter((t) => {
-        const eff = !t.tradeType || t.tradeType === 'INTERNAL' ? 'INTERNAL' : t.tradeType;
-        return tradeTypeFilter.includes(eff);
-      });
-    }
-
-    // 8. Expiry filter (multi-select)
-    if (expiryFilter.length > 0) {
-      list = list.filter((t) => {
-        const formattedExp = formatDateToDDMMYY(t.expiry);
-        return expiryFilter.includes(formattedExp);
-      });
-    }
-
-    // 9. Date Range filter
-    if (fromDate || toDate) {
-      const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : null;
-      const to = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : null;
-      if (from !== null || to !== null) {
-        list = list.filter((t) => {
-          const parts = parseTradeDateString(t.tradeDate);
-          if (!parts) return false;
-          const tradeTime = parts.time;
-          if (from !== null && tradeTime < from) return false;
-          if (to !== null && tradeTime > to) return false;
-          return true;
-        });
-      }
-    }
-
-    return list;
-  }, [
-    trades,
-    searchQuery,
-    searchColumn,
-    selectedColumns,
-    advancedConditions,
-    settlementFilter,
-    clientFilter,
-    brokerFilter,
-    scriptFilter,
-    exchangeFilter,
-    typeFilter,
-    tradeTypeFilter,
-    fromDate,
-    toDate,
-    expiryFilter,
-  ]);
-
-  // Sorted and Paginated trades
-  const sortedTrades = useMemo(() => {
-    return sortRecords(filteredTrades, sortKey, sortDir);
-  }, [filteredTrades, sortKey, sortDir]);
-
-  const totalItems = sortedTrades.length;
-  const paginatedTrades = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return sortedTrades.slice(start, start + pageSize);
-  }, [sortedTrades, currentPage, pageSize]);
-
-  // Statistics calculated strictly on currently visible / paginated rows
+  // DB-wide summary stats (clientRate ONLY; falls back cleanly if summary absent)
   const visibleStats = useMemo(() => {
+    if (tradesSummary) {
+      return {
+        buyQty: tradesSummary.buyQty,
+        sellQty: tradesSummary.sellQty,
+        buyAvg: tradesSummary.buyAvg,
+        sellAvg: tradesSummary.sellAvg,
+        netQty: tradesSummary.netQty,
+        netAvg: tradesSummary.netAvg,
+        totalProfit: 0,
+        count: tradesSummary.count,
+      };
+    }
     let buyQty = 0;
     let sellQty = 0;
     let buyValue = 0;
     let sellValue = 0;
     let totalProfit = 0;
 
-    for (const t of paginatedTrades) {
+    for (const t of trades) {
       const qty = Math.abs(Number(t.quantity) || 0);
-      const rate = Number(t.clientRate ?? t.rate ?? t.price) || 0;
+      const rate = Number(t.clientRate) || 0;
       if (t.transactionType === 'BUY') {
         buyQty += qty;
         buyValue += qty * rate;
@@ -570,17 +577,85 @@ export function TradesPageManager({
       }
       totalProfit += Number(t.profitTotal) || 0;
     }
-
+    const netQty = buyQty - sellQty;
     return {
       buyQty,
       sellQty,
       buyAvg: buyQty > 0 ? buyValue / buyQty : 0,
       sellAvg: sellQty > 0 ? sellValue / sellQty : 0,
-      netQty: buyQty - sellQty,
+      netQty,
+      netAvg: netQty !== 0 ? Math.abs((buyValue - sellValue) / netQty) : null,
       totalProfit,
-      count: paginatedTrades.length,
+      count: totalItems,
     };
-  }, [paginatedTrades]);
+  }, [tradesSummary, trades, totalItems]);
+
+  // Export selected rows OR all matching DB rows to Excel (.xlsx)
+  const handleExportExcel = useCallback(async () => {
+    setIsExporting(true);
+    try {
+      let rowsToExport: any[];
+      let truncated = false;
+      if (selectedIds.size > 0) {
+        rowsToExport = trades.filter((t) => selectedIds.has(t.id));
+      } else {
+        const result = await fetchAllFiltered();
+        rowsToExport = result.rows;
+        truncated = result.truncated;
+      }
+
+      if (rowsToExport.length === 0) {
+        notify.warning('No trades to export.');
+        return;
+      }
+
+      const colSpecs: ExcelColumnSpec<any>[] = [
+        { key: 'tradeDate', header: 'Trade Date', width: 14, value: (t) => formatDateToDDMMMYYYY(t.tradeDate) },
+        { key: 'tradeNumber', header: 'Trade No', width: 22, value: (t) => t.tradeNumber || '' },
+        { key: 'securityName', header: 'Security Name', width: 28, value: (t) => t.securityName || t.script?.fullName || t.script?.shortName || '' },
+        { key: 'symbol', header: 'Short Code', width: 12, value: (t) => t.script?.shortName || '' },
+        { key: 'exchange', header: 'Exchange', width: 12, value: (t) => t.exchange?.code || '' },
+        { key: 'expiry', header: 'Expiry', width: 14, value: (t) => formatDateToDDMMMYYYY(t.expiry) || '' },
+        { key: 'side', header: 'Side', width: 8, align: 'center', value: (t) => t.transactionType },
+        { key: 'tradeType', header: 'Trade Type', width: 15, value: (t) => t.tradeType || '' },
+        { key: 'source', header: 'Source', width: 10, value: (t) => t.source || '' },
+        { key: 'quantity', header: 'Quantity', width: 12, align: 'right', numFmt: '#,##0', value: (t) => Math.abs(Number(t.quantity) || 0) },
+        { key: 'client', header: 'Client', width: 18, value: (t) => t.account?.code || t.account?.name || '' },
+        { key: 'clientRate', header: 'Client Rate', width: 14, align: 'right', numFmt: '#,##0.00', value: (t) => t.clientRate ?? null },
+        { key: 'broker', header: 'Broker', width: 18, value: (t) => t.broker?.code || t.broker?.name || '' },
+        { key: 'brokerBrokerage', header: 'Broker Brk', width: 14, align: 'right', numFmt: '#,##0.00', value: (t) => t.brokerBrokerage ?? 0 },
+        { key: 'rate', header: 'Market Rate', width: 14, align: 'right', numFmt: '#,##0.00', value: (t) => t.rate ?? 0 },
+        { key: 'brokerRate', header: 'Broker Rate', width: 14, align: 'right', numFmt: '#,##0.00', value: (t) => t.brokerRate ?? null },
+        { key: 'clientBrokerage', header: 'Client Brk', width: 14, align: 'right', numFmt: '#,##0.00', value: (t) => t.clientBrokerage ?? 0 },
+      ];
+
+      await exportTableToExcel({
+        filename: `FinTrack_Trades_${new Date().toISOString().split('T')[0]}.xlsx`,
+        sheetName: 'Trades',
+        columns: colSpecs,
+        rows: rowsToExport,
+        summaryLines: [
+          { label: 'Total Trades Exported', value: rowsToExport.length },
+          { label: 'Buy Qty', value: visibleStats.buyQty },
+          { label: 'Sell Qty', value: visibleStats.sellQty },
+          { label: 'Net Qty', value: visibleStats.netQty },
+          { label: 'Buy Avg (Client Rate)', value: Number(visibleStats.buyAvg.toFixed(2)) },
+          { label: 'Sell Avg (Client Rate)', value: Number(visibleStats.sellAvg.toFixed(2)) },
+          { label: 'Net Avg', value: visibleStats.netAvg != null ? Number(visibleStats.netAvg.toFixed(2)) : '—' },
+        ],
+      });
+
+      if (truncated) {
+        notify.warning(`Export capped at ${rowsToExport.length.toLocaleString()} rows.`);
+      } else {
+        notify.success(`Exported ${rowsToExport.length.toLocaleString()} trades to Excel.`);
+      }
+    } catch (err: any) {
+      notify.error(err?.message || 'Excel export failed');
+    } finally {
+      setIsExporting(false);
+    }
+  }, [selectedIds, trades, fetchAllFiltered, visibleStats]);
 
   // Find & Replace handlers
   const handleReplaceOne = (rowIndex: number, columnKey: string, newValue: string) => {
@@ -774,7 +849,7 @@ export function TradesPageManager({
   const handleSave = (savedTrade?: any) => {
     if (savedTrade && savedTrade.id) {
       if (editingTrade || viewingTrade) {
-        updateEntity(savedTrade);
+        updateEntity(savedTrade.id, savedTrade);
       } else {
         addEntity(savedTrade);
       }
@@ -854,12 +929,24 @@ export function TradesPageManager({
           currentPage={currentPage}
           pageSize={pageSize}
           totalItems={totalItems}
+          loadedCount={trades.length}
           onPageChange={setCurrentPage}
           onPageSizeChange={setPageSize}
-          pageSizeOptions={[25, 50, 100, 200, { value: 999999, label: 'All' }]}
+          pageSizeOptions={[25, 50, 100, 200, { value: -1, label: 'All' }]}
           className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
           actionSlot={
             <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+              <UniversalTooltip content={selectedIds.size > 0 ? `Export ${selectedIds.size} selected trades to Excel` : 'Export all filtered trades to Excel'}>
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  disabled={isExporting}
+                  className="h-8.5 px-2.5 bg-white hover:bg-emerald-50/70 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Download className={cn('w-3.5 h-3.5 text-emerald-600', isExporting && 'animate-bounce')} />
+                  <span className="hidden xl:inline">{isExporting ? 'Exporting…' : selectedIds.size > 0 ? `Export (${selectedIds.size})` : 'Export'}</span>
+                </button>
+              </UniversalTooltip>
               <UniversalTooltip content="Recalculate client brokerage on all Open Position trades">
                 <button
                   type="button"
@@ -1107,8 +1194,21 @@ export function TradesPageManager({
           )}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden rounded-b-xl">
-          <table className="data-table data-table-dense w-full text-xs">
+        <div ref={scrollContainerRef} className="fin-table-scroll relative">
+          {isFetchingTrades && (
+            <>
+              <div className="sticky top-0 left-0 right-0 h-0.5 bg-blue-100 z-30 overflow-hidden">
+                <div className="h-full w-1/2 bg-[#2652C8] animate-pulse rounded-full" />
+              </div>
+              <div className="sticky top-14 z-30 flex justify-center pointer-events-none h-0">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 border border-blue-200 shadow-md text-xs font-semibold text-[#2652C8]">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>Updating trades…</span>
+                </div>
+              </div>
+            </>
+          )}
+          <table className={cn('data-table data-table-dense w-full text-xs transition-opacity duration-150', isFetchingTrades && 'opacity-45 pointer-events-none')}>
             <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 shadow-2xs">
               <tr className="whitespace-nowrap">
                 <th style={{ width: '36px' }} className="text-center">
@@ -1122,14 +1222,13 @@ export function TradesPageManager({
                     onClick={() => handleSort('tradeDate')}
                     className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1">
-                      <span>Date &amp; Trade No</span>
-                      {sortKey === 'tradeDate' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      )}
-                    </div>
+                    <TableColumnHeader
+                      label="Date & Trade No"
+                      sortKey="tradeDate"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                    />
                   </th>
                 )}
                 {visibleColumns.includes('exchange.code') && (
@@ -1137,23 +1236,19 @@ export function TradesPageManager({
                     onClick={() => handleSort('exchange.code')}
                     className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1">
-                      <span>Exchange</span>
-                      {sortKey === 'exchange.code' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      )}
-                      <ColumnFilterPopover
-                        label="Exchange"
-                        options={exchangeOptions.filter((o) => o.value !== '')}
-                        selected={exchangeFilter}
-                        onChange={(next) => {
-                          setExchangeFilter(next);
-                          setCurrentPage(1);
-                        }}
-                      />
-                    </div>
+                    <TableColumnHeader
+                      label="Exchange"
+                      sortKey="exchange.code"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                      filter={{
+                        label: 'Exchange',
+                        options: exchangeOptions.filter((o) => o.value !== ''),
+                        selected: exchangeFilter,
+                        onChange: (next) => { setExchangeFilter(next); setCurrentPage(1); },
+                      }}
+                    />
                   </th>
                 )}
                 {visibleColumns.includes('securityName') && (
@@ -1161,23 +1256,29 @@ export function TradesPageManager({
                     onClick={() => handleSort('securityName')}
                     className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1">
-                      <span>Security &amp; Symbol</span>
-                      {sortKey === 'securityName' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      )}
-                      <ColumnFilterPopover
-                        label="Script"
-                        options={scriptOptions.filter((o) => o.value !== '')}
-                        selected={scriptFilter}
-                        onChange={(next) => {
-                          setScriptFilter(next);
-                          setCurrentPage(1);
-                        }}
-                      />
-                    </div>
+                    <TableColumnHeader
+                      label="Security & Symbol"
+                      sortKey="securityName"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                      filterSections={[
+                        {
+                          id: 'script',
+                          label: 'Script',
+                          options: scriptOptions.filter((o) => o.value !== ''),
+                          selected: scriptFilter,
+                          onChange: (next) => { setScriptFilter(next); setCurrentPage(1); },
+                        },
+                        {
+                          id: 'exchange',
+                          label: 'Exchange',
+                          options: exchangeOptions.filter((o) => o.value !== ''),
+                          selected: exchangeFilter,
+                          onChange: (next) => { setExchangeFilter(next); setCurrentPage(1); },
+                        },
+                      ]}
+                    />
                   </th>
                 )}
                 {visibleColumns.includes('expiry') && (
@@ -1185,23 +1286,19 @@ export function TradesPageManager({
                     onClick={() => handleSort('expiry')}
                     className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1">
-                      <span>Expiry</span>
-                      {sortKey === 'expiry' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      )}
-                      <ColumnFilterPopover
-                        label="Expiry"
-                        options={expiryFilterOptions.filter((o) => o.value !== '')}
-                        selected={expiryFilter}
-                        onChange={(next) => {
-                          setExpiryFilter(next);
-                          setCurrentPage(1);
-                        }}
-                      />
-                    </div>
+                    <TableColumnHeader
+                      label="Expiry"
+                      sortKey="expiry"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                      filter={{
+                        label: 'Expiry',
+                        options: expiryFilterOptions.filter((o) => o.value !== ''),
+                        selected: expiryFilter,
+                        onChange: (next) => { setExpiryFilter(next); setCurrentPage(1); },
+                      }}
+                    />
                   </th>
                 )}
                 {visibleColumns.includes('transactionType') && (
@@ -1209,23 +1306,36 @@ export function TradesPageManager({
                     onClick={() => handleSort('transactionType')}
                     className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1">
-                      <span>Side / Type</span>
-                      {sortKey === 'transactionType' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      )}
-                      <ColumnFilterPopover
-                        label="Side"
-                        options={typeOptions.filter((o) => o.value !== '')}
-                        selected={typeFilter}
-                        onChange={(next) => {
-                          setTypeFilter(next);
-                          setCurrentPage(1);
-                        }}
-                      />
-                    </div>
+                    <TableColumnHeader
+                      label="Side / Type"
+                      sortKey="transactionType"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                      filterSections={[
+                        {
+                          id: 'side',
+                          label: 'Side',
+                          options: typeOptions.filter((o) => o.value !== ''),
+                          selected: typeFilter,
+                          onChange: (next) => { setTypeFilter(next); setCurrentPage(1); },
+                        },
+                        {
+                          id: 'type',
+                          label: 'Type',
+                          options: tradeTypeOptions.filter((o) => o.value !== ''),
+                          selected: tradeTypeFilter,
+                          onChange: (next) => { setTradeTypeFilter(next); setCurrentPage(1); },
+                        },
+                        {
+                          id: 'source',
+                          label: 'Source',
+                          options: sourceOptions,
+                          selected: sourceFilter,
+                          onChange: (next) => { setSourceFilter(next); setCurrentPage(1); },
+                        },
+                      ]}
+                    />
                   </th>
                 )}
                 {visibleColumns.includes('quantity') && (
@@ -1233,113 +1343,142 @@ export function TradesPageManager({
                     className="group text-left cursor-pointer hover:bg-slate-100 select-none"
                     onClick={() => handleSort('quantity')}
                   >
-                    <div className="flex items-center justify-start gap-1">
-                      <span>Quantity</span>
-                      {sortKey === 'quantity' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      )}
-                    </div>
+                    <TableColumnHeader
+                      label="Quantity"
+                      sortKey="quantity"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                    />
                   </th>
                 )}
                 {visibleColumns.includes('client') && (
                   <th
-                    onClick={() => handleSort('account.name')}
+                    onClick={() => handleSort('account.code')}
                     className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1">
-                      <span>Client &amp; Rate</span>
-                      {sortKey === 'account.name' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      )}
-                      <ColumnFilterPopover
-                        label="Client"
-                        options={clientOptions.filter((o) => o.value !== '')}
-                        selected={clientFilter}
-                        onChange={(next) => {
-                          setClientFilter(next);
-                          setCurrentPage(1);
-                        }}
-                      />
-                    </div>
+                    <TableColumnHeader
+                      label="Client & Rate"
+                      sortKey="account.code"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                      filter={{
+                        label: 'Client',
+                        options: clientOptions.filter((o) => o.value !== ''),
+                        selected: clientFilter,
+                        onChange: (next) => { setClientFilter(next); setCurrentPage(1); },
+                      }}
+                    />
                   </th>
                 )}
                 {visibleColumns.includes('broker') && (
                   <th
-                    onClick={() => handleSort('broker.name')}
+                    onClick={() => handleSort('broker.code')}
                     className="group cursor-pointer hover:bg-slate-100 select-none"
                   >
-                    <div className="flex items-center gap-1">
-                      <span>Broker &amp; Rate</span>
-                      {sortKey === 'broker.name' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      )}
-                      <ColumnFilterPopover
-                        label="Broker"
-                        options={brokerOptions.filter((o) => o.value !== '')}
-                        selected={brokerFilter}
-                        onChange={(next) => {
-                          setBrokerFilter(next);
-                          setCurrentPage(1);
-                        }}
-                      />
-                    </div>
-                  </th>
-                )}
-                {visibleColumns.includes('price') && (
-                  <th
-                    className="group text-left cursor-pointer hover:bg-slate-100 select-none font-semibold text-slate-700"
-                    onClick={() => handleSort('price')}
-                  >
-                    <div className="flex items-center justify-start gap-1">
-                      <span>Market Rate</span>
-                      {sortKey === 'price' ? (
-                        sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                      ) : (
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      )}
-                    </div>
-                  </th>
-                )}
-                {visibleColumns.includes('clientRate') && (
-                  <th className="text-left font-semibold text-slate-600">
-                    Client Rate
-                  </th>
-                )}
-                {visibleColumns.includes('brokerRate') && (
-                  <th className="text-left font-semibold text-slate-600">
-                    Broker Rate
-                  </th>
-                )}
-                {visibleColumns.includes('clientBrokerage') && (
-                  <th className="text-left font-semibold text-slate-600">
-                    Client Brk
+                    <TableColumnHeader
+                      label="Broker"
+                      sortKey="broker.code"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                      filter={{
+                        label: 'Broker',
+                        options: brokerOptions.filter((o) => o.value !== ''),
+                        selected: brokerFilter,
+                        onChange: (next) => { setBrokerFilter(next); setCurrentPage(1); },
+                      }}
+                    />
                   </th>
                 )}
                 {visibleColumns.includes('brokerBrokerage') && (
-                  <th className="text-left font-semibold text-slate-600">
-                    Broker Brk
+                  <th
+                    className="group text-left cursor-pointer hover:bg-slate-100 select-none font-semibold text-slate-600"
+                    onClick={() => handleSort('brokerBrokerage')}
+                  >
+                    <TableColumnHeader
+                      label="Broker Brk"
+                      sortKey="brokerBrokerage"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                    />
+                  </th>
+                )}
+                {visibleColumns.includes('rate') && (
+                  <th
+                    className="group text-left cursor-pointer hover:bg-slate-100 select-none font-semibold text-slate-700"
+                    onClick={() => handleSort('rate')}
+                  >
+                    <TableColumnHeader
+                      label="Market Rate"
+                      sortKey="rate"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                    />
+                  </th>
+                )}
+                {visibleColumns.includes('clientRate') && (
+                  <th
+                    className="group text-right cursor-pointer hover:bg-slate-100 select-none font-semibold text-slate-600"
+                    onClick={() => handleSort('clientRate')}
+                  >
+                    <TableColumnHeader
+                      label="Client Rate"
+                      sortKey="clientRate"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                      align="right"
+                    />
+                  </th>
+                )}
+                {visibleColumns.includes('brokerRate') && (
+                  <th
+                    className="group text-right cursor-pointer hover:bg-slate-100 select-none font-semibold text-slate-600"
+                    onClick={() => handleSort('brokerRate')}
+                  >
+                    <TableColumnHeader
+                      label="Broker Rate"
+                      sortKey="brokerRate"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                      align="right"
+                    />
+                  </th>
+                )}
+                {visibleColumns.includes('clientBrokerage') && (
+                  <th
+                    className="group text-left cursor-pointer hover:bg-slate-100 select-none font-semibold text-slate-600"
+                    onClick={() => handleSort('clientBrokerage')}
+                  >
+                    <TableColumnHeader
+                      label="Client Brk"
+                      sortKey="clientBrokerage"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                    />
                   </th>
                 )}
                 {visibleColumns.includes('tradeType') && (
-                  <th>
-                    <div className="flex items-center gap-1.5">
-                      <span>Trade Type</span>
-                      <ColumnFilterPopover
-                        label="Flags"
-                        options={tradeTypeOptions.filter((o) => o.value !== '')}
-                        selected={tradeTypeFilter}
-                        onChange={(next) => {
-                          setTradeTypeFilter(next);
-                          setCurrentPage(1);
-                        }}
-                      />
-                    </div>
+                  <th className="group select-none">
+                    <TableColumnHeader
+                      label="Trade Type"
+                      sortKey="tradeType"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir || 'desc'}
+                      onSort={handleSort}
+                      filter={{
+                        label: 'Flags',
+                        options: tradeTypeOptions.filter((o) => o.value !== ''),
+                        selected: tradeTypeFilter,
+                        onChange: (next) => { setTradeTypeFilter(next); setCurrentPage(1); },
+                      }}
+                    />
                   </th>
                 )}
               </tr>
@@ -1404,15 +1543,29 @@ export function TradesPageManager({
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
                           <span>{t.tradeNumber || '—'}</span>
-                          {t.settlementId && (
-                            <span
-                              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[9px] font-sans font-semibold"
-                              title="Settled trade"
-                            >
-                              <Lock className="w-2.5 h-2.5 text-slate-400" />
-                              Settled
-                            </span>
-                          )}
+                          {(() => {
+                            const settledObj = t.settlement || (t.settlementId ? settlements.find((s: any) => s.id === t.settlementId) : null);
+                            const originObj = t.originSettlement || (t.originSettlementId ? settlements.find((s: any) => s.id === t.originSettlementId) : null);
+                            const primary = settledObj || originObj;
+                            if (!primary) return null;
+                            const badgeCode = formatShortSettlementCode(primary.name);
+                            const primaryRange = formatDateRangeDDMMMYYYY(primary.fromDate, primary.toDate);
+                            const tooltipParts = [
+                              settledObj ? `Settled in ${settledObj.name}${primaryRange ? ` · ${primaryRange}` : ''}` : `Created in ${originObj.name}${primaryRange ? ` · ${primaryRange}` : ''}`,
+                            ];
+                            if (settledObj && originObj && settledObj.id !== originObj.id) {
+                              const origRange = formatDateRangeDDMMMYYYY(originObj.fromDate, originObj.toDate);
+                              tooltipParts.push(`(origin: ${originObj.name}${origRange ? ` · ${origRange}` : ''})`);
+                            }
+                            return (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.2 rounded bg-blue-50 text-[#2652C8] border border-blue-200/80 text-[9px] font-sans font-bold tracking-tight"
+                                title={tooltipParts.join(' ')}
+                              >
+                                {badgeCode || 'ST'}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </td>
                     )}
@@ -1499,21 +1652,17 @@ export function TradesPageManager({
                         <div className="font-medium text-slate-800">
                           {renderWithDiff('broker.code', t.broker?.code || t.broker?.name || '—', isActiveMatch)}
                         </div>
-                        <div className="text-[10px] text-slate-500">
-                          {(() => {
-                            const rateVal = t.brokerRate != null ? t.brokerRate : t.rate;
-                            const brk = t.brokerBrokerage ?? 0;
-                            if (brk > 0) {
-                              return `Rate: ${currSym}${rateVal.toFixed(2)} (+${currSym}${brk.toFixed(2)})`;
-                            }
-                            return `Rate: ${currSym}${rateVal.toFixed(2)}`;
-                          })()}
-                        </div>
                       </td>
                     )}
 
-                    {/* Market Rate & Brokerage Columns (Uniform modern styling) */}
-                    {visibleColumns.includes('price') && (
+                    {visibleColumns.includes('brokerBrokerage') && (
+                      <td className="font-mono text-left text-xs whitespace-nowrap font-normal text-slate-700">
+                        {t.brokerBrokerage != null && t.brokerBrokerage > 0 ? `${currSym}${t.brokerBrokerage.toFixed(2)}` : `${currSym}0.00`}
+                      </td>
+                    )}
+
+                    {/* Market Rate & Optional Rate/Brokerage Columns */}
+                    {visibleColumns.includes('rate') && (
                       <td className="font-mono text-left text-xs whitespace-nowrap font-semibold text-slate-900">
                         {currSym}{t.rate.toFixed(2)}
                       </td>
@@ -1531,11 +1680,6 @@ export function TradesPageManager({
                     {visibleColumns.includes('clientBrokerage') && (
                       <td className="font-mono text-left text-xs whitespace-nowrap font-normal text-slate-500">
                         {t.clientBrokerage != null && t.clientBrokerage > 0 ? `${currSym}${t.clientBrokerage.toFixed(2)}` : `${currSym}0.00`}
-                      </td>
-                    )}
-                    {visibleColumns.includes('brokerBrokerage') && (
-                      <td className="font-mono text-left text-xs whitespace-nowrap font-normal text-slate-500">
-                        {t.brokerBrokerage != null && t.brokerBrokerage > 0 ? `${currSym}${t.brokerBrokerage.toFixed(2)}` : `${currSym}0.00`}
                       </td>
                     )}
 
@@ -1571,24 +1715,89 @@ export function TradesPageManager({
                   </tr>
                 );
               })}
+              {/* Infinite Scroll Sentinel */}
+              {isInfiniteMode && tradesMeta.hasMore && (
+                <>
+                  {isLoadingMore &&
+                    [0, 1, 2].map((skIdx) => (
+                      <tr key={`sk-more-${skIdx}`} className="bg-slate-50/40 pointer-events-none">
+                        <td colSpan={visibleColumns.length + 1} className="px-4 py-2.5">
+                          <div className="flex items-center gap-3">
+                            <div className="h-3.5 w-3.5 rounded bg-slate-200/80 animate-pulse shrink-0" />
+                            <div className="h-3.5 w-24 rounded bg-slate-200/80 animate-pulse" />
+                            <div className="h-3.5 flex-1 max-w-44 rounded bg-slate-200/70 animate-pulse" />
+                            <div className="h-3.5 w-20 rounded bg-slate-200/60 animate-pulse hidden sm:block" />
+                            <div className="h-3.5 w-16 rounded bg-slate-200/60 animate-pulse hidden md:block" />
+                            <div className="h-3.5 w-24 rounded bg-slate-200/70 animate-pulse ml-auto" />
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  <tr ref={sentinelRef as React.RefObject<HTMLTableRowElement>}>
+                    <td colSpan={visibleColumns.length + 1} className="py-3 text-center">
+                      {isLoadingMore ? (
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200/80 text-xs font-semibold text-[#2652C8] shadow-2xs">
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>Loading next 100 trades…</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={loadMore}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-xs font-semibold text-[#2652C8] transition-colors cursor-pointer shadow-2xs"
+                        >
+                          <span>Load more trades</span>
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                </>
+              )}
             </tbody>
-            {/* Sticky Total / Summary Row */}
-            <tfoot className="sticky bottom-0 z-20 bg-slate-100/95 border-t-2 border-slate-300 font-bold text-xs text-slate-800">
-              <tr>
-                <td className="py-2.5 px-4 text-center" colSpan={Math.max(1, visibleColumns.length - 1)}>
-                  Visible Trades: {visibleStats.count} of {totalItems} (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
-                </td>
-                <td className="py-2.5 px-3 text-left font-mono font-bold text-slate-900 whitespace-nowrap">
-                  <div className="text-[10px] text-slate-500 font-normal">
-                    Buy: {visibleStats.buyQty.toLocaleString()} (Avg: {visibleStats.buyAvg.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) | Sell: {visibleStats.sellQty.toLocaleString()} (Avg: {visibleStats.sellAvg.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
-                  </div>
-                  <div>Net: {visibleStats.netQty > 0 ? `+${visibleStats.netQty.toLocaleString()}` : visibleStats.netQty.toLocaleString()}</div>
-                </td>
-                <td className="py-2.5 px-3"></td>
-              </tr>
-            </tfoot>
           </table>
         </div>
+        {/* Dedicated Sibling Footer Bar (Never stretches Broker or any column!) */}
+        <TableFooterBar
+          isLoadingMore={isLoadingMore}
+          left={
+            isInfiniteMode ? (
+              <span>
+                Showing <strong className="text-slate-900">{trades.length.toLocaleString()}</strong> of{' '}
+                <strong className="text-slate-900">{totalItems.toLocaleString()}</strong> trades
+              </span>
+            ) : (
+              <span>
+                Showing <strong className="text-slate-900">{trades.length.toLocaleString()}</strong> of{' '}
+                <strong className="text-slate-900">{totalItems.toLocaleString()}</strong> trades (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
+              </span>
+            )
+          }
+          right={
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                <span className="font-sans font-semibold text-emerald-700">Buy:</span>
+                <strong>{visibleStats.buyQty.toLocaleString()}</strong>
+                <span className="text-emerald-600">
+                  (Avg: {visibleStats.buyAvg.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200/80">
+                <span className="font-sans font-semibold text-rose-700">Sell:</span>
+                <strong>{visibleStats.sellQty.toLocaleString()}</strong>
+                <span className="text-rose-600">
+                  (Avg: {visibleStats.sellAvg.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-900 border border-slate-300/90 font-semibold">
+                <span className="font-sans text-slate-600">Net:</span>
+                <strong>{visibleStats.netQty > 0 ? `+${visibleStats.netQty.toLocaleString()}` : visibleStats.netQty.toLocaleString()}</strong>
+                <span className="text-slate-600 font-medium">
+                  (Avg: {visibleStats.netAvg != null ? visibleStats.netAvg.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'})
+                </span>
+              </span>
+            </div>
+          }
+        />
       </div>
 
       {/* Unified Right-Click Context Menu */}

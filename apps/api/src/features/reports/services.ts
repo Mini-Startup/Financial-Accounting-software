@@ -560,7 +560,7 @@ export class ReportsService {
       // Only show already-settled trades (most recent non-deleted settlement); never open or deleted settlements
       settlement = await prisma.settlement.findFirst({
         where: { isDeleted: false },
-        orderBy: { toDate: 'desc' },
+        orderBy: [{ toDate: 'desc' }, { createdAt: 'desc' }],
       });
       if (settlement) {
         whereClause.settlementId = settlement.id;
@@ -820,30 +820,58 @@ export class ReportsService {
         a.brokerCode.localeCompare(b.brokerCode, undefined, { sensitivity: 'base', numeric: true })
     );
 
-    // ─── 3. Double-Entry Reconciliation & Equilibrium ────────────────────────
+    // Determine all party IDs for cumulative Option A ledger balance (strictly BEFORE settlement.fromDate)
+    const partyIdSet = new Set<string>();
+    const openingBalMap = new Map<string, number>();
+    for (const t of trades) {
+      if (t.accountId) {
+        partyIdSet.add(t.accountId);
+        openingBalMap.set(t.accountId, t.account?.openingBalance ?? 0);
+      }
+      if (t.brokerId) {
+        partyIdSet.add(t.brokerId);
+        openingBalMap.set(t.brokerId, t.broker?.openingBalance ?? 0);
+      }
+    }
+    const priorLedgerMap = new Map<string, number>();
+    if (partyIdSet.size > 0 && settlement?.fromDate) {
+      const priorAgg = await prisma.ledger.groupBy({
+        by: ['accountId'],
+        where: {
+          accountId: { in: Array.from(partyIdSet) },
+          isDeleted: false,
+          date: { lt: settlement.fromDate },
+          ...(settlement.id ? { OR: [{ settlementId: null }, { settlementId: { not: settlement.id } }] } : {}),
+        },
+        _sum: { amount: true },
+      });
+      priorAgg.forEach((row) => priorLedgerMap.set(row.accountId, row._sum.amount ?? 0));
+    }
+    const getPriorBalance = (accId: string) =>
+      roundTo((openingBalMap.get(accId) ?? 0) + (priorLedgerMap.get(accId) ?? 0), 2);
+
+    // Attach Option A ledgerBalance & finalAmount to each client & broker row
+    const clientRowsWithBal = clientRows.map((r) => {
+      const lb = getPriorBalance(r.accountId);
+      const finalAmt = roundTo(lb + r.netAmount, 2);
+      return { ...r, ledgerBalance: lb, finalAmount: finalAmt };
+    });
+    const brokerRowsWithBal = brokerRows.map((r) => {
+      const lb = getPriorBalance(r.brokerId);
+      const finalAmt = roundTo(lb + r.netAmount, 2);
+      return { ...r, ledgerBalance: lb, finalAmount: finalAmt };
+    });
+
     // Firm Brokerage Margin = Client Brokerage Collected - Broker Charges Paid
     const firmBrokerageSpread = roundTo(clientTotalBrokerage - brokerTotalCharges, 2);
 
     // Firm Trading Margin = Spread between Client execution prices and Broker clearing prices
-    // Client Gross PnL is (Sell - Buy). Broker Net Trading is (Buy - Sell).
-    // The firm retains the difference: -(Client Gross PnL + Broker Net Trading)
     const firmTradingMargin = roundTo(-(clientGrossTradingPnL + brokerTotalNetTrading), 2);
 
     // Total Firm Realized Profit
     const firmNetRealizedProfit = roundTo(firmBrokerageSpread + firmTradingMargin, 2);
 
-    // Equilibrium Verification Check:
-    // Client Net + Broker Net + Firm Net Profit ≡ 0.00
-    // Because:
-    // Client Net = Client Gross PnL - Client Brokerage
-    // Broker Net = Broker Net Trading - Broker Charges
-    // Firm Net   = (Client Brokerage - Broker Charges) + -(Client Gross PnL + Broker Net Trading)
-    // Sum = Client Gross PnL - Client Brokerage + Broker Net Trading - Broker Charges
-    //     + Client Brokerage - Broker Charges - Client Gross PnL - Broker Net Trading
-    //     = -2 * Broker Charges ... wait! Let's check sign consistency:
-    // If Broker Net is Cr (firm owes broker netTrading + charges, or netTrading - charges?):
-    // If firm pays charges to broker, firm net expense is Broker Charges.
-    // So Client Net + Broker Net + Firm Profit must balance to 0.00!
+    // Double-entry equilibrium check across signed settlement nets
     const imbalanceDelta = roundTo(clientNetTotal + brokerNetTotal + firmNetRealizedProfit, 2);
     const isBalanced = Math.abs(imbalanceDelta) < 0.01;
 
@@ -858,6 +886,14 @@ export class ReportsService {
       : query.toDate
       ? formatDateToDDMMYY(query.toDate)
       : formatDateToDDMMYY(new Date());
+
+    const brokerageAccountRow = {
+      code: 'ZZZ',
+      name: 'Brokerage Account',
+      netAmount: firmNetRealizedProfit,
+      debit: firmNetRealizedProfit < -0.005 ? Math.abs(firmNetRealizedProfit) : 0,
+      credit: firmNetRealizedProfit > 0.005 ? firmNetRealizedProfit : 0,
+    };
 
     return {
       settlement: {
@@ -876,8 +912,10 @@ export class ReportsService {
           netReceivable: roundTo(clientNetReceivable, 2),
           netPayable: roundTo(clientNetPayable, 2),
           netSettlementAmount: roundTo(clientNetTotal, 2),
+          totalLedgerBalance: roundTo(clientRowsWithBal.reduce((s, r) => s + r.ledgerBalance, 0), 2),
+          totalFinalAmount: roundTo(clientRowsWithBal.reduce((s, r) => s + r.finalAmount, 0), 2),
         },
-        rows: clientRows,
+        rows: clientRowsWithBal,
       },
       brokerSummary: {
         totals: {
@@ -888,9 +926,12 @@ export class ReportsService {
           netPayable: roundTo(brokerNetPayable, 2),
           netReceivable: roundTo(brokerNetReceivable, 2),
           netSettlementAmount: roundTo(brokerNetTotal, 2),
+          totalLedgerBalance: roundTo(brokerRowsWithBal.reduce((s, r) => s + r.ledgerBalance, 0), 2),
+          totalFinalAmount: roundTo(brokerRowsWithBal.reduce((s, r) => s + r.finalAmount, 0), 2),
         },
-        rows: brokerRows,
+        rows: brokerRowsWithBal,
       },
+      brokerageAccountRow,
       reconciliation: {
         totalClientNet: roundTo(clientNetTotal, 2),
         totalBrokerNet: roundTo(brokerNetTotal, 2),
@@ -901,7 +942,7 @@ export class ReportsService {
         isBalanced,
       },
       lotFallbackScripts: Array.from(lotFallbackScripts),
-    };
+    } as any;
   }
 
   /**
@@ -912,19 +953,22 @@ export class ReportsService {
   static async getInvoice(query: InvoiceReportQuery): Promise<InvoiceReportResponse> {
     const entityType: 'CLIENT' | 'BROKER' = query.entityType === 'BROKER' ? 'BROKER' : 'CLIENT';
 
-    // 1. Resolve Target Settlement
+    // 1. Resolve Target Settlement (now supports 'ALL' across all non-deleted settlements!)
+    const isAllSettlements = query.settlementId === 'ALL';
     let settlement: any = null;
-    if (query.settlementId && query.settlementId !== 'LATEST' && query.settlementId !== 'LIVE') {
+    if (isAllSettlements) {
+      settlement = null;
+    } else if (query.settlementId && query.settlementId !== 'LATEST' && query.settlementId !== 'LIVE') {
       settlement = await prisma.settlement.findFirst({
         where: { id: query.settlementId, isDeleted: false },
       });
     } else if (query.settlementId === 'LIVE') {
       settlement = null;
     } else {
-      // Latest completed non-deleted settlement by default
+      // Latest completed non-deleted settlement by default (with createdAt tiebreaker)
       settlement = await prisma.settlement.findFirst({
         where: { isDeleted: false },
-        orderBy: { toDate: 'desc' },
+        orderBy: [{ toDate: 'desc' }, { createdAt: 'desc' }],
       });
     }
 
@@ -933,7 +977,9 @@ export class ReportsService {
       isDeleted: false,
     };
 
-    if (settlement) {
+    if (isAllSettlements) {
+      whereClause.settlementId = { not: null };
+    } else if (settlement) {
       whereClause.settlementId = settlement.id;
     } else if (query.fromDate && query.toDate) {
       const start = new Date(query.fromDate);
@@ -960,7 +1006,7 @@ export class ReportsService {
       }
     }
 
-    // Fetch trades
+    // Fetch trades (include settlement so ALL settlements groups cleanly per cycle)
     const trades = await prisma.trade.findMany({
       where: whereClause,
       include: {
@@ -968,6 +1014,7 @@ export class ReportsService {
         broker: true,
         script: { include: { currency: true } },
         exchange: true,
+        settlement: true,
       },
       orderBy: [
         { tradeDate: 'asc' },
@@ -975,13 +1022,32 @@ export class ReportsService {
       ],
     });
 
-    // 2. Group trades by Entity (Client or Broker)
+    // 2. Group trades by Entity (and by Settlement when viewing ALL settlements)
     const entityTradesMap = new Map<string, {
       entityId: string;
       entityCode: string;
       entityName: string;
+      settlementId: string | null;
+      settlementName: string;
+      settlementFromDate: string;
+      settlementToDate: string;
+      settlementSortTime: number;
       trades: typeof trades;
     }>();
+
+    const defaultSettlementName = isAllSettlements
+      ? 'All Settlements'
+      : settlement?.name || (whereClause.settlementId ? 'Settlement' : 'Live Cycle');
+    const defaultSettlementFromDate = settlement?.fromDate
+      ? formatDateToDDMMYY(settlement.fromDate)
+      : query.fromDate
+      ? formatDateToDDMMYY(query.fromDate)
+      : formatDateToDDMMYY(new Date());
+    const defaultSettlementToDate = settlement?.toDate
+      ? formatDateToDDMMYY(settlement.toDate)
+      : query.toDate
+      ? formatDateToDDMMYY(query.toDate)
+      : formatDateToDDMMYY(new Date());
 
     for (const trade of trades) {
       const entityId = entityType === 'CLIENT' ? trade.accountId : trade.brokerId;
@@ -990,32 +1056,37 @@ export class ReportsService {
       const entityCode = entityType === 'CLIENT' ? trade.account.code : (trade.broker?.code || 'UNKNOWN');
       const entityName = entityType === 'CLIENT' ? trade.account.name : (trade.broker?.name || 'Unknown Broker');
 
-      if (!entityTradesMap.has(entityId)) {
-        entityTradesMap.set(entityId, {
+      const tradeSettlement = isAllSettlements ? trade.settlement : settlement;
+      const groupSettlementId = isAllSettlements ? (trade.settlementId || 'LIVE') : (settlement?.id || null);
+      const mapKey = isAllSettlements ? `${entityId}::${groupSettlementId}` : entityId;
+
+      if (!entityTradesMap.has(mapKey)) {
+        entityTradesMap.set(mapKey, {
           entityId,
           entityCode,
           entityName,
+          settlementId: groupSettlementId,
+          settlementName: tradeSettlement?.name || defaultSettlementName,
+          settlementFromDate: tradeSettlement?.fromDate
+            ? formatDateToDDMMYY(tradeSettlement.fromDate)
+            : defaultSettlementFromDate,
+          settlementToDate: tradeSettlement?.toDate
+            ? formatDateToDDMMYY(tradeSettlement.toDate)
+            : defaultSettlementToDate,
+          settlementSortTime: tradeSettlement?.toDate ? new Date(tradeSettlement.toDate).getTime() : 0,
           trades: [],
         });
       }
-      entityTradesMap.get(entityId)!.trades.push(trade);
+      entityTradesMap.get(mapKey)!.trades.push(trade);
     }
 
-    // 3. For each entity, group trades by Security Name
-    const invoiceEntities: InvoiceEntityGroup[] = [];
+    // 3. For each (entity, settlement) group, group trades by Security Name
+    const invoiceEntities: (InvoiceEntityGroup & { _sortTime?: number })[] = [];
     const lotFallbackScripts = new Set<string>();
 
-    const settlementName = settlement?.name || (whereClause.settlementId ? 'Settlement' : 'Live Cycle');
-    const settlementFromDate = settlement?.fromDate
-      ? formatDateToDDMMYY(settlement.fromDate)
-      : query.fromDate
-      ? formatDateToDDMMYY(query.fromDate)
-      : formatDateToDDMMYY(new Date());
-    const settlementToDate = settlement?.toDate
-      ? formatDateToDDMMYY(settlement.toDate)
-      : query.toDate
-      ? formatDateToDDMMYY(query.toDate)
-      : formatDateToDDMMYY(new Date());
+    const settlementName = defaultSettlementName;
+    const settlementFromDate = defaultSettlementFromDate;
+    const settlementToDate = defaultSettlementToDate;
 
     for (const entity of Array.from(entityTradesMap.values())) {
       // Group by Security Name
@@ -1148,9 +1219,11 @@ export class ReportsService {
           entityCode: entity.entityCode,
           entityName: entity.entityName,
           entityRole: entityType,
-          settlementName,
-          settlementFromDate,
-          settlementToDate,
+          settlementId: entity.settlementId,
+          settlementName: entity.settlementName,
+          settlementFromDate: entity.settlementFromDate,
+          settlementToDate: entity.settlementToDate,
+          _sortTime: entity.settlementSortTime,
           scripts: scriptGroups,
           totalBuyQty: eBuyQty,
           totalSellQty: eSellQty,
@@ -1166,21 +1239,24 @@ export class ReportsService {
       }
     }
 
-    // Sort entities alphabetically by name then code
+    // Sort by Settlement (newest first when viewing ALL), then Entity Name & Code
     invoiceEntities.sort(
       (a, b) =>
+        (isAllSettlements ? (b._sortTime || 0) - (a._sortTime || 0) : 0) ||
         a.entityName.localeCompare(b.entityName, undefined, { sensitivity: 'base', numeric: true }) ||
         a.entityCode.localeCompare(b.entityCode, undefined, { sensitivity: 'base', numeric: true })
     );
 
+    const cleanedInvoices: InvoiceEntityGroup[] = invoiceEntities.map(({ _sortTime, ...rest }) => rest);
+
     return {
-      settlementId: settlement?.id || 'LIVE',
+      settlementId: isAllSettlements ? 'ALL' : settlement?.id || 'LIVE',
       settlementName,
       settlementFromDate,
       settlementToDate,
       entityType,
       selectedEntityId: query.entityId,
-      invoices: invoiceEntities,
+      invoices: cleanedInvoices,
       lotFallbackScripts: Array.from(lotFallbackScripts),
     };
   }

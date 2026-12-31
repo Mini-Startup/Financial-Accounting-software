@@ -4,6 +4,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AccountMasterFormModal } from './AccountMasterFormModal';
 import { TableToolbar } from '../ui/TableToolbar';
+import { TableFilterOverlay, useFilterFeedback } from '../ui/TableFilterOverlay';
+import { TableColumnHeader } from '../ui/TableColumnHeader';
+import { TableFooterBar } from '../ui/TableFooterBar';
 import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, Plus } from 'lucide-react';
@@ -76,6 +79,8 @@ export function AccountMasterPageManager({
   const [isDeleting, setIsDeleting] = useState(false);
   const [sortKey, setSortKey] = useState<string | null>('name');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const isFiltering = useFilterFeedback([searchQuery, searchColumn, advancedConditions, selectedGroups]);
   const { setTopBar, resetTopBar } = useTopBar();
 
   // Keep TopBar clean with just the page title; action button lives inside TableToolbar
@@ -125,10 +130,22 @@ export function AccountMasterPageManager({
     }
   };
 
-  // Search filter with column targeting + advanced conditions
+  const groupFilterOptions = useMemo(() => {
+    const names = new Set<string>();
+    accounts.forEach((a) => {
+      if (a.group?.name) names.add(a.group.name);
+    });
+    return Array.from(names).sort().map((n) => ({ value: n, label: n }));
+  }, [accounts]);
+
+  // Search filter with column targeting + advanced conditions + group popover
   const filteredAccounts = useMemo(() => {
-    return filterRecordsWithAdvanced(accounts, searchQuery, searchColumn, advancedConditions);
-  }, [accounts, searchQuery, searchColumn, advancedConditions]);
+    let base = filterRecordsWithAdvanced(accounts, searchQuery, searchColumn, advancedConditions);
+    if (selectedGroups.length > 0) {
+      base = base.filter((a) => selectedGroups.includes(a.group?.name || ''));
+    }
+    return base;
+  }, [accounts, searchQuery, searchColumn, advancedConditions, selectedGroups]);
 
   // Sorted and Paginated items
   const sortedAccounts = useMemo(() => {
@@ -325,10 +342,11 @@ export function AccountMasterPageManager({
 
       {/* Table Card */}
       <div className="card shadow-xs border border-t-0 border-slate-200 rounded-t-none bg-white p-0 overflow-hidden flex flex-col flex-1 min-h-0">
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+        <div className="fin-table-scroll relative">
+          <TableFilterOverlay visible={isFiltering} label="Filtering accounts…" />
           <table className="data-table w-full">
-            <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 shadow-2xs">
-              <tr>
+            <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 shadow-2xs select-none">
+              <tr className="whitespace-nowrap">
                 <th style={{ width: '40px' }} className="text-center">
                   <CustomCheckbox
                     checked={isAllVisibleSelected}
@@ -340,58 +358,64 @@ export function AccountMasterPageManager({
                   onClick={() => handleSort('code')}
                   className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
-                  <div className="flex items-center gap-1.5">
-                    <span>Code</span>
-                    {sortKey === 'code' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+                  <TableColumnHeader
+                    label="Code"
+                    sortKey="code"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                    onSort={handleSort}
+                  />
                 </th>
                 <th
                   onClick={() => handleSort('name')}
                   className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
-                  <div className="flex items-center gap-1.5">
-                    <span>Name</span>
-                    {sortKey === 'name' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+                  <TableColumnHeader
+                    label="Name"
+                    sortKey="name"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                    onSort={handleSort}
+                  />
                 </th>
                 <th
-                  style={{ width: '140px' }}
+                  style={{ width: '160px' }}
                   onClick={() => handleSort('group.name')}
                   className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
-                  <div className="flex items-center gap-1.5">
-                    <span>Group</span>
-                    {sortKey === 'group.name' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+                  <TableColumnHeader
+                    label="Group"
+                    sortKey="group.name"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                    onSort={handleSort}
+                    filter={{
+                      label: 'Group',
+                      options: groupFilterOptions,
+                      selected: selectedGroups,
+                      onChange: (next) => {
+                        setSelectedGroups(next);
+                        setCurrentPage(1);
+                      },
+                    }}
+                  />
                 </th>
                 <th
-                  style={{ width: '130px' }}
-                  className="group text-right cursor-pointer hover:bg-slate-100 select-none"
+                  style={{ width: '165px' }}
+                  className="group text-right cursor-pointer hover:bg-slate-100 select-none whitespace-nowrap"
                   onClick={() => handleSort('openingBalance')}
                 >
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span>Opening Bal</span>
-                    {sortKey === 'openingBalance' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+                  <TableColumnHeader
+                    label="Opening Balance"
+                    sortKey="openingBalance"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                    onSort={handleSort}
+                    align="right"
+                  />
                 </th>
-                <th>Contact</th>
-                <th>UPI / Bank Info</th>
+                <th className="whitespace-nowrap">Contact</th>
+                <th className="whitespace-nowrap">UPI / Bank Info</th>
               </tr>
             </thead>
             <tbody>
@@ -470,25 +494,32 @@ export function AccountMasterPageManager({
           </table>
         </div>
         {/* Unified Bottom-Pinned Footer */}
-        <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-          <span className="font-semibold text-slate-700">
-            Total Records: {totalItems} <span className="font-normal text-slate-500">(Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})</span>
-          </span>
-          <div className="flex items-center gap-2 font-mono font-bold">
-            <span className="font-sans font-normal text-slate-500">Opening Balance:</span>
-            {totalOpeningBalance === 0 ? (
-              <span className="text-slate-500">₹0.00</span>
-            ) : totalOpeningBalance < 0 ? (
-              <span className="text-negative">
-                -₹{Math.abs(totalOpeningBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Dr)
+        <TableFooterBar
+          left={
+            <span>
+              <span className="font-semibold text-slate-700">Total Records: {totalItems}</span>{' '}
+              <span className="font-normal text-slate-500">
+                (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
               </span>
-            ) : (
-              <span className="text-(--color-forest)">
-                +₹{totalOpeningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Cr)
-              </span>
-            )}
-          </div>
-        </div>
+            </span>
+          }
+          right={
+            <div className="flex items-center gap-2 font-mono font-bold">
+              <span className="font-sans font-normal text-slate-500">Opening Balance:</span>
+              {totalOpeningBalance === 0 ? (
+                <span className="text-slate-500">₹0.00</span>
+              ) : totalOpeningBalance < 0 ? (
+                <span className="text-negative">
+                  -₹{Math.abs(totalOpeningBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Dr)
+                </span>
+              ) : (
+                <span className="text-(--color-forest)">
+                  +₹{totalOpeningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Cr)
+                </span>
+              )}
+            </div>
+          }
+        />
       </div>
 
       <RowContextMenu

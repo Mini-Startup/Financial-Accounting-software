@@ -39,7 +39,7 @@ export default function AppLayout({
                 {/* Center White Workspace: Edge-to-Edge data (no outer padding / no max-width wrapper) */}
                 <div
                   id="app-main-island"
-                  className="flex-1 flex flex-col h-full min-w-0 bg-white rounded-2xl shadow-2xl border border-white/20 overflow-clip relative"
+                  className="flex-1 flex flex-col h-full min-w-0 bg-white rounded-2xl shadow-2xl border border-white/20 overflow-clip relative isolate z-0"
                 >
                   <PageActionsBar />
                   <PageFindBar />

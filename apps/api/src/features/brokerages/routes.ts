@@ -57,6 +57,7 @@ router.get('/', requirePermission('BROKERAGE', 'VIEW'), async (req, res, next) =
   try {
     const { accountId, appliesTo, scriptId } = req.query;
     const result = await brokeragesService.findAll({
+      ...(req.query as Record<string, any>),
       accountId: accountId as string | undefined,
       appliesTo: appliesTo as string | undefined,
       scriptId: scriptId as string | undefined,

@@ -63,6 +63,8 @@ export interface TableToolbarProps {
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
   pageSizeOptions?: Array<number | { value: number; label: string }>;
+  /** Number of rows currently loaded in dynamic scroll (All) mode */
+  loadedCount?: number;
   compactSearch?: boolean;
 
   // Custom slots
@@ -104,6 +106,7 @@ export function TableToolbar({
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [25, 50, 100, 200, { value: 999999, label: 'All' }],
+  loadedCount,
   compactSearch = false,
   filterSlot,
   actionSlot,
@@ -156,9 +159,12 @@ export function TableToolbar({
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [conditions, setConditions] = useState<AdvancedCondition[]>(advancedConditions || []);
 
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const startItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const endItem = Math.min(currentPage * pageSize, totalItems);
+  const isAllMode = pageSize <= 0 || pageSize >= 999999;
+  const totalPages = isAllMode ? 1 : Math.max(1, Math.ceil(totalItems / pageSize));
+  const startItem = totalItems === 0 ? 0 : isAllMode ? 1 : (currentPage - 1) * pageSize + 1;
+  const endItem = isAllMode
+    ? Math.min(loadedCount ?? totalItems, totalItems)
+    : Math.min(currentPage * pageSize, totalItems);
 
   const handlePrevPage = () => {
     if (currentPage > 1) {
@@ -367,10 +373,18 @@ export function TableToolbar({
 
             {/* Records count display: 1 - 25 of 100 */}
             <span className="font-bold text-slate-700">
-              {startItem} - {endItem} of {totalItems}
+              {isAllMode
+                ? totalItems === 0
+                  ? '0 total'
+                  : loadedCount !== undefined && loadedCount < totalItems
+                    ? `${loadedCount.toLocaleString()} of ${totalItems.toLocaleString()}`
+                    : `${totalItems.toLocaleString()} total`
+                : `${startItem} - ${endItem} of ${totalItems}`}
             </span>
 
-            <span className="text-slate-300">|</span>
+            {!isAllMode && (
+              <>
+                <span className="text-slate-300">|</span>
 
             {/* Navigation arrows < > */}
             <div className="flex items-center gap-1">
@@ -395,6 +409,8 @@ export function TableToolbar({
                 </button>
               </UniversalTooltip>
             </div>
+              </>
+            )}
           </div>
         </div>
       </div>

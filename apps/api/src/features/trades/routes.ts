@@ -11,6 +11,13 @@ router.get('/trades', requirePermission('TRADES', 'VIEW'), async (req, res, next
   } catch (err) { next(err); }
 });
 
+router.get('/trades/filter-options', requirePermission('TRADES', 'VIEW'), async (req, res, next) => {
+  try {
+    const result = await tradesService.getFilterOptions(req.query as any);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
 router.post('/trades', requirePermission('TRADES', 'CREATE'), async (req, res, next) => {
   try {
     const result = await tradesService.create(req.body);

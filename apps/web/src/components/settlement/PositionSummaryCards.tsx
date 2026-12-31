@@ -71,9 +71,8 @@ export function PositionSummaryCards({
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      {/* ─── CARD 1: TRADE EXECUTIONS (Brand Card Exact Architecture) ─── */}
-      <div className="bg-slate-100/70 p-1.5 rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300">
-        <div className="bg-white p-5 rounded-[calc(1.5rem-0.375rem)] border border-slate-100 flex flex-col justify-between h-full">
+      {/* ─── CARD 1: TRADE EXECUTIONS ─── */}
+      <div className="bg-white p-4 rounded-xl border border-slate-200/90 flex flex-col justify-between h-full">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -103,19 +102,17 @@ export function PositionSummaryCards({
             <span className="text-[11px] font-medium text-slate-500">Distribution</span>
             <div className="flex items-center gap-1.5 font-mono text-xs">
               <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
-                {buyOrdersCount > 0 ? buyOrdersCount : Math.round((tradeCount || totalLegsCount) * 0.65)} Buy
+                {buyOrdersCount} Buy
               </span>
               <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold">
-                {sellOrdersCount > 0 ? sellOrdersCount : Math.round((tradeCount || totalLegsCount) * 0.35)} Sell
+                {sellOrdersCount} Sell
               </span>
             </div>
           </div>
-        </div>
       </div>
 
       {/* ─── CARD 2: NET SETTLEMENT P&L ─── */}
-      <div className="bg-slate-100/70 p-1.5 rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300">
-        <div className="bg-white p-5 rounded-[calc(1.5rem-0.375rem)] border border-slate-100 flex flex-col justify-between h-full">
+      <div className="bg-white p-4 rounded-xl border border-slate-200/90 flex flex-col justify-between h-full">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -172,12 +169,10 @@ export function PositionSummaryCards({
               </span>
             </div>
           </div>
-        </div>
       </div>
 
       {/* ─── CARD 3: OPEN POSITIONS EXPOSURE ─── */}
-      <div className="bg-slate-100/70 p-1.5 rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300">
-        <div className="bg-white p-5 rounded-[calc(1.5rem-0.375rem)] border border-slate-100 flex flex-col justify-between h-full">
+      <div className="bg-white p-4 rounded-xl border border-slate-200/90 flex flex-col justify-between h-full">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -214,12 +209,10 @@ export function PositionSummaryCards({
               </span>
             </div>
           </div>
-        </div>
       </div>
 
       {/* ─── CARD 4: SETTLEMENT CYCLE STATUS ─── */}
-      <div className="bg-slate-100/70 p-1.5 rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300">
-        <div className="bg-white p-5 rounded-[calc(1.5rem-0.375rem)] border border-slate-100 flex flex-col justify-between h-full">
+      <div className="bg-white p-4 rounded-xl border border-slate-200/90 flex flex-col justify-between h-full">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -259,7 +252,6 @@ export function PositionSummaryCards({
               )}
             </div>
           </div>
-        </div>
       </div>
     </div>
   );

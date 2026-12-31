@@ -35,17 +35,16 @@ router.post('/check-duplicates', requirePermission('CLOSING_RATES', 'IMPORT'), a
   } catch (err) { next(err); }
 });
 
+router.get('/filter-options', requirePermission('CLOSING_RATES', 'VIEW'), async (_req, res, next) => {
+  try {
+    const result = await closingRatesService.getFilterOptions();
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
 router.get('/', requirePermission('CLOSING_RATES', 'VIEW'), async (req, res, next) => {
   try {
-    const { search, date, fromDate, toDate, scriptId, exchangeId } = req.query as {
-      search?: string;
-      date?: string;
-      fromDate?: string;
-      toDate?: string;
-      scriptId?: string;
-      exchangeId?: string;
-    };
-    const result = await closingRatesService.findAll({ search, date, fromDate, toDate, scriptId, exchangeId });
+    const result = await closingRatesService.findAll(req.query as any);
     res.json(result);
   } catch (err) { next(err); }
 });

@@ -144,10 +144,11 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     const fetchInitialData = async () => {
       try {
         // Fast-path for brokers: fire immediately
-        apiFetch('/account-masters?group=Sundry Creditors')
+        apiFetch('/account-masters?group=Sundry Creditors&limit=500')
           .then(async (res) => {
             if (res.ok && isMounted) {
-              const brData = await res.json();
+              const payload = await res.json();
+              const brData = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
               if (Array.isArray(brData)) {
                 setBrokers(brData);
                 if (brData.length > 0) {
@@ -163,17 +164,18 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
 
         // Parallel fetch for remaining master data
         const [exRes, clRes, scRes, curRes, brkRes] = await Promise.all([
-          apiFetch('/exchanges'),
-          apiFetch('/account-masters?group=Sundry Debtors'),
-          apiFetch('/scripts'),
-          apiFetch('/currencies'),
-          apiFetch('/brokerages'),
+          apiFetch('/exchanges?limit=500'),
+          apiFetch('/account-masters?group=Sundry Debtors&limit=500'),
+          apiFetch('/scripts?limit=500'),
+          apiFetch('/currencies?limit=500'),
+          apiFetch('/brokerages?limit=500'),
         ]);
 
         if (!isMounted) return;
 
+        const unwrap = (p: any) => (Array.isArray(p) ? p : Array.isArray(p?.data) ? p.data : []);
         if (exRes.ok) {
-          const exData = await exRes.json();
+          const exData = unwrap(await exRes.json());
           setExchanges(exData);
           if (exData.length > 0) {
             setSelectedExchangeId((prev) => prev || exData[0].id);
@@ -181,23 +183,19 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
         }
 
         if (clRes.ok) {
-          const clData = await clRes.json();
-          setClients(clData);
+          setClients(unwrap(await clRes.json()));
         }
 
         if (scRes.ok) {
-          const scData = await scRes.json();
-          setScripts(scData);
+          setScripts(unwrap(await scRes.json()));
         }
 
         if (curRes.ok) {
-          const curData = await curRes.json();
-          setCurrencies(curData);
+          setCurrencies(unwrap(await curRes.json()));
         }
 
         if (brkRes.ok) {
-          const brkData = await brkRes.json();
-          setBrokerages(brkData);
+          setBrokerages(unwrap(await brkRes.json()));
         }
       } catch (err) {
         console.error('Failed to fetch initial data:', err);
@@ -211,10 +209,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
 
   const fetchExchanges = async () => {
     try {
-      const exRes = await apiFetch('/exchanges');
+      const exRes = await apiFetch('/exchanges?limit=500');
       if (exRes.ok) {
-        const exData = await exRes.json();
-        setExchanges(exData);
+        const exPayload = await exRes.json();
+        setExchanges(Array.isArray(exPayload) ? exPayload : Array.isArray(exPayload?.data) ? exPayload.data : []);
       }
     } catch (err) {
       console.error('Failed to fetch exchanges:', err);
@@ -223,10 +221,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
 
   const fetchScripts = async () => {
     try {
-      const scRes = await apiFetch('/scripts');
+      const scRes = await apiFetch('/scripts?limit=500');
       if (scRes.ok) {
-        const scData = await scRes.json();
-        setScripts(scData);
+        const scPayload = await scRes.json();
+        setScripts(Array.isArray(scPayload) ? scPayload : Array.isArray(scPayload?.data) ? scPayload.data : []);
       }
     } catch (err) {
       console.error('Failed to fetch scripts:', err);
@@ -236,9 +234,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
   const fetchBrokers = async () => {
     try {
       setIsLoadingBrokers(true);
-      const brRes = await apiFetch('/account-masters?group=Sundry Creditors');
+      const brRes = await apiFetch('/account-masters?group=Sundry Creditors&limit=500');
       if (brRes.ok) {
-        const brData = await brRes.json();
+        const brPayload = await brRes.json();
+        const brData = Array.isArray(brPayload) ? brPayload : Array.isArray(brPayload?.data) ? brPayload.data : [];
         setBrokers(brData);
         if (brData.length > 0) {
           const latest = brData[brData.length - 1];
@@ -254,9 +253,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
 
   const fetchClients = async () => {
     try {
-      const clRes = await apiFetch('/account-masters?group=Sundry Debtors');
+      const clRes = await apiFetch('/account-masters?group=Sundry Debtors&limit=500');
       if (clRes.ok) {
-        const clData = await clRes.json();
+        const clPayload = await clRes.json();
+        const clData = Array.isArray(clPayload) ? clPayload : Array.isArray(clPayload?.data) ? clPayload.data : [];
         setClients(clData);
       }
     } catch (err) {
@@ -266,9 +266,10 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
 
   const fetchCurrencies = async () => {
     try {
-      const curRes = await apiFetch('/currencies');
+      const curRes = await apiFetch('/currencies?limit=500');
       if (curRes.ok) {
-        const curData = await curRes.json();
+        const curPayload = await curRes.json();
+        const curData = Array.isArray(curPayload) ? curPayload : Array.isArray(curPayload?.data) ? curPayload.data : [];
         setCurrencies(curData);
       }
     } catch (err) {
@@ -280,20 +281,21 @@ export function TradeImportManager({ onBack, initialFile }: { onBack?: () => voi
     setIsValidatingMasterData(true);
     try {
       const [exRes, brRes, clRes, scRes, curRes, brkRes] = await Promise.all([
-        apiFetch('/exchanges'),
-        apiFetch('/account-masters?group=Sundry Creditors'),
-        apiFetch('/account-masters?group=Sundry Debtors'),
-        apiFetch('/scripts'),
-        apiFetch('/currencies'),
-        apiFetch('/brokerages'),
+        apiFetch('/exchanges?limit=500'),
+        apiFetch('/account-masters?group=Sundry Creditors&limit=500'),
+        apiFetch('/account-masters?group=Sundry Debtors&limit=500'),
+        apiFetch('/scripts?limit=500'),
+        apiFetch('/currencies?limit=500'),
+        apiFetch('/brokerages?limit=500'),
       ]);
 
-      if (exRes.ok) setExchanges(await exRes.json());
-      if (brRes.ok) setBrokers(await brRes.json());
-      if (clRes.ok) setClients(await clRes.json());
-      if (scRes.ok) setScripts(await scRes.json());
-      if (curRes.ok) setCurrencies(await curRes.json());
-      if (brkRes.ok) setBrokerages(await brkRes.json());
+      const unwrap = (p: any) => (Array.isArray(p) ? p : Array.isArray(p?.data) ? p.data : []);
+      if (exRes.ok) setExchanges(unwrap(await exRes.json()));
+      if (brRes.ok) setBrokers(unwrap(await brRes.json()));
+      if (clRes.ok) setClients(unwrap(await clRes.json()));
+      if (scRes.ok) setScripts(unwrap(await scRes.json()));
+      if (curRes.ok) setCurrencies(unwrap(await curRes.json()));
+      if (brkRes.ok) setBrokerages(unwrap(await brkRes.json()));
 
       if (!isElecFnoImport) {
         handleRevalidate();

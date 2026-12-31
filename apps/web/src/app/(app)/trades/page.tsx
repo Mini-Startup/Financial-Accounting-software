@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { TradesPageManager } from '@/components/trades/TradesPageManager';
-import { safeServerFetch } from '@/utils/serverApi';
+import { TableSkeleton } from '@/components/ui/Skeleton';
+import { safeServerFetch, safeServerFetchList, safeServerFetchPaginated } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Trades | FinTrack',
@@ -11,22 +12,24 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function TradesPage() {
-  const [exchanges, accounts, scripts, trades, settlements, expiries] = await Promise.all([
-    safeServerFetch('/exchanges?active=true'),
-    safeServerFetch('/account-masters'),
-    safeServerFetch('/scripts'),
-    safeServerFetch('/trades'),
+  const [exchanges, accounts, scripts, tradesRes, settlements, expiries] = await Promise.all([
+    safeServerFetchList('/exchanges?active=true&limit=500'),
+    safeServerFetchList('/account-masters/options'),
+    safeServerFetchList('/scripts/options'),
+    safeServerFetchPaginated('/trades?settlementId=OPEN&limit=100&offset=0&sortKey=tradeDate&sortDir=desc'),
     safeServerFetch('/settlement/settlements', []),
-    safeServerFetch('/expiry-dates?activeOnly=true', []),
+    safeServerFetchList('/expiry-dates?activeOnly=true&limit=500'),
   ]);
 
   return (
-    <Suspense fallback={<div>Loading trades...</div>}>
-      <TradesPageManager 
-        exchanges={exchanges} 
-        accounts={accounts} 
-        scripts={scripts} 
-        initialTrades={trades} 
+    <Suspense fallback={<TableSkeleton columns={10} rows={12} />}>
+      <TradesPageManager
+        exchanges={exchanges}
+        accounts={accounts}
+        scripts={scripts}
+        initialTrades={tradesRes.data}
+        initialMeta={tradesRes.meta}
+        initialSummary={tradesRes.summary as any}
         settlements={settlements}
         initialExpiries={expiries}
       />

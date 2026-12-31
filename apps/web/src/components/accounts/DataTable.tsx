@@ -4,6 +4,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { FormModal } from './FormModal';
 import { TableToolbar } from '../ui/TableToolbar';
+import { TableFilterOverlay, useFilterFeedback } from '../ui/TableFilterOverlay';
+import { TableColumnHeader } from '../ui/TableColumnHeader';
+import { TableFooterBar } from '../ui/TableFooterBar';
 import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
@@ -61,6 +64,7 @@ export function DataTable({
   const [searchColumn, setSearchColumn] = useState('ALL');
   const [selectedColumns, setSelectedColumns] = useState<string[]>(['ALL']);
   const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
+  const isFiltering = useFilterFeedback([searchQuery, searchColumn, selectedColumns, advancedConditions]);
   const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
@@ -342,14 +346,18 @@ export function DataTable({
             columns: TABLE_COLUMNS,
             visibleColumns,
             onChange: setVisibleColumns,
-            storageKey: `fintrack_cols_accounts_${groupName}`,
+            storageKey:
+              entityLabel === 'Broker'
+                ? 'fintrack_brokers_columns_v1'
+                : 'fintrack_clients_columns_v1',
           }}
         />
 
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+        <div className="fin-table-scroll relative">
+          <TableFilterOverlay visible={isFiltering} label={`Filtering ${entityLabel.toLowerCase()}s…`} />
           <table className="data-table w-full">
-            <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs">
-              <tr>
+            <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 shadow-2xs select-none">
+              <tr className="whitespace-nowrap">
                 <th style={{ width: '40px' }} className="text-center">
                   <CustomCheckbox
                     checked={isAllVisibleSelected}
@@ -361,49 +369,86 @@ export function DataTable({
                   onClick={() => handleSort('code')}
                   className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
-                  <div className="flex items-center gap-1.5">
-                    <span>Code / ID</span>
-                    {sortKey === 'code' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+                  <TableColumnHeader
+                    label="Code / ID"
+                    sortKey="code"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                    onSort={handleSort}
+                  />
                 </th>
                 <th
                   onClick={() => handleSort('name')}
                   className="group cursor-pointer hover:bg-slate-100 select-none"
                 >
-                  <div className="flex items-center gap-1.5">
-                    <span>Name</span>
-                    {sortKey === 'name' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+                  <TableColumnHeader
+                    label="Name"
+                    sortKey="name"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                    onSort={handleSort}
+                  />
                 </th>
                 <th
-                  style={{ width: '160px' }}
-                  className="group text-right cursor-pointer hover:bg-slate-100 select-none"
+                  style={{ width: '175px' }}
+                  className="group text-right cursor-pointer hover:bg-slate-100 select-none whitespace-nowrap"
                   onClick={() => handleSort('openingBalance')}
                 >
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span>Opening Balance</span>
-                    {sortKey === 'openingBalance' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+                  <TableColumnHeader
+                    label="Opening Balance"
+                    sortKey="openingBalance"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                    onSort={handleSort}
+                    align="right"
+                  />
                 </th>
-                <th>Contact</th>
+                {visibleColumns.includes('email') && (
+                  <th
+                    onClick={() => handleSort('email')}
+                    className="group cursor-pointer hover:bg-slate-100 select-none"
+                  >
+                    <TableColumnHeader
+                      label="Email"
+                      sortKey="email"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                      onSort={handleSort}
+                    />
+                  </th>
+                )}
+                {visibleColumns.includes('bankName') && (
+                  <th
+                    onClick={() => handleSort('bankName')}
+                    className="group cursor-pointer hover:bg-slate-100 select-none"
+                  >
+                    <TableColumnHeader
+                      label="Bank Name"
+                      sortKey="bankName"
+                      activeSortKey={sortKey}
+                      sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                      onSort={handleSort}
+                    />
+                  </th>
+                )}
+                {visibleColumns.includes('ifscCode') && (
+                  <th className="whitespace-nowrap">IFSC Code</th>
+                )}
+                <th className="whitespace-nowrap">Contact</th>
               </tr>
             </thead>
             <tbody>
               {paginatedAccounts.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400 font-medium">
+                  <td
+                    colSpan={
+                      5 +
+                      (visibleColumns.includes('email') ? 1 : 0) +
+                      (visibleColumns.includes('bankName') ? 1 : 0) +
+                      (visibleColumns.includes('ifscCode') ? 1 : 0)
+                    }
+                    className="py-12 text-center text-slate-400 font-medium"
+                  >
                     No {entityLabel.toLowerCase()}s found matching your search.
                   </td>
                 </tr>
@@ -460,6 +505,21 @@ export function DataTable({
                         </span>
                       )}
                     </td>
+                    {visibleColumns.includes('email') && (
+                      <td className="text-slate-600 text-xs whitespace-nowrap">
+                        {renderWithDiff('email', acc.email || '—', isActiveMatch)}
+                      </td>
+                    )}
+                    {visibleColumns.includes('bankName') && (
+                      <td className="text-slate-600 text-xs whitespace-nowrap">
+                        {renderWithDiff('bankName', acc.bankName || '—', isActiveMatch)}
+                      </td>
+                    )}
+                    {visibleColumns.includes('ifscCode') && (
+                      <td className="font-mono text-slate-600 text-xs whitespace-nowrap">
+                        {renderWithDiff('ifscCode', acc.ifscCode || '—', isActiveMatch)}
+                      </td>
+                    )}
                     <td className="text-slate-500 text-xs">
                       {renderWithDiff('mobileNumber', acc.mobileNumber || acc.whatsappNumber || acc.email || '—', isActiveMatch)}
                     </td>
@@ -470,25 +530,32 @@ export function DataTable({
           </table>
         </div>
         {/* Unified Bottom-Pinned Footer */}
-        <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-          <span className="font-semibold text-slate-700">
-            Total Records: {totalItems} <span className="font-normal text-slate-500">(Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})</span>
-          </span>
-          <div className="flex items-center gap-2 font-mono font-bold">
-            <span className="font-sans font-normal text-slate-500">Opening Balance:</span>
-            {totalOpeningBalance === 0 ? (
-              <span className="text-slate-500">₹0.00</span>
-            ) : totalOpeningBalance < 0 ? (
-              <span className="text-negative">
-                -₹{Math.abs(totalOpeningBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Dr)
+        <TableFooterBar
+          left={
+            <span>
+              <span className="font-semibold text-slate-700">Total Records: {totalItems}</span>{' '}
+              <span className="font-normal text-slate-500">
+                (Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
               </span>
-            ) : (
-              <span className="text-(--color-forest)">
-                +₹{totalOpeningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Cr)
-              </span>
-            )}
-          </div>
-        </div>
+            </span>
+          }
+          right={
+            <div className="flex items-center gap-2 font-mono font-bold">
+              <span className="font-sans font-normal text-slate-500">Opening Balance:</span>
+              {totalOpeningBalance === 0 ? (
+                <span className="text-slate-500">₹0.00</span>
+              ) : totalOpeningBalance < 0 ? (
+                <span className="text-negative">
+                  -₹{Math.abs(totalOpeningBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Dr)
+                </span>
+              ) : (
+                <span className="text-(--color-forest)">
+                  +₹{totalOpeningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (Cr)
+                </span>
+              )}
+            </div>
+          }
+        />
       </div>
 
       <RowContextMenu

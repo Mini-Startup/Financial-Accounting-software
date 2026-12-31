@@ -4,7 +4,8 @@ import { useState, useMemo } from 'react';
 import { Search } from 'lucide-react';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
 import { cn } from '@/utils/cn';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDateToDDMMMYYYY } from '@/utils/dateUtils';
+import { formatCurrencySymbol } from '@/utils/currency';
 
 interface SettledTradesTableProps {
   trades: any[];
@@ -71,7 +72,7 @@ export function SettledTradesTable({ trades }: SettledTradesTableProps) {
   return (
     <div className="space-y-4">
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-3xl border border-slate-200/90 shadow-2xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200/90 shadow-2xs">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -111,7 +112,7 @@ export function SettledTradesTable({ trades }: SettledTradesTableProps) {
       </div>
 
       {/* Main Table Card */}
-      <div className="border border-slate-200/90 rounded-3xl bg-white p-0 overflow-hidden shadow-xs">
+      <div className="border border-slate-200/90 rounded-xl bg-white p-0 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left border-collapse" style={{ minWidth: '1100px' }}>
             <thead>
@@ -137,7 +138,10 @@ export function SettledTradesTable({ trades }: SettledTradesTableProps) {
                 </tr>
               ) : (
                 filteredTrades.map((t: any, idx: number) => {
-                  const currSym = t.script?.currency?.symbol || '₹';
+                  const currSym = formatCurrencySymbol(
+                    t.script?.currency?.symbol,
+                    t.script?.currency?.code
+                  );
                   const amount = Number(t.quantity || 0) * Number(t.rate || 0);
 
                   return (
@@ -146,7 +150,7 @@ export function SettledTradesTable({ trades }: SettledTradesTableProps) {
                         {t.tradeNumber}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-slate-600">
-                        {formatDateToDDMMYY(t.tradeDate)}
+                        {formatDateToDDMMMYYYY(t.tradeDate)}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <span

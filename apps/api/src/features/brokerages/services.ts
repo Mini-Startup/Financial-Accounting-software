@@ -80,25 +80,61 @@ export class BrokeragesService {
     accountId?: string;
     appliesTo?: string;
     scriptId?: string;
-  }) {
-    const where: Prisma.BrokerageWhereInput = {
-      isDeleted: false,
-    };
+  } & Record<string, any>) {
+    const { parsePaginationQuery, buildPaginatedResponse, parseMultiParam } = await import('../../utils/pagination');
+    const { limit, offset } = parsePaginationQuery(filters || {});
+    const where: Prisma.BrokerageWhereInput = { isDeleted: false };
 
-    if (filters.accountId) where.accountId = filters.accountId;
-    if (filters.appliesTo) where.appliesTo = filters.appliesTo as any;
-    if (filters.scriptId) where.scriptId = filters.scriptId;
+    const accountIds = [...parseMultiParam(filters.accountIds), ...parseMultiParam(filters.accountId)];
+    if (accountIds.length > 0) where.accountId = { in: accountIds };
 
-    return prisma.brokerage.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        account: true,
-        script: {
-          include: { exchange: true, currency: true },
+    const appliesToVals = [...parseMultiParam(filters.appliesToVals), ...parseMultiParam(filters.appliesTo)];
+    if (appliesToVals.length > 0) where.appliesTo = { in: appliesToVals as any };
+
+    const scriptIds = [...parseMultiParam(filters.scriptIds), ...parseMultiParam(filters.scriptId)];
+    if (scriptIds.length > 0) where.scriptId = { in: scriptIds };
+
+    const directions = parseMultiParam(filters.directions);
+    if (directions.length > 0) where.direction = { in: directions as any };
+
+    if (filters.search) {
+      const s = String(filters.search).trim();
+      where.OR = [
+        { account: { code: { contains: s, mode: 'insensitive' } } },
+        { account: { name: { contains: s, mode: 'insensitive' } } },
+        { script: { shortName: { contains: s, mode: 'insensitive' } } },
+        { script: { fullName: { contains: s, mode: 'insensitive' } } },
+      ];
+    }
+
+    const sortKey = String(filters.sortKey || 'createdAt');
+    const sortDir: 'asc' | 'desc' = String(filters.sortDir || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
+    let orderBy: Prisma.BrokerageOrderByWithRelationInput[] = [{ createdAt: sortDir }];
+    switch (sortKey) {
+      case 'account.name': orderBy = [{ account: { name: sortDir } }]; break;
+      case 'appliesTo': orderBy = [{ appliesTo: sortDir }]; break;
+      case 'script.shortName': orderBy = [{ script: { shortName: sortDir } }]; break;
+      case 'direction': orderBy = [{ direction: sortDir }]; break;
+      case 'quantity': orderBy = [{ quantity: sortDir }]; break;
+      case 'brokerage': orderBy = [{ brokerage: sortDir }]; break;
+      default: orderBy = [{ createdAt: sortDir }]; break;
+    }
+
+    const [rows, total] = await Promise.all([
+      prisma.brokerage.findMany({
+        where,
+        orderBy,
+        take: limit,
+        skip: offset,
+        include: {
+          account: true,
+          script: { include: { exchange: true, currency: true } },
         },
-      },
-    });
+      }),
+      prisma.brokerage.count({ where }),
+    ]);
+
+    return buildPaginatedResponse(rows, total, limit, offset);
   }
 
   /**

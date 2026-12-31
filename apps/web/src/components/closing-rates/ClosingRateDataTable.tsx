@@ -1,203 +1,328 @@
 'use client';
 
-import { useState, useMemo, useEffect, Fragment } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, Fragment } from 'react';
 import { useRouter } from 'next/navigation';
 import { ClosingRateFormModal } from './ClosingRateFormModal';
 import { TableToolbar } from '../ui/TableToolbar';
+import { TableFilterOverlay } from '../ui/TableFilterOverlay';
+import { TableColumnHeader } from '../ui/TableColumnHeader';
+import { TableFooterBar } from '../ui/TableFooterBar';
 import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { FindAndReplace } from '../ui/FindAndReplace';
 import { notify as toast } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
-import {
-  sortRecords,
-  filterRecordsWithAdvanced,
-  replaceValueInRecords,
-  type SortDirection,
-  type AdvancedCondition,
-} from '@/utils/tableFilter';
-import { ChevronUp, ChevronDown, ChevronRight, ChevronsUpDown, Pencil, Trash2, Calendar, Layers } from 'lucide-react';
-import { formatDateForInput, formatDateToDDMMYY } from '@/utils/dateUtils';
+import { sortRecords, type SortDirection, type AdvancedCondition } from '@/utils/tableFilter';
+import { ChevronDown, ChevronRight, Calendar, Layers, Download, Loader2 } from 'lucide-react';
+import { formatDateForInput, formatDateToDDMMMYYYY, formatMoneyNumber } from '@/utils/dateUtils';
 import { UniversalDropdown } from '../ui/UniversalDropdown';
+import { UniversalTooltip } from '../ui/UniversalTooltip';
 import { formatCurrencySymbol } from '@/utils/currency';
+import { useInfiniteTableData } from '@/hooks/useInfiniteTableData';
+import { exportTableToExcel, type ExcelColumnSpec } from '@/lib/excel/tableExcelExport';
+import type { PaginationMeta } from '@/types/api';
+import type { ColumnDefinition } from '../ui/ColumnSettingsPopover';
 import { cn } from '@/utils/cn';
 
-const CLOSING_RATE_COLUMNS = [
-  { key: 'rateDate', label: 'Date' },
-  { key: 'exchange.code', label: 'Exchange' },
-  { key: 'securityName', label: 'Full Name' },
-  { key: 'script.shortName', label: 'Short Code' },
-  { key: 'rate', label: 'Closing Rate' },
+const CLOSING_RATE_COLUMNS: ColumnDefinition[] = [
+  { key: 'rateDate', label: 'Date', isDefault: true, required: true },
+  { key: 'exchange.code', label: 'Exchange', isDefault: true },
+  { key: 'securityName', label: 'Security Name', isDefault: true, required: true },
+  { key: 'script.shortName', label: 'Short Code', isDefault: true },
+  { key: 'expiry', label: 'Expiry', isDefault: true },
+  { key: 'rate', label: 'Closing Rate', isDefault: true, required: true },
 ];
+
+const DEFAULT_CLOSING_RATE_COLS = CLOSING_RATE_COLUMNS.map((c) => c.key);
 
 export function ClosingRateDataTable({
   closingRates: initialClosingRates,
+  initialMeta,
   exchanges,
   scripts,
   actionSlot,
 }: {
   closingRates: any[];
+  initialMeta?: PaginationMeta;
   exchanges: any[];
   scripts: any[];
   actionSlot?: React.ReactNode;
 }) {
   const router = useRouter();
-  const [ratesList, setRatesList] = useState<any[]>(initialClosingRates);
+  void router;
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [visibleColumns, setVisibleColumns] = useState<string[]>(DEFAULT_CLOSING_RATE_COLS);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [contextMenu, setContextMenu] = useState<RowContextMenuState<any> | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchColumn, setSearchColumn] = useState('ALL');
   const [selectedColumns, setSelectedColumns] = useState<string[]>(['ALL']);
   const [advancedConditions, setAdvancedConditions] = useState<AdvancedCondition[]>([]);
-  const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState<number>(-1);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [sortKey, setSortKey] = useState<string | null>('rateDate');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
-  const [rateDateFilter, setRateDateFilter] = useState<string>('');
+  const [dateFilter, setDateFilter] = useState<string[]>([]);
+  const [exchangeFilter, setExchangeFilter] = useState<string[]>([]);
+  const [scriptFilter, setScriptFilter] = useState<string[]>([]);
+  const [securityNameFilter, setSecurityNameFilter] = useState<string[]>([]);
+  const [expiryFilter, setExpiryFilter] = useState<string[]>([]);
   const [groupBy, setGroupBy] = useState<'DATE' | 'SCRIPT' | 'NONE'>('DATE');
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const [filterOpts, setFilterOpts] = useState<{
+    dates: string[];
+    exchanges: Array<{ id: string; code: string; name: string | null }>;
+    scripts: Array<{ id: string; shortName: string; fullName: string }>;
+    securityNames: string[];
+    expiries: string[];
+  }>({ dates: [], exchanges: [], scripts: [], securityNames: [], expiries: [] });
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
     message: string;
     confirmLabel?: string;
     onConfirm: () => void;
-  }>({
-    isOpen: false,
-    title: '',
-    message: '',
-    onConfirm: () => {},
+  }>({ isOpen: false, title: '', message: '', onConfirm: () => {} });
+
+  useEffect(() => {
+    let active = true;
+    apiFetch('/closing-rates/filter-options')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data) setFilterOpts(data);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const isInfiniteMode = pageSize === -1;
+
+  const queryParams = useMemo(
+    () => ({
+      search: searchQuery.trim() || undefined,
+      dates: dateFilter,
+      exchangeIds: exchangeFilter,
+      scriptIds: scriptFilter,
+      securityNames: securityNameFilter,
+      expiries: expiryFilter,
+      groupBy,
+    }),
+    [searchQuery, dateFilter, exchangeFilter, scriptFilter, securityNameFilter, expiryFilter, groupBy]
+  );
+
+  const {
+    items: ratesList,
+    setItems: setRatesList,
+    meta: ratesMeta,
+    isLoading: isFetchingRates,
+    isLoadingMore,
+    sentinelRef,
+    loadMore,
+    refetch: refetchRates,
+    fetchAllFiltered,
+  } = useInfiniteTableData<any>({
+    endpoint: '/closing-rates',
+    params: queryParams,
+    initialData: initialClosingRates,
+    initialMeta,
+    chunkSize: 100,
+    infinite: isInfiniteMode,
+    page: currentPage,
+    pageSize: isInfiniteMode ? 100 : pageSize,
+    scrollRootRef: scrollContainerRef,
   });
 
   useEffect(() => {
-    setRatesList(initialClosingRates);
-  }, [initialClosingRates]);
-
-  /* Find & Replace disabled outside import flows
-  // Global Ctrl+F / Cmd+F keyboard shortcut to toggle Find & Replace
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
-        e.preventDefault();
-        setIsFindReplaceOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-  */
+    setSelectedIds(new Set());
+  }, [searchQuery, dateFilter, exchangeFilter, scriptFilter, securityNameFilter, expiryFilter]);
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
-      setSortDir(sortDir === 'asc' ? 'desc' : sortDir === 'desc' ? null : 'asc');
-      if (sortDir === 'desc') setSortKey(null);
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortKey(key);
-      setSortDir('asc');
+      setSortDir(key === 'rateDate' ? 'desc' : 'asc');
+    }
+    setCurrentPage(1);
+  };
+
+  const totalItems = ratesMeta.total ?? ratesList.length;
+  const isAllVisibleSelected = ratesList.length > 0 && ratesList.every((r) => selectedIds.has(r.id));
+
+  const handleToggleSelectAll = () => {
+    if (isAllVisibleSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(ratesList.map((r) => r.id)));
     }
   };
 
-  const formatDate = (dateString: string) => formatDateToDDMMYY(dateString);
-
-  const getCurrencySymbol = (item: any) => {
-    const matchingScript = item.script || scripts.find((s) => s.id === item.scriptId);
-    return formatCurrencySymbol(
-      matchingScript?.currency?.symbol || item.currencySymbol,
-      matchingScript?.currency?.code || item.currencyCode
-    );
+  const handleToggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
-  const rateDateOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const r of ratesList || []) {
-      const iso = formatDateForInput(r.rateDate);
-      if (iso) counts.set(iso, (counts.get(iso) || 0) + 1);
-    }
-    const sorted = Array.from(counts.keys()).sort((a, b) => b.localeCompare(a));
-    return [
-      { value: '', label: 'All Rate Dates' },
-      ...sorted.map((iso) => ({
-        value: iso,
-        label: `${formatDateToDDMMYY(iso)} (${counts.get(iso)})`,
-      })),
-    ];
-  }, [ratesList]);
+  const getCurrencySymbol = (item: any) =>
+    formatCurrencySymbol(item?.script?.currency?.symbol, item?.script?.currency?.code || item?.currencyCode);
 
-  // Search filter with column targeting + rate date filter + advanced conditions
-  const filteredRates = useMemo(() => {
-    const base = rateDateFilter
-      ? ratesList.filter((r) => formatDateForInput(r.rateDate) === rateDateFilter)
-      : ratesList;
-    return filterRecordsWithAdvanced(base, searchQuery, searchColumn, advancedConditions, selectedColumns);
-  }, [ratesList, rateDateFilter, searchQuery, searchColumn, advancedConditions, selectedColumns]);
-
-  // Sorted and Paginated items
-  const sortedRates = useMemo(() => {
-    return sortRecords(filteredRates, sortKey, sortDir);
-  }, [filteredRates, sortKey, sortDir]);
-
-  const totalItems = sortedRates.length;
-  const paginatedRates = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return sortedRates.slice(start, start + pageSize);
-  }, [sortedRates, currentPage, pageSize]);
-
-  const groupedPaginatedRates = useMemo(() => {
-    if (groupBy === 'NONE') return [];
-    const groups: Array<{ key: string; title: string; subtitle?: string; items: any[] }> = [];
-    const map = new Map<string, { key: string; title: string; subtitle?: string; items: any[] }>();
-
-    if (groupBy === 'DATE') {
-      for (const item of paginatedRates) {
-        const iso = formatDateForInput(item.rateDate) || 'unknown';
-        let g = map.get(iso);
-        if (!g) {
-          g = {
-            key: iso,
-            title: iso === 'unknown' ? 'Unknown Date' : formatDateToDDMMYY(iso),
-            items: [],
-          };
-          map.set(iso, g);
-          groups.push(g);
+  const handleDelete = (id: string) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Closing Rate',
+      message: 'Move this closing rate to Recycle Bin?',
+      confirmLabel: 'Delete',
+      onConfirm: async () => {
+        setIsDeleting(true);
+        try {
+          const res = await apiFetch(`/closing-rates/${id}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error('Delete failed');
+          setRatesList((prev) => prev.filter((r) => r.id !== id));
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          });
+          void refetchRates();
+          toast.success('Closing rate deleted.');
+        } catch (err: any) {
+          toast.error(err?.message || 'Failed to delete closing rate');
+        } finally {
+          setIsDeleting(false);
         }
-        g.items.push(item);
-      }
-      return groups;
-    }
+      },
+    });
+  };
 
-    // Group by Script (across sortedRates when viewing script groups)
-    for (const item of paginatedRates) {
-      const shortCode = item.script?.shortName || item.securityName || '—';
-      const fullName = item.script?.fullName || item.securityName || '';
-      const key = item.scriptId || shortCode;
-      let g = map.get(key);
-      if (!g) {
-        g = {
-          key,
-          title: shortCode,
-          subtitle: fullName && fullName !== shortCode ? fullName : undefined,
-          items: [],
-        };
-        map.set(key, g);
-        groups.push(g);
-      }
-      g.items.push(item);
-    }
+  const handleBulkDelete = () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setConfirmDialog({
+      isOpen: true,
+      title: `Delete ${ids.length} Closing Rates`,
+      message: `Move ${ids.length} selected closing rates to Recycle Bin?`,
+      confirmLabel: `Delete (${ids.length})`,
+      onConfirm: async () => {
+        setIsDeleting(true);
+        try {
+          const res = await apiFetch('/closing-rates/bulk-delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids }),
+          });
+          if (!res.ok) throw new Error('Bulk delete failed');
+          setSelectedIds(new Set());
+          void refetchRates();
+          toast.success(`Deleted ${ids.length} closing rates.`);
+        } catch (err: any) {
+          toast.error(err?.message || 'Failed to bulk delete');
+        } finally {
+          setIsDeleting(false);
+        }
+      },
+    });
+  };
 
-    groups.sort(
-      (a, b) =>
-        a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) ||
-        (a.subtitle || '').localeCompare(b.subtitle || '', undefined, { sensitivity: 'base', numeric: true })
-    );
-    for (const g of groups) {
-      g.items.sort((a, b) => new Date(b.rateDate).getTime() - new Date(a.rateDate).getTime());
+  const handleExportExcel = useCallback(async () => {
+    setIsExporting(true);
+    try {
+      let rowsToExport: any[];
+      let truncated = false;
+      if (selectedIds.size > 0) {
+        rowsToExport = ratesList.filter((r) => selectedIds.has(r.id));
+      } else {
+        const res = await fetchAllFiltered();
+        rowsToExport = res.rows;
+        truncated = res.truncated;
+      }
+      if (rowsToExport.length === 0) {
+        toast.warning('No closing rates to export.');
+        return;
+      }
+      const cols: ExcelColumnSpec<any>[] = [
+        { key: 'rateDate', header: 'Date', width: 14, value: (r) => formatDateToDDMMMYYYY(r.rateDate) },
+        { key: 'exchange', header: 'Exchange', width: 12, value: (r) => r.exchange?.code || '' },
+        { key: 'securityName', header: 'Security Name', width: 30, value: (r) => r.securityName || r.script?.fullName || '' },
+        { key: 'shortCode', header: 'Short Code', width: 14, value: (r) => r.script?.shortName || '' },
+        { key: 'expiry', header: 'Expiry', width: 14, value: (r) => formatDateToDDMMMYYYY(r.expiry) || '' },
+        { key: 'currency', header: 'Currency', width: 10, value: (r) => r.script?.currency?.code || r.currencyCode || '' },
+        { key: 'rate', header: 'Closing Rate', width: 16, align: 'right', numFmt: '#,##0.00', value: (r) => Number(r.rate ?? 0) },
+      ];
+      await exportTableToExcel({
+        filename: `FinTrack_Closing_Rates_${new Date().toISOString().split('T')[0]}.xlsx`,
+        sheetName: 'Closing Rates',
+        columns: cols,
+        rows: rowsToExport,
+      });
+      if (truncated) toast.warning(`Export capped at ${rowsToExport.length.toLocaleString()} rows.`);
+      else toast.success(`Exported ${rowsToExport.length.toLocaleString()} closing rates to Excel.`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Excel export failed');
+    } finally {
+      setIsExporting(false);
     }
-    return groups;
-  }, [paginatedRates, groupBy]);
+  }, [selectedIds, ratesList, fetchAllFiltered]);
+
+  const dateFilterOptions = useMemo(() => {
+    const src = filterOpts.dates.length > 0
+      ? filterOpts.dates
+      : Array.from(new Set(ratesList.map((r) => formatDateForInput(r.rateDate)).filter(Boolean))).sort().reverse();
+    return src.map((iso) => ({ value: iso, label: formatDateToDDMMMYYYY(iso) }));
+  }, [filterOpts.dates, ratesList]);
+
+  const exchangeFilterOptions = useMemo(() => {
+    const list = filterOpts.exchanges.length > 0 ? filterOpts.exchanges : exchanges || [];
+    return list.map((ex: any) => ({ value: ex.id, label: ex.code, sublabel: ex.name || undefined }));
+  }, [filterOpts.exchanges, exchanges]);
+
+  const scriptFilterOptions = useMemo(() => {
+    const list = filterOpts.scripts.length > 0 ? filterOpts.scripts : scripts || [];
+    return list.map((s: any) => ({ value: s.id, label: s.shortName, sublabel: s.fullName || undefined }));
+  }, [filterOpts.scripts, scripts]);
+
+  const securityFilterOptions = useMemo(() => {
+    const src = filterOpts.securityNames.length > 0
+      ? filterOpts.securityNames
+      : Array.from(new Set(ratesList.map((r) => r.securityName).filter(Boolean))).sort();
+    return src.map((s) => ({ value: s, label: s }));
+  }, [filterOpts.securityNames, ratesList]);
+
+  const expiryFilterOptions = useMemo(() => {
+    const src = filterOpts.expiries.length > 0
+      ? filterOpts.expiries
+      : Array.from(new Set(ratesList.map((r) => r.expiry).filter(Boolean))).sort();
+    return src.map((e) => ({ value: e, label: formatDateToDDMMMYYYY(e) || e }));
+  }, [filterOpts.expiries, ratesList]);
+
+  // Instant in-memory sorting (zero loading state on sort!)
+  const sortedRatesList = useMemo(
+    () => (sortKey ? sortRecords(ratesList, sortKey, sortDir) : ratesList),
+    [ratesList, sortKey, sortDir]
+  );
+
+  const groupedRates = useMemo(() => {
+    if (groupBy === 'NONE') return [{ key: '__ALL__', label: '', items: sortedRatesList }];
+    const map = new Map<string, { key: string; label: string; items: any[] }>();
+    for (const item of sortedRatesList) {
+      const k =
+        groupBy === 'DATE'
+          ? formatDateForInput(item.rateDate) || 'Unknown'
+          : item.script?.shortName || item.securityName || 'Unknown';
+      const label =
+        groupBy === 'DATE'
+          ? formatDateToDDMMMYYYY(item.rateDate) || 'Unknown Date'
+          : k;
+      if (!map.has(k)) map.set(k, { key: k, label, items: [] });
+      map.get(k)!.items.push(item);
+    }
+    return Array.from(map.values());
+  }, [sortedRatesList, groupBy]);
 
   const toggleGroup = (key: string) => {
     setCollapsedGroups((prev) => {
@@ -208,154 +333,44 @@ export function ClosingRateDataTable({
     });
   };
 
-  const totalRateSum = useMemo(() => {
-    return paginatedRates.reduce((sum, r) => sum + (Number(r.rate) || 0), 0);
-  }, [paginatedRates]);
-
-  const handleReplaceOne = (rowIndex: number, columnKey: string, newValue: string) => {
-    const target = paginatedRates[rowIndex];
-    if (!target) return;
-    setRatesList((prev) =>
-      prev.map((r) => (r.id === target.id ? { ...r, [columnKey]: newValue } : r))
-    );
-    toast.success(`Updated ${columnKey}`);
-  };
-
-  const handleReplaceAll = (columnKey: string, findVal: string, replaceVal: string) => {
-    const { updatedRecords, count } = replaceValueInRecords(ratesList, columnKey, findVal, replaceVal, true);
-    setRatesList(updatedRecords);
-    toast.success(`Replaced ${count} occurrences in ${columnKey}`);
-  };
-
-  // Selection handlers
-  const isAllVisibleSelected =
-    paginatedRates.length > 0 &&
-    paginatedRates.every((r) => selectedIds.has(r.id));
-
-  const handleToggleSelectAll = () => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (isAllVisibleSelected) {
-        paginatedRates.forEach((r) => next.delete(r.id));
-      } else {
-        paginatedRates.forEach((r) => next.add(r.id));
-      }
-      return next;
-    });
-  };
-
-  const handleToggleRow = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
-  const handleDelete = (id: string) => {
-    setConfirmDialog({
-      isOpen: true,
-      title: 'Delete Closing Rate',
-      message: 'Are you sure you want to delete this closing rate?',
-      confirmLabel: 'Delete',
-      onConfirm: async () => {
-        try {
-          const res = await apiFetch(`/closing-rates/${id}`, {
-            method: 'DELETE',
-          });
-          if (res.ok) {
-            setRatesList((prev) => prev.filter((r) => r.id !== id));
-            setSelectedIds((prev) => {
-              const next = new Set(prev);
-              next.delete(id);
-              return next;
-            });
-            toast.success('Closing rate deleted');
-            router.refresh();
-          } else {
-            const err = await res.json().catch(() => ({}));
-            toast.error(err.message || err.error || 'Failed to delete closing rate');
-          }
-        } catch {
-          toast.error('Delete failed');
-        }
-      },
-    });
-  };
-
-  const handleBulkDelete = () => {
-    const count = selectedIds.size;
-    if (count === 0) return;
-    setConfirmDialog({
-      isOpen: true,
-      title: 'Delete Selected Closing Rates',
-      message: `Are you sure you want to delete all ${count} selected closing rates?`,
-      confirmLabel: `Delete ${count} Rates`,
-      onConfirm: async () => {
-        setIsDeleting(true);
-        try {
-          const ids = Array.from(selectedIds);
-          const res = await apiFetch('/closing-rates/bulk-delete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids }),
-          });
-          if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.message || err.error || 'Failed to delete selected closing rates');
-          }
-          const data = await res.json();
-          const deletedSet = new Set(ids);
-          setRatesList((prev) => prev.filter((r) => !deletedSet.has(r.id)));
-          toast.success(`${data.deletedCount ?? count} closing rates deleted successfully`);
-          setSelectedIds(new Set());
-          router.refresh();
-        } catch (err: any) {
-          toast.error(err?.message || 'Failed to delete some records');
-        } finally {
-          setIsDeleting(false);
-        }
-      },
-    });
-  };
-
   return (
-    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative flex flex-col flex-1 min-h-0 h-[calc(100vh-4.25rem)]">
-      {/* Top Controls Toolbar */}
+    <div className="border border-slate-200/90 rounded-2xl shadow-xs bg-white overflow-hidden relative flex flex-col flex-1 min-h-0">
       <TableToolbar
-        actionSlot={actionSlot}
+        actionSlot={
+          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+            <UniversalTooltip content={selectedIds.size > 0 ? `Export ${selectedIds.size} selected rates to Excel` : 'Export all filtered closing rates to Excel'}>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                disabled={isExporting}
+                className="h-8.5 px-2.5 bg-white hover:bg-emerald-50/70 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                <Download className={cn('w-3.5 h-3.5 text-emerald-600', isExporting && 'animate-bounce')} />
+                <span className="hidden xl:inline">{isExporting ? 'Exporting…' : selectedIds.size > 0 ? `Export (${selectedIds.size})` : 'Export'}</span>
+              </button>
+            </UniversalTooltip>
+            {actionSlot}
+          </div>
+        }
+        columnSettings={{
+          columns: CLOSING_RATE_COLUMNS,
+          visibleColumns,
+          onChange: setVisibleColumns,
+          storageKey: 'fintrack_closing_rates_visible_columns',
+        }}
         className="border-0 rounded-none border-b border-slate-200/80 px-4 py-2 shrink-0"
         tableName="Closing Rates"
         records={ratesList}
         searchQuery={searchQuery}
-        onSearchChange={(q) => {
-          setSearchQuery(q);
-          setCurrentPage(1);
-        }}
-        searchPlaceholder="Search closing rates by security, exchange, date..."
+        onSearchChange={(q) => { setSearchQuery(q); setCurrentPage(1); }}
+        searchPlaceholder="Search closing rates by security, exchange, expiry..."
         columns={CLOSING_RATE_COLUMNS}
         searchColumn={searchColumn}
-        onSearchColumnChange={(col) => {
-          setSearchColumn(col);
-          setCurrentPage(1);
-        }}
+        onSearchColumnChange={(col) => { setSearchColumn(col); setCurrentPage(1); }}
         selectedColumns={selectedColumns}
-        onSelectedColumnsChange={(cols) => {
-          setSelectedColumns(cols);
-          setCurrentPage(1);
-        }}
+        onSelectedColumnsChange={(cols) => { setSelectedColumns(cols); setCurrentPage(1); }}
         advancedConditions={advancedConditions}
-        onAdvancedConditionsChange={(conds) => {
-          setAdvancedConditions(conds);
-          setCurrentPage(1);
-        }}
-        /* showFindReplaceButton={true}
-        isFindReplaceOpen={isFindReplaceOpen}
-        onToggleFindReplace={() => setIsFindReplaceOpen(!isFindReplaceOpen)} */
+        onAdvancedConditionsChange={(conds) => { setAdvancedConditions(conds); setCurrentPage(1); }}
         selectedCount={selectedIds.size}
         onBulkDelete={handleBulkDelete}
         onClearSelection={() => setSelectedIds(new Set())}
@@ -363,305 +378,255 @@ export function ClosingRateDataTable({
         currentPage={currentPage}
         pageSize={pageSize}
         totalItems={totalItems}
+        loadedCount={ratesList.length}
         onPageChange={setCurrentPage}
         onPageSizeChange={setPageSize}
+        pageSizeOptions={[25, 50, 100, 200, { value: -1, label: 'All' }]}
         filterSlot={
-          <div className="flex items-center gap-2">
-            <div className="w-44">
-              <UniversalDropdown
-                options={rateDateOptions}
-                value={rateDateFilter}
-                preserveOrder={true}
-                onChange={(val) => {
-                  setRateDateFilter(val);
-                  setCurrentPage(1);
-                }}
-                placeholder="All Rate Dates"
-                searchable={true}
-              />
-            </div>
-            <div className="w-40">
-              <UniversalDropdown
-                options={[
-                  { value: 'DATE', label: 'Group by Date' },
-                  { value: 'SCRIPT', label: 'Group by Script' },
-                  { value: 'NONE', label: 'Flat List' },
-                ]}
-                value={groupBy}
-                preserveOrder={true}
-                searchable={false}
-                onChange={(val) => {
-                  setGroupBy((val as 'DATE' | 'SCRIPT' | 'NONE') || 'DATE');
-                  setCollapsedGroups(new Set());
-                }}
-                placeholder="Grouping..."
-              />
-            </div>
+          <div className="w-40">
+            <UniversalDropdown
+              options={[
+                { value: 'DATE', label: 'Group by Date' },
+                { value: 'SCRIPT', label: 'Group by Script' },
+                { value: 'NONE', label: 'Flat List' },
+              ]}
+              value={groupBy}
+              preserveOrder={true}
+              searchable={false}
+              onChange={(val) => {
+                setGroupBy((val as 'DATE' | 'SCRIPT' | 'NONE') || 'DATE');
+                setCollapsedGroups(new Set());
+              }}
+              placeholder="Grouping..."
+            />
           </div>
         }
       />
 
-      {/* Find & Replace Drawer - disabled outside import flows
-      {isFindReplaceOpen && (
-        <FindAndReplace
-          data={paginatedRates}
-          columns={CLOSING_RATE_COLUMNS}
-          onReplaceOne={handleReplaceOne}
-          onReplaceAll={handleReplaceAll}
-          onClose={() => setIsFindReplaceOpen(false)}
-        />
-      )} */}
-
-      {/* Main Table Card */}
-      <div className="bg-white p-0 overflow-hidden flex flex-col flex-1 min-h-0">
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-          <table className="data-table w-full">
-            <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 shadow-2xs">
-              <tr>
-                <th style={{ width: '40px' }} className="text-center">
-                  <CustomCheckbox
-                    checked={isAllVisibleSelected}
-                    onChange={handleToggleSelectAll}
+      <div ref={scrollContainerRef} className="fin-table-scroll relative">
+        {isFetchingRates && (
+          <>
+            <div className="sticky top-0 left-0 right-0 h-0.5 bg-blue-100 z-30 overflow-hidden">
+              <div className="h-full w-1/2 bg-[#2652C8] animate-pulse rounded-full" />
+            </div>
+            <div className="sticky top-14 z-30 flex justify-center pointer-events-none h-0">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 border border-blue-200 shadow-md text-xs font-semibold text-[#2652C8]">
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-[#2652C8] border-t-transparent animate-spin" />
+                <span>Updating rates…</span>
+              </div>
+            </div>
+          </>
+        )}
+        <table className={cn('data-table data-table-dense w-full transition-opacity duration-150', isFetchingRates && 'opacity-45 pointer-events-none')}>
+          <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 shadow-2xs">
+            <tr className="whitespace-nowrap">
+              <th style={{ width: '40px' }} className="text-center">
+                <CustomCheckbox checked={isAllVisibleSelected} onChange={handleToggleSelectAll} />
+              </th>
+              {visibleColumns.includes('rateDate') && (
+                <th onClick={() => handleSort('rateDate')} className="group cursor-pointer hover:bg-slate-100 select-none">
+                  <TableColumnHeader
+                    label="Date"
+                    sortKey="rateDate"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir || 'desc'}
+                    onSort={handleSort}
+                    filter={{ label: 'Date', options: dateFilterOptions, selected: dateFilter, onChange: (n) => { setDateFilter(n); setCurrentPage(1); } }}
                   />
                 </th>
-                <th
-                  style={{ width: '130px' }}
-                  onClick={() => handleSort('rateDate')}
-                  className="group cursor-pointer hover:bg-slate-100 select-none"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Rate Date</span>
-                    {sortKey === 'rateDate' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+              )}
+              {visibleColumns.includes('exchange.code') && (
+                <th onClick={() => handleSort('exchange.code')} className="group cursor-pointer hover:bg-slate-100 select-none">
+                  <TableColumnHeader
+                    label="Exchange"
+                    sortKey="exchange.code"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir || 'asc'}
+                    onSort={handleSort}
+                    filter={{ label: 'Exchange', options: exchangeFilterOptions, selected: exchangeFilter, onChange: (n) => { setExchangeFilter(n); setCurrentPage(1); } }}
+                  />
                 </th>
-                <th
-                  style={{ width: '100px' }}
-                  onClick={() => handleSort('exchange.code')}
-                  className="group cursor-pointer hover:bg-slate-100 select-none"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Exchange</span>
-                    {sortKey === 'exchange.code' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+              )}
+              {visibleColumns.includes('securityName') && (
+                <th onClick={() => handleSort('securityName')} className="group cursor-pointer hover:bg-slate-100 select-none">
+                  <TableColumnHeader
+                    label="Security Name"
+                    sortKey="securityName"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir || 'asc'}
+                    onSort={handleSort}
+                    filter={{ label: 'Security', options: securityFilterOptions, selected: securityNameFilter, onChange: (n) => { setSecurityNameFilter(n); setCurrentPage(1); } }}
+                  />
                 </th>
-                <th
-                  onClick={() => handleSort('securityName')}
-                  className="group cursor-pointer hover:bg-slate-100 select-none"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Security Name</span>
-                    {sortKey === 'securityName' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+              )}
+              {visibleColumns.includes('script.shortName') && (
+                <th onClick={() => handleSort('script.shortName')} className="group cursor-pointer hover:bg-slate-100 select-none">
+                  <TableColumnHeader
+                    label="Short Code"
+                    sortKey="script.shortName"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir || 'asc'}
+                    onSort={handleSort}
+                    filter={{ label: 'Script', options: scriptFilterOptions, selected: scriptFilter, onChange: (n) => { setScriptFilter(n); setCurrentPage(1); } }}
+                  />
                 </th>
-                <th
-                  style={{ width: '140px' }}
-                  onClick={() => handleSort('script.shortName')}
-                  className="group cursor-pointer hover:bg-slate-100 select-none"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Script</span>
-                    {sortKey === 'script.shortName' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+              )}
+              {visibleColumns.includes('expiry') && (
+                <th onClick={() => handleSort('expiry')} className="group cursor-pointer hover:bg-slate-100 select-none">
+                  <TableColumnHeader
+                    label="Expiry"
+                    sortKey="expiry"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir || 'asc'}
+                    onSort={handleSort}
+                    filter={{ label: 'Expiry', options: expiryFilterOptions, selected: expiryFilter, onChange: (n) => { setExpiryFilter(n); setCurrentPage(1); } }}
+                  />
                 </th>
-                <th
-                  style={{ width: '140px' }}
-                  className="group text-right cursor-pointer hover:bg-slate-100 select-none"
-                  onClick={() => handleSort('rate')}
-                >
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span>Closing Rate</span>
-                    {sortKey === 'rate' ? (
-                      sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-blue-600" /> : <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                  </div>
+              )}
+              {visibleColumns.includes('rate') && (
+                <th onClick={() => handleSort('rate')} className="group text-right cursor-pointer hover:bg-slate-100 select-none">
+                  <TableColumnHeader
+                    label="Closing Rate"
+                    sortKey="rate"
+                    activeSortKey={sortKey}
+                    sortDir={sortDir || 'desc'}
+                    onSort={handleSort}
+                    align="right"
+                  />
                 </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {ratesList.length === 0 ? (
+              <tr>
+                <td colSpan={visibleColumns.length + 1} className="py-12 text-center text-slate-400 text-xs">
+                  No closing rates match your filters.
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {paginatedRates.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="text-center py-12 text-slate-400 font-medium">
-                    No closing rates found matching your search.
-                  </td>
-                </tr>
-              ) : groupBy !== 'NONE' ? (
-                groupedPaginatedRates.map((group) => {
-                  const isCollapsed = collapsedGroups.has(group.key);
-                  const allGroupSelected =
-                    group.items.length > 0 && group.items.every((item) => selectedIds.has(item.id));
-                  const toggleGroupSelection = () => {
-                    setSelectedIds((prev) => {
-                      const next = new Set(prev);
-                      if (allGroupSelected) {
-                        group.items.forEach((item) => next.delete(item.id));
-                      } else {
-                        group.items.forEach((item) => next.add(item.id));
-                      }
-                      return next;
-                    });
-                  };
-                  return (
-                    <Fragment key={`group-wrap-${group.key}`}>
+            ) : (
+              groupedRates.map((grp) => {
+                const isCollapsed = collapsedGroups.has(grp.key);
+                return (
+                  <Fragment key={grp.key}>
+                    {groupBy !== 'NONE' && (
                       <tr
-                        key={`group-${group.key}`}
-                        onClick={() => toggleGroup(group.key)}
-                        className="bg-slate-50/95 hover:bg-slate-100/80 border-y border-slate-200/80 cursor-pointer select-none"
+                        onClick={() => toggleGroup(grp.key)}
+                        className="bg-slate-100/80 hover:bg-slate-100 cursor-pointer border-y border-slate-200/80 select-none"
                       >
-                        <td className="text-center" onClick={(e) => e.stopPropagation()}>
-                          <CustomCheckbox checked={allGroupSelected} onChange={toggleGroupSelection} />
-                        </td>
-                        <td colSpan={5} className="py-2 px-3">
-                          <div className="flex items-center gap-2.5">
-                            {isCollapsed ? (
-                              <ChevronRight className="w-4 h-4 text-slate-500" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4 text-slate-500" />
-                            )}
-                            {groupBy === 'DATE' ? (
-                              <Calendar className="w-3.5 h-3.5 text-[#2652C8]" />
-                            ) : (
-                              <Layers className="w-3.5 h-3.5 text-[#2652C8]" />
-                            )}
-                            <span className="text-xs font-bold font-mono text-slate-900">
-                              {group.title}
-                            </span>
-                            {group.subtitle && (
-                              <span className="text-xs font-semibold text-slate-600">
-                                — {group.subtitle}
-                              </span>
-                            )}
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#2652C8] border border-blue-200/80">
-                              {group.items.length} {group.items.length === 1 ? 'rate' : 'rates'}
-                            </span>
+                        <td colSpan={visibleColumns.length + 1} className="py-1.5 px-3 text-xs font-semibold text-slate-700">
+                          <div className="flex items-center gap-2">
+                            {isCollapsed ? <ChevronRight className="w-3.5 h-3.5 text-slate-500" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-500" />}
+                            {groupBy === 'DATE' ? <Calendar className="w-3.5 h-3.5 text-[#2652C8]" /> : <Layers className="w-3.5 h-3.5 text-[#2652C8]" />}
+                            <span>{grp.label}</span>
+                            <span className="text-[11px] font-normal text-slate-500">· {grp.items.length} rates</span>
                           </div>
                         </td>
                       </tr>
-                      {!isCollapsed &&
-                        group.items.map((item) => {
-                          const isSelected = selectedIds.has(item.id);
-                          return (
-                            <tr
-                              key={item.id}
-                              onClick={() => setEditingItem(item)}
-                              onContextMenu={(e) => {
-                                e.preventDefault();
-                                setContextMenu({ row: item, x: e.clientX, y: e.clientY });
-                              }}
-                              className={cn(
-                                'cursor-pointer transition-colors',
-                                isSelected ? 'bg-emerald-50/40 hover:bg-emerald-50/60' : 'hover:bg-slate-50/70'
-                              )}
-                            >
-                              <td className="text-center" onClick={(e) => e.stopPropagation()}>
-                                <CustomCheckbox
-                                  checked={isSelected}
-                                  onChange={() => handleToggleRow(item.id)}
-                                />
-                              </td>
-                              <td className="font-mono font-medium text-slate-800">
-                                {formatDate(item.rateDate)}
-                              </td>
-                              <td className="font-medium text-slate-800">
-                                {item.exchange?.code || '—'}
-                              </td>
-                              <td className="font-semibold text-slate-900">
-                                {item.securityName || item.script?.fullName || item.script?.shortName || '—'}
-                              </td>
-                              <td className="font-mono font-medium text-slate-500">
-                                {item.script?.shortName || '—'}
-                              </td>
+                    )}
+                    {!isCollapsed &&
+                      grp.items.map((item) => {
+                        const isSelected = selectedIds.has(item.id);
+                        return (
+                          <tr
+                            key={item.id}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              setContextMenu({ x: e.clientX, y: e.clientY, row: item });
+                            }}
+                            className={cn(
+                              'hover:bg-blue-50/40 transition-colors cursor-default whitespace-nowrap',
+                              isSelected && 'bg-blue-50/60'
+                            )}
+                          >
+                            <td className="text-center" onClick={(e) => e.stopPropagation()}>
+                              <CustomCheckbox checked={isSelected} onChange={() => handleToggleSelect(item.id)} />
+                            </td>
+                            {visibleColumns.includes('rateDate') && (
+                              <td className="font-mono text-slate-700">{formatDateToDDMMMYYYY(item.rateDate)}</td>
+                            )}
+                            {visibleColumns.includes('exchange.code') && (
+                              <td className="font-mono text-xs font-medium text-slate-600">{item.exchange?.code || '—'}</td>
+                            )}
+                            {visibleColumns.includes('securityName') && (
+                              <td className="font-medium text-slate-900">{item.securityName || item.script?.fullName || '—'}</td>
+                            )}
+                            {visibleColumns.includes('script.shortName') && (
+                              <td className="font-mono font-medium text-slate-500">{item.script?.shortName || '—'}</td>
+                            )}
+                            {visibleColumns.includes('expiry') && (
+                              <td className="font-mono text-slate-600">{formatDateToDDMMMYYYY(item.expiry) || '—'}</td>
+                            )}
+                            {visibleColumns.includes('rate') && (
                               <td className="font-semibold text-slate-900 font-mono text-right">
                                 {getCurrencySymbol(item)}
-                                {item.rate.toLocaleString('en-IN', {
-                                  minimumFractionDigits: 2,
-                                  maximumFractionDigits: 2,
-                                })}
+                                {formatMoneyNumber(item.rate, item?.script?.currency?.code || item?.currencyCode, 2)}
                               </td>
-                            </tr>
-                          );
-                        })}
-                    </Fragment>
-                  );
-                })
-              ) : (
-                paginatedRates.map((item) => {
-                  const isSelected = selectedIds.has(item.id);
-                  return (
-                    <tr
-                      key={item.id}
-                      onClick={() => setEditingItem(item)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setContextMenu({ row: item, x: e.clientX, y: e.clientY });
-                      }}
-                      className={cn(
-                        'cursor-pointer transition-colors',
-                        isSelected ? 'bg-emerald-50/40 hover:bg-emerald-50/60' : 'hover:bg-slate-50/70'
-                      )}
-                    >
-                      <td className="text-center" onClick={(e) => e.stopPropagation()}>
-                        <CustomCheckbox
-                          checked={isSelected}
-                          onChange={() => handleToggleRow(item.id)}
-                        />
-                      </td>
-                      <td className="font-mono font-medium text-slate-800">
-                        {formatDate(item.rateDate)}
-                      </td>
-                      <td className="font-medium text-slate-800">
-                        {item.exchange?.code || '—'}
-                      </td>
-                      <td className="font-semibold text-slate-900">
-                        {item.securityName || item.script?.fullName || item.script?.shortName || '—'}
-                      </td>
-                      <td className="font-mono font-medium text-slate-500">
-                        {item.script?.shortName || '—'}
-                      </td>
-                      <td className="font-semibold text-slate-900 font-mono text-right">
-                        {getCurrencySymbol(item)}
-                        {item.rate.toLocaleString('en-IN', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
+                            )}
+                          </tr>
+                        );
+                      })}
+                  </Fragment>
+                );
+              })
+            )}
+            {isInfiniteMode && ratesMeta.hasMore && (
+              <>
+                {isLoadingMore &&
+                  [0, 1, 2].map((skIdx) => (
+                    <tr key={`sk-more-${skIdx}`} className="bg-slate-50/40 pointer-events-none">
+                      <td colSpan={visibleColumns.length + 1} className="px-4 py-2.5">
+                        <div className="flex items-center gap-3">
+                          <div className="h-3.5 w-3.5 rounded bg-slate-200/80 animate-pulse shrink-0" />
+                          <div className="h-3.5 w-24 rounded bg-slate-200/80 animate-pulse" />
+                          <div className="h-3.5 flex-1 max-w-44 rounded bg-slate-200/70 animate-pulse" />
+                          <div className="h-3.5 w-20 rounded bg-slate-200/60 animate-pulse hidden sm:block" />
+                          <div className="h-3.5 w-24 rounded bg-slate-200/70 animate-pulse ml-auto" />
+                        </div>
                       </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-        {/* Unified Bottom-Pinned Footer */}
-        <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-          <span className="font-semibold text-slate-700">
-            Total Records: {totalItems} <span className="font-normal text-slate-500">(Visible: {paginatedRates.length} · Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})</span>
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="text-slate-500">Sum of Rates:</span>
-            <span className="font-mono font-bold text-slate-900">
-              {totalRateSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
-        </div>
+                  ))}
+                <tr ref={sentinelRef as React.RefObject<HTMLTableRowElement>}>
+                  <td colSpan={visibleColumns.length + 1} className="py-3 text-center">
+                    {isLoadingMore ? (
+                      <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200/80 text-xs font-semibold text-[#2652C8] shadow-2xs">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Loading next 100 rates…</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={loadMore}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-xs font-semibold text-[#2652C8] transition-colors cursor-pointer shadow-2xs"
+                      >
+                        <span>Load more rates</span>
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              </>
+            )}
+          </tbody>
+        </table>
       </div>
+
+      {/* Unified Footer Bar (NO Sum of Rates!) */}
+      <TableFooterBar
+        isLoadingMore={isLoadingMore}
+        left={
+          isInfiniteMode ? (
+            <span>
+              Total Records: <strong className="text-slate-900">{totalItems.toLocaleString()}</strong>{' '}
+              <span className="font-normal text-slate-500">(Showing {ratesList.length.toLocaleString()})</span>
+            </span>
+          ) : (
+            <span>
+              Total Records: <strong className="text-slate-900">{totalItems.toLocaleString()}</strong>{' '}
+              <span className="font-normal text-slate-500">(Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})</span>
+            </span>
+          )
+        }
+      />
 
       <RowContextMenu
         state={contextMenu}

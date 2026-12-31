@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { CurrencyPageManager } from '@/components/currencies/CurrencyPageManager';
-import { safeServerFetch } from '@/utils/serverApi';
+import { safeServerFetchList } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Currencies | FinTrack',
@@ -10,6 +10,6 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function CurrenciesPage() {
-  const currencies = await safeServerFetch('/currencies', []);
+  const currencies = await safeServerFetchList('/currencies?limit=500');
   return <CurrencyPageManager initialCurrencies={currencies} />;
 }

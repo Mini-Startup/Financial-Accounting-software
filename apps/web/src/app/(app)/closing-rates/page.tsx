@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { ClosingRatePageManager } from '@/components/closing-rates/ClosingRatePageManager';
-import { safeServerFetch } from '@/utils/serverApi';
+import { safeServerFetchList, safeServerFetchPaginated } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Closing Rates | FinTrack',
@@ -10,19 +10,20 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function ClosingRatesPage() {
-  const [closingRates, exchanges, scripts, currencies, accounts] = await Promise.all([
-    safeServerFetch('/closing-rates', []),
-    safeServerFetch('/exchanges?active=true', []),
-    safeServerFetch('/scripts', []),
-    safeServerFetch('/currencies', []),
-    safeServerFetch('/account-masters', []),
+  const [closingRatesRes, exchanges, scripts, currencies, accounts] = await Promise.all([
+    safeServerFetchPaginated('/closing-rates?limit=100&offset=0&groupBy=DATE'),
+    safeServerFetchList('/exchanges?active=true&limit=500'),
+    safeServerFetchList('/scripts/options'),
+    safeServerFetchList('/currencies?limit=500'),
+    safeServerFetchList('/account-masters/options'),
   ]);
 
   return (
-    <ClosingRatePageManager 
-      initialClosingRates={closingRates} 
-      exchanges={exchanges} 
-      scripts={scripts} 
+    <ClosingRatePageManager
+      initialClosingRates={closingRatesRes.data}
+      initialMeta={closingRatesRes.meta}
+      exchanges={exchanges}
+      scripts={scripts}
       currencies={currencies}
       accounts={accounts}
     />

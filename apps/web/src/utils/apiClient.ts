@@ -81,3 +81,15 @@ export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}):
   return res;
 }
 
+/**
+ * Fetches a unified paginated API endpoint and returns the unwrapped `.data` array.
+ */
+export async function apiFetchList<T = any>(endpoint: string, options: ApiFetchOptions = {}): Promise<T[]> {
+  const res = await apiFetch(endpoint, options);
+  if (!res.ok) return [];
+  const payload = await res.json().catch(() => null);
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload as T[];
+  return Array.isArray(payload.data) ? (payload.data as T[]) : [];
+}
+

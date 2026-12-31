@@ -199,6 +199,8 @@ export interface SettlementSummaryClientRow {
   type: BalanceType;
   ledgerStatus: LedgerPostStatus;
   ledgerAmount?: number;
+  ledgerBalance?: number;
+  finalAmount?: number;
 }
 
 export interface SettlementSummaryBrokerRow {
@@ -215,6 +217,8 @@ export interface SettlementSummaryBrokerRow {
   type: BalanceType;
   ledgerStatus: LedgerPostStatus;
   ledgerAmount?: number;
+  ledgerBalance?: number;
+  finalAmount?: number;
 }
 
 export interface SettlementSummaryReconciliation {
@@ -277,6 +281,7 @@ export interface InvoiceEntityGroup {
   entityCode: string;
   entityName: string;
   entityRole: 'CLIENT' | 'BROKER';
+  settlementId?: string | null;
   settlementName: string;
   settlementFromDate: string;
   settlementToDate: string;

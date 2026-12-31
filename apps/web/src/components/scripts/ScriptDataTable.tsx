@@ -4,6 +4,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ScriptFormModal } from './ScriptFormModal';
 import { TableToolbar } from '../ui/TableToolbar';
+import { TableFilterOverlay, useFilterFeedback } from '../ui/TableFilterOverlay';
+import { TableColumnHeader } from '../ui/TableColumnHeader';
+import { TableFooterBar } from '../ui/TableFooterBar';
 import { RowContextMenu, type RowContextMenuState } from '../ui/RowContextMenu';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { Edit2, Trash2, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
@@ -52,6 +55,9 @@ export function ScriptDataTable({
   const [isDeleting, setIsDeleting] = useState(false);
   const [sortKey, setSortKey] = useState<string | null>('shortName');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
+  const [selectedExchanges, setSelectedExchanges] = useState<string[]>([]);
+  const [selectedCurrencies, setSelectedCurrencies] = useState<string[]>([]);
+  const isFiltering = useFilterFeedback([searchQuery, searchColumn, advancedConditions, selectedExchanges, selectedCurrencies]);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -65,7 +71,7 @@ export function ScriptDataTable({
     onConfirm: () => {},
   });
 
-  useMemo(() => {
+  useEffect(() => {
     setScriptsList(initialScripts);
   }, [initialScripts]);
 
@@ -93,10 +99,41 @@ export function ScriptDataTable({
     }
   };
 
-  // Filter scripts with column targeting + advanced conditions
+  const exchangeFilterOptions = useMemo(() => {
+    const codes = new Set<string>();
+    scriptsList.forEach((s) => {
+      const code = s.exchange?.code || s.scriptExchangeMappings?.[0]?.exchange?.code;
+      if (code) codes.add(code);
+    });
+    return Array.from(codes).sort().map((c) => ({ value: c, label: c }));
+  }, [scriptsList]);
+
+  const currencyFilterOptions = useMemo(() => {
+    const codes = new Set<string>();
+    scriptsList.forEach((s) => {
+      const code = s.currency?.code || 'USD';
+      if (code) codes.add(code);
+    });
+    return Array.from(codes).sort().map((c) => ({ value: c, label: c }));
+  }, [scriptsList]);
+
+  // Filter scripts with column targeting + advanced conditions + column popovers
   const filteredScripts = useMemo(() => {
-    return filterRecordsWithAdvanced(scriptsList, searchQuery, searchColumn, advancedConditions);
-  }, [scriptsList, searchQuery, searchColumn, advancedConditions]);
+    let base = filterRecordsWithAdvanced(scriptsList, searchQuery, searchColumn, advancedConditions);
+    if (selectedExchanges.length > 0) {
+      base = base.filter((s) => {
+        const code = s.exchange?.code || s.scriptExchangeMappings?.[0]?.exchange?.code || '';
+        return selectedExchanges.includes(code);
+      });
+    }
+    if (selectedCurrencies.length > 0) {
+      base = base.filter((s) => {
+        const code = s.currency?.code || 'USD';
+        return selectedCurrencies.includes(code);
+      });
+    }
+    return base;
+  }, [scriptsList, searchQuery, searchColumn, advancedConditions, selectedExchanges, selectedCurrencies]);
 
   // Sorted and Paginated scripts
   const sortedScripts = useMemo(() => {
@@ -276,9 +313,10 @@ export function ScriptDataTable({
         />
       )} */}
 
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+      <div className="fin-table-scroll relative">
+        <TableFilterOverlay visible={isFiltering} label="Filtering scripts…" />
         <table className="data-table w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-slate-50/90 border-b border-slate-200/80 select-none">
+          <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 select-none">
             <tr className="whitespace-nowrap">
               <th style={{ width: '40px' }} className="text-center px-4 py-3">
                 <CustomCheckbox
@@ -289,46 +327,85 @@ export function ScriptDataTable({
               <th
                 style={{ width: '140px' }}
                 onClick={() => handleSort('shortName')}
-                className="cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
+                className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
               >
-                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-600 text-[11px]">
-                  <span>Short Code</span>
-                  {sortKey === 'shortName' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
-                  ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                  )}
-                </div>
+                <TableColumnHeader
+                  label="Short Code"
+                  sortKey="shortName"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                  onSort={handleSort}
+                />
               </th>
               <th
                 onClick={() => handleSort('fullName')}
-                className="cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
+                className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
               >
-                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-600 text-[11px]">
-                  <span>Full Name</span>
-                  {sortKey === 'fullName' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
-                  ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                  )}
-                </div>
+                <TableColumnHeader
+                  label="Full Name"
+                  sortKey="fullName"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                  onSort={handleSort}
+                />
               </th>
               <th
                 style={{ width: '130px' }}
                 onClick={() => handleSort('lotSize')}
-                className="cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
+                className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
               >
-                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-600 text-[11px]">
-                  <span>Market Lot</span>
-                  {sortKey === 'lotSize' ? (
-                    sortDir === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[#2652C8]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#2652C8]" />
-                  ) : (
-                    <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                  )}
-                </div>
+                <TableColumnHeader
+                  label="Market Lot"
+                  sortKey="lotSize"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                  onSort={handleSort}
+                />
               </th>
-              <th style={{ width: '110px' }} className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Exchange</th>
-              <th style={{ width: '130px' }} className="px-4 py-3 font-bold uppercase tracking-wider text-slate-600 text-[11px]">Currency</th>
+              <th
+                style={{ width: '130px' }}
+                onClick={() => handleSort('exchange.code')}
+                className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
+              >
+                <TableColumnHeader
+                  label="Exchange"
+                  sortKey="exchange.code"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                  onSort={handleSort}
+                  filter={{
+                    label: 'Exchange',
+                    options: exchangeFilterOptions,
+                    selected: selectedExchanges,
+                    onChange: (next) => {
+                      setSelectedExchanges(next);
+                      setCurrentPage(1);
+                    },
+                  }}
+                />
+              </th>
+              <th
+                style={{ width: '140px' }}
+                onClick={() => handleSort('currency.code')}
+                className="group cursor-pointer hover:bg-slate-100 select-none px-4 py-3"
+              >
+                <TableColumnHeader
+                  label="Currency"
+                  sortKey="currency.code"
+                  activeSortKey={sortKey}
+                  sortDir={sortDir === 'desc' ? 'desc' : 'asc'}
+                  onSort={handleSort}
+                  filter={{
+                    label: 'Currency',
+                    options: currencyFilterOptions,
+                    selected: selectedCurrencies,
+                    onChange: (next) => {
+                      setSelectedCurrencies(next);
+                      setCurrentPage(1);
+                    },
+                  }}
+                />
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
@@ -391,15 +468,22 @@ export function ScriptDataTable({
         </table>
       </div>
       {/* Unified Bottom-Pinned Footer */}
-      <div className="shrink-0 px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-        <span className="font-semibold text-slate-700">
-          Total Records: {totalItems} <span className="font-normal text-slate-500">(Visible: {paginatedScripts.length} · Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})</span>
-        </span>
-        <div className="flex items-center gap-2">
-          <span className="text-slate-500">Lot Total:</span>
-          <span className="font-mono font-bold text-slate-900">{totalLotSize.toLocaleString()}</span>
-        </div>
-      </div>
+      <TableFooterBar
+        left={
+          <span>
+            <span className="font-semibold text-slate-700">Total Records: {totalItems}</span>{' '}
+            <span className="font-normal text-slate-500">
+              (Visible: {paginatedScripts.length} · Page {currentPage} of {Math.max(1, Math.ceil(totalItems / pageSize))})
+            </span>
+          </span>
+        }
+        right={
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500">Lot Total:</span>
+            <span className="font-mono font-bold text-slate-900">{totalLotSize.toLocaleString()}</span>
+          </div>
+        }
+      />
 
       <RowContextMenu
         state={contextMenu}

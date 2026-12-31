@@ -62,16 +62,9 @@ export function parseDateDetailed(dateVal: string | number | Date | null | undef
   if (typeof dateVal === 'number' || dateVal instanceof Date) {
     const d = new Date(dateVal);
     if (isNaN(d.getTime())) return { isValid: false, error: 'Invalid date format' };
-    let y: number, m: number, day: number;
-    if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0) {
-      y = d.getUTCFullYear();
-      m = d.getUTCMonth() + 1;
-      day = d.getUTCDate();
-    } else {
-      y = d.getFullYear();
-      m = d.getMonth() + 1;
-      day = d.getDate();
-    }
+    const y = d.getUTCFullYear();
+    const m = d.getUTCMonth() + 1;
+    const day = d.getUTCDate();
     if (!isValidCalendarDate(y, m, day)) return { isValid: false, error: 'Invalid calendar date' };
     const iso = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     return { isValid: true, iso, year: y, month: m, day };
@@ -364,4 +357,61 @@ export function formatTypingDate(input: string): string {
   if (digits.length <= 6) return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`;
   // 8 digits (e.g. 11122026) -> take 2-digit year (26)
   return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(6, 8)}`;
+}
+
+/**
+ * Formats a date range into unambiguous "20 Nov 2026 – 27 Nov 2026".
+ * If both sides match, returns a single formatted date.
+ */
+export function formatDateRangeDDMMMYYYY(
+  fromDate: string | Date | null | undefined,
+  toDate: string | Date | null | undefined
+): string {
+  const from = formatDateToDDMMMYYYY(fromDate);
+  const to = formatDateToDDMMMYYYY(toDate);
+  if (from && to) return from === to ? from : `${from} – ${to}`;
+  return from || to || '';
+}
+
+/**
+ * Formats a settlement dropdown label with readable date range:
+ * e.g. "Settlement 5 (20 Nov 2026 – 27 Nov 2026)"
+ */
+export function formatSettlementLabel(settlement: {
+  name?: string | null;
+  fromDate?: string | Date | null;
+  toDate?: string | Date | null;
+}): string {
+  const baseName = (settlement?.name || 'Settlement').trim();
+  const range = formatDateRangeDDMMMYYYY(settlement?.fromDate, settlement?.toDate);
+  return range ? `${baseName} (${range})` : baseName;
+}
+
+/**
+ * Converts a settlement name into a compact badge code:
+ * "Settlement 5" -> "ST5", "Settlement 12" -> "ST12"
+ */
+export function formatShortSettlementCode(name?: string | null): string {
+  if (!name) return '';
+  const trimmed = name.trim();
+  const match = trimmed.match(/settlement\s*#?\s*(\d+)/i);
+  if (match) return `ST${match[1]}`;
+  return trimmed.slice(0, 6).toUpperCase();
+}
+
+/**
+ * Currency-aware number formatter: Indian lakh/crore grouping for INR,
+ * international grouping for USD and all other currencies.
+ */
+export function formatMoneyNumber(
+  value: number,
+  currencyCode?: string | null,
+  decimals: number = 2
+): string {
+  const safeVal = Number.isFinite(value) ? value : 0;
+  const locale = (currencyCode || '').toUpperCase() === 'INR' ? 'en-IN' : 'en-US';
+  return safeVal.toLocaleString(locale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
 }

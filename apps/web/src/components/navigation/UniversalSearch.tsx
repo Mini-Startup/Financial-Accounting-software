@@ -867,19 +867,20 @@ export function UniversalSearch() {
       if (quickMasterData.scripts.length === 0 || quickMasterData.accounts.length === 0) {
         try {
           const [scRes, accRes, exRes] = await Promise.all([
-            apiFetch('/scripts'),
-            apiFetch('/account-masters'),
-            apiFetch('/exchanges'),
+            apiFetch('/scripts/options'),
+            apiFetch('/account-masters/options'),
+            apiFetch('/exchanges?limit=500'),
           ]);
           const [scripts, accounts, exchanges] = await Promise.all([
             scRes.ok ? scRes.json() : [],
             accRes.ok ? accRes.json() : [],
             exRes.ok ? exRes.json() : [],
           ]);
+          const unwrap = (p: any) => (Array.isArray(p) ? p : Array.isArray(p?.data) ? p.data : []);
           setQuickMasterData({
-            scripts: Array.isArray(scripts) ? scripts : [],
-            accounts: Array.isArray(accounts) ? accounts : [],
-            exchanges: Array.isArray(exchanges) ? exchanges : [],
+            scripts: unwrap(scripts),
+            accounts: unwrap(accounts),
+            exchanges: unwrap(exchanges),
           });
         } catch {}
       }
@@ -899,14 +900,15 @@ export function UniversalSearch() {
     async function loadEntities() {
       try {
         const [accRes, scrRes] = await Promise.all([
-          apiFetch('/account-masters'),
-          apiFetch('/scripts'),
+          apiFetch('/account-masters/options'),
+          apiFetch('/scripts/options'),
         ]);
 
         const rawItems: SearchItem[] = [];
 
         if (accRes.ok) {
-          const accs = await accRes.json();
+          const accPayload = await accRes.json();
+          const accs = Array.isArray(accPayload) ? accPayload : Array.isArray(accPayload?.data) ? accPayload.data : [];
           if (Array.isArray(accs)) {
             accs.forEach((a: any) => {
               const isBroker = a.group?.name?.toUpperCase()?.includes('BROKER') || a.group?.name?.toUpperCase()?.includes('CREDITOR');

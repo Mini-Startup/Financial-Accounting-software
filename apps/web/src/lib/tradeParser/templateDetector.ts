@@ -33,7 +33,7 @@ export const DEFAULT_TRADE_TEMPLATES: FileImportTemplateOption[] = [
     },
     mappings: [
       { appField: 'typeCode', fileColumnHeader: 'TypeCode', fileColumnIndex: 0, isRequired: false },
-      { appField: 'tradeDate', fileColumnHeader: 'TradeDate', fileColumnIndex: 1, isRequired: true, transformRule: 'DATE_DD_MMM_YY' },
+      { appField: 'tradeDate', fileColumnHeader: 'TradeDate', fileColumnIndex: 1, isRequired: true, transformRule: 'DATE_MM_DD_YYYY' },
       { appField: 'tradeTime', fileColumnHeader: 'TradeTime', fileColumnIndex: 2, isRequired: false },
       { appField: 'clientCode', fileColumnHeader: 'ClientCode', fileColumnIndex: 3, isRequired: true },
       { appField: 'marketCode', fileColumnHeader: 'MarketCode', fileColumnIndex: 4, isRequired: true },

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import type { SettlementPreviewData } from './types';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
+import { formatDateToDDMMMYYYY } from '@/utils/dateUtils';
 import { cn } from '@/utils/cn';
 
 interface SettlementPreviewModalProps {
@@ -38,7 +38,7 @@ export function SettlementPreviewModal({
 
   if (typeof document === 'undefined') return null;
 
-  const formatDateStr = (dateStr: string) => formatDateToDDMMYY(dateStr);
+  const formatDateStr = (dateStr: string) => formatDateToDDMMMYYYY(dateStr);
 
   const cfTrades = data.preview.filter((t) => t.tradeType === 'CARRY_FORWARD');
   const bfTrades = data.preview.filter((t) => t.tradeType === 'BACK_FORWARD');
@@ -191,7 +191,7 @@ export function SettlementPreviewModal({
                               </span>
                             )}
                           </td>
-                          <td className="py-2.5 px-3 font-mono text-slate-700">{item.expiry}</td>
+                          <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">{formatDateToDDMMMYYYY(item.expiry)}</td>
                           <td className="py-2.5 px-3 text-slate-700">
                             <span className="font-semibold">{item.affectedAccountsCount}</span>{' '}
                             {item.affectedAccountsCount === 1 ? 'account' : 'accounts'}

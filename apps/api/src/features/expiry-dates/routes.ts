@@ -22,6 +22,7 @@ router.get('/', requirePermission([
     const includeDeleted = req.query.includeDeleted === 'true';
 
     const result = await expiryDatesService.findAll({
+      ...(req.query as Record<string, any>),
       activeOnly,
       minDate,
       includeDeleted,

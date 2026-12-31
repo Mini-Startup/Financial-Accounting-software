@@ -13,7 +13,7 @@ router.post('/', requirePermission('CURRENCIES', 'CREATE'), async (req, res, nex
 
 router.get('/', requirePermission('CURRENCIES', 'VIEW'), async (req, res, next) => {
   try {
-    const result = await currenciesService.findAll();
+    const result = await currenciesService.findAll(req.query as Record<string, any>);
     res.json(result);
   } catch (err) { next(err); }
 });

@@ -12,15 +12,26 @@ export interface ColumnFilterOption {
   sublabel?: string;
 }
 
+export interface ColumnFilterSection {
+  id: string;
+  label: string;
+  options: ColumnFilterOption[];
+  selected: string[];
+  onChange: (next: string[]) => void;
+  placeholder?: string;
+}
+
 export interface ColumnFilterPopoverProps {
   /** Column title shown inside the popover header */
   label: string;
-  /** Available distinct values for checkbox multi-select */
-  options: ColumnFilterOption[];
-  /** Currently selected values (empty array = no filter / all) */
-  selected: string[];
-  /** Callback invoked with updated selected values */
-  onChange: (next: string[]) => void;
+  /** Available distinct values for single-list checkbox multi-select */
+  options?: ColumnFilterOption[];
+  /** Currently selected values for single-list mode (empty array = no filter / all) */
+  selected?: string[];
+  /** Callback invoked with updated selected values for single-list mode */
+  onChange?: (next: string[]) => void;
+  /** Compound multi-section mode (e.g. Script + Exchange, or Side + Type + Source) */
+  sections?: ColumnFilterSection[];
   /** Render as a compact icon beside a column header sort arrow (default) or a labeled pill button */
   variant?: 'icon' | 'button';
   /** Optional placeholder shown on variant='button' when nothing is selected */
@@ -31,47 +42,69 @@ export interface ColumnFilterPopoverProps {
 
 /**
  * Multi-select checkbox filter used both:
- *  - inline in table column headers (beside sort arrows), and
+ *  - inline in table column headers (Filter 1st, Sort 2nd), and
  *  - as top filter bar dropdowns (so users can select 1 or many values everywhere).
+ * Supports single-list mode (`options`/`selected`/`onChange`) and compound
+ * multi-section tab mode (`sections`) for combined columns.
  */
 export function ColumnFilterPopover({
   label,
-  options,
-  selected,
+  options = [],
+  selected = [],
   onChange,
+  sections,
   variant = 'icon',
   placeholder,
   className,
 }: ColumnFilterPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [activeSectionId, setActiveSectionId] = useState<string>(sections?.[0]?.id || '');
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const selectedSet = useMemo(() => new Set(selected), [selected]);
-  const hasFilter = selected.length > 0;
+  const isCompound = Boolean(sections && sections.length > 0);
+  const activeSection = useMemo(() => {
+    if (!isCompound || !sections) return null;
+    return sections.find((s) => s.id === activeSectionId) || sections[0];
+  }, [isCompound, sections, activeSectionId]);
+
+  const currentOptions = activeSection ? activeSection.options : options;
+  const currentSelected = activeSection ? activeSection.selected : selected;
+  const currentOnChange = activeSection ? activeSection.onChange : onChange;
+  const currentLabel = activeSection ? activeSection.label : label;
+
+  const totalSelectedCount = useMemo(() => {
+    if (isCompound && sections) {
+      return sections.reduce((sum, s) => sum + s.selected.length, 0);
+    }
+    return selected.length;
+  }, [isCompound, sections, selected]);
+
+  const selectedSet = useMemo(() => new Set(currentSelected), [currentSelected]);
+  const hasFilter = totalSelectedCount > 0;
 
   const filteredOptions = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter(
+    if (!q) return currentOptions;
+    return currentOptions.filter(
       (o) =>
         o.label.toLowerCase().includes(q) ||
         o.value.toLowerCase().includes(q) ||
         (o.sublabel && o.sublabel.toLowerCase().includes(q))
     );
-  }, [options, search]);
+  }, [currentOptions, search]);
 
   const updatePosition = () => {
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const panelWidth = 248;
+    const panelWidth = isCompound ? 276 : 248;
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - panelWidth - 8));
     const spaceBelow = window.innerHeight - rect.bottom;
-    const estimatedHeight = 320;
+    const estimatedHeight = isCompound ? 356 : 320;
     const top =
       spaceBelow < estimatedHeight && rect.top > estimatedHeight
         ? Math.max(8, rect.top - estimatedHeight - 4)
@@ -125,29 +158,43 @@ export function ColumnFilterPopover({
   }, [isOpen]);
 
   const toggleValue = (val: string) => {
+    if (!currentOnChange) return;
     const next = new Set(selectedSet);
     if (next.has(val)) next.delete(val);
     else next.add(val);
-    onChange(Array.from(next));
+    currentOnChange(Array.from(next));
   };
 
   const handleSelectAllFiltered = () => {
+    if (!currentOnChange) return;
     const next = new Set(selectedSet);
     filteredOptions.forEach((o) => next.add(o.value));
-    onChange(Array.from(next));
+    currentOnChange(Array.from(next));
   };
 
   const handleClear = () => {
-    onChange([]);
+    if (isCompound && sections && activeSection) {
+      activeSection.onChange([]);
+    } else if (onChange) {
+      onChange([]);
+    }
+  };
+
+  const handleClearAllSections = () => {
+    if (isCompound && sections) {
+      sections.forEach((s) => s.onChange([]));
+    } else if (onChange) {
+      onChange([]);
+    }
   };
 
   const buttonText = useMemo(() => {
-    if (selected.length === 0) return placeholder || `All ${label}`;
-    if (selected.length === 1) {
+    if (totalSelectedCount === 0) return placeholder || `All ${label}`;
+    if (!isCompound && selected.length === 1) {
       return options.find((o) => o.value === selected[0])?.label || selected[0];
     }
-    return `${selected.length} ${label}`;
-  }, [selected, options, label, placeholder]);
+    return `${totalSelectedCount} ${label}`;
+  }, [totalSelectedCount, isCompound, selected, options, label, placeholder]);
 
   return (
     <>
@@ -158,11 +205,14 @@ export function ColumnFilterPopover({
           onClick={(e) => {
             e.stopPropagation();
             if (!isOpen) {
+              if (isCompound && sections && !sections.some((s) => s.id === activeSectionId)) {
+                setActiveSectionId(sections[0].id);
+              }
               updatePosition();
             }
             setIsOpen((prev) => !prev);
           }}
-          title={hasFilter ? `Filter ${label} (${selected.length} selected)` : `Filter ${label}`}
+          title={hasFilter ? `Filter ${label} (${totalSelectedCount} selected)` : `Filter ${label}`}
           aria-label={`Filter ${label}`}
           aria-expanded={isOpen}
           className={cn(
@@ -176,7 +226,7 @@ export function ColumnFilterPopover({
           <Filter className={cn('w-3 h-3', hasFilter && 'fill-[#2652C8]/20')} />
           {hasFilter && (
             <span className="absolute -top-1 -right-1 min-w-[13px] h-[13px] px-0.5 rounded-full bg-[#2652C8] text-white text-[8px] font-bold leading-none flex items-center justify-center">
-              {selected.length}
+              {totalSelectedCount}
             </span>
           )}
         </button>
@@ -187,6 +237,9 @@ export function ColumnFilterPopover({
           onClick={(e) => {
             e.stopPropagation();
             if (!isOpen) {
+              if (isCompound && sections && !sections.some((s) => s.id === activeSectionId)) {
+                setActiveSectionId(sections[0].id);
+              }
               updatePosition();
             }
             setIsOpen((prev) => !prev);
@@ -208,12 +261,12 @@ export function ColumnFilterPopover({
                 tabIndex={0}
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleClear();
+                  handleClearAllSections();
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.stopPropagation();
-                    handleClear();
+                    handleClearAllSections();
                   }
                 }}
                 className="p-0.5 rounded hover:bg-blue-200/60 text-[#2652C8]"
@@ -239,30 +292,62 @@ export function ColumnFilterPopover({
               position: 'fixed',
               top: coords.top,
               left: coords.left,
-              width: 248,
+              width: isCompound ? 276 : 248,
               zIndex: 999999,
             }}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white border border-slate-200 rounded-xl shadow-[0_14px_34px_rgba(15,23,42,0.16)] overflow-hidden flex flex-col max-h-[320px] select-none"
+            className="bg-white border border-slate-200 rounded-xl shadow-[0_14px_34px_rgba(15,23,42,0.16)] overflow-hidden flex flex-col max-h-[356px] select-none"
           >
             {/* Header */}
-            <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wide truncate">
                 Filter: {label}
               </span>
               {hasFilter && (
                 <button
                   type="button"
-                  onClick={handleClear}
+                  onClick={handleClearAllSections}
                   className="text-[10.5px] font-semibold text-[#2652C8] hover:underline cursor-pointer shrink-0"
                 >
-                  Clear ({selected.length})
+                  Clear{totalSelectedCount > 0 ? ` (${totalSelectedCount})` : ''}
                 </button>
               )}
             </div>
 
+            {/* Compound Section Tabs */}
+            {isCompound && sections && (
+              <div className="px-2 pt-2 pb-1.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {sections.map((sec) => {
+                  const isActive = activeSection?.id === sec.id;
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveSectionId(sec.id);
+                        setSearch('');
+                      }}
+                      className={cn(
+                        'px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1 shrink-0',
+                        isActive
+                          ? 'bg-white text-[#2652C8] border border-slate-200 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                      )}
+                    >
+                      <span>{sec.label}</span>
+                      {sec.selected.length > 0 && (
+                        <span className="min-w-[14px] h-[14px] px-1 rounded-full bg-[#2652C8] text-white text-[9px] font-bold leading-none inline-flex items-center justify-center">
+                          {sec.selected.length}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Search */}
-            {options.length > 5 && (
+            {currentOptions.length > 5 && (
               <div className="p-2 border-b border-slate-100">
                 <div className="relative flex items-center">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 pointer-events-none" />
@@ -271,7 +356,7 @@ export function ColumnFilterPopover({
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder={`Search ${label.toLowerCase()}...`}
+                    placeholder={`Search ${currentLabel.toLowerCase()}...`}
                     className="w-full h-7 pl-7 pr-6 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-[#2652C8]"
                   />
                   {search && (

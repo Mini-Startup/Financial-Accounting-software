@@ -8,6 +8,8 @@ import {
   Printer, Download, RefreshCw, X, Filter, FileText
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { apiFetch } from '@/utils/apiClient';
+import { useTopBar } from '@/context/TopBarContext';
 import { UniversalDatePicker } from '@/components/ui/UniversalDatePicker';
 import { UniversalDropdown } from '@/components/ui/UniversalDropdown';
 import { formatDateToDDMMYY } from '@/utils/dateUtils';
@@ -73,6 +75,12 @@ export function LedgerReportManager({ accounts }: { accounts: Account[] }) {
   const [loading, setLoading] = useState<boolean>(false);
   const [reportData, setReportData] = useState<LedgerReportData | null>(null);
 
+  const { setTopBar, resetTopBar } = useTopBar();
+  useEffect(() => {
+    setTopBar({ title: 'Ledger Report' });
+    return () => resetTopBar();
+  }, [setTopBar, resetTopBar]);
+
   const accountOptions = useMemo(() => {
     return accounts.map((acc) => ({
       value: acc.id,
@@ -90,7 +98,7 @@ export function LedgerReportManager({ accounts }: { accounts: Account[] }) {
       if (fDate) params.set('fromDate', fDate);
       if (tDate) params.set('toDate', tDate);
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/ledger-report?${params.toString()}`, {
+      const res = await apiFetch(`/ledger-report?${params.toString()}`, {
         cache: 'no-store',
       });
       if (res.ok) {

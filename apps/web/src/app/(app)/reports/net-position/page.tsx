@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
+import { RefreshCw, ExternalLink, Download, FileText } from 'lucide-react';
+import { notify as toast } from '@/utils/toastNotify';
 import { apiFetch } from '@/utils/apiClient';
-import { formatDateToDDMMYY } from '@/utils/dateUtils';
-import { ReportHeader } from '@/components/reports/ReportHeader';
+import { formatDateToDDMMMYYYY } from '@/utils/dateUtils';
+import { useTopBar } from '@/context/TopBarContext';
 import { MarketLotFallbackAlert } from '@/components/reports/MarketLotFallbackAlert';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ReportControlsBar } from '@/components/reports/ReportControlsBar';
@@ -40,6 +40,12 @@ export default function NetPositionReportPage() {
   const [reportData, setReportData] = useState<NetPositionReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  const { setTopBar, resetTopBar } = useTopBar();
+  useEffect(() => {
+    setTopBar({ title: 'Open Position Report' });
+    return () => resetTopBar();
+  }, [setTopBar, resetTopBar]);
+
   // Filter options for dropdowns
   const [clientOptions, setClientOptions] = useState<DropdownOption[]>([]);
   const [brokerOptions, setBrokerOptions] = useState<DropdownOption[]>([]);
@@ -51,15 +57,19 @@ export default function NetPositionReportPage() {
     async function loadDropdowns() {
       try {
         const [accRes, scrRes] = await Promise.all([
-          apiFetch('/account-masters'),
-          apiFetch('/scripts'),
+          apiFetch('/account-masters/options'),
+          apiFetch('/scripts/options'),
         ]);
 
         if (accRes.ok) {
-          const accs = await accRes.json();
+          const accPayload = await accRes.json();
+          const accs = Array.isArray(accPayload) ? accPayload : Array.isArray(accPayload?.data) ? accPayload.data : [];
           if (Array.isArray(accs)) {
             const clients = accs
-              .filter((a: any) => a.group?.name?.toUpperCase()?.includes('CLIENT') || true)
+              .filter((a: any) => {
+                const g = (a.group?.name || '').toUpperCase();
+                return g.includes('DEBTOR') || g.includes('CLIENT');
+              })
               .map((a: any) => ({
                 value: a.id,
                 label: `${a.code} - ${a.name}`,
@@ -67,17 +77,21 @@ export default function NetPositionReportPage() {
             setClientOptions(clients);
 
             const brokers = accs
-              .filter((a: any) => a.group?.name?.toUpperCase()?.includes('BROKER'))
+              .filter((a: any) => {
+                const g = (a.group?.name || '').toUpperCase();
+                return g.includes('CREDITOR') || g.includes('BROKER');
+              })
               .map((a: any) => ({
                 value: a.id,
                 label: `${a.code} - ${a.name}`,
               }));
-            setBrokerOptions(brokers.length > 0 ? brokers : clients);
+            setBrokerOptions(brokers);
           }
         }
 
         if (scrRes.ok) {
-          const scrs = await scrRes.json();
+          const scrPayload = await scrRes.json();
+          const scrs = Array.isArray(scrPayload) ? scrPayload : Array.isArray(scrPayload?.data) ? scrPayload.data : [];
           if (Array.isArray(scrs)) {
             setScriptOptions(
               scrs.map((s: any) => ({
@@ -253,7 +267,7 @@ export default function NetPositionReportPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto">
+    <div className="w-full p-3 space-y-3">
       {/* Universal Drag & Drop File Listener on Open Position page */}
       <UniversalPageDropzone
         onFileDrop={handlePageFileDrop}
@@ -261,19 +275,49 @@ export default function NetPositionReportPage() {
         subtitle="Drop trade file or open position CSV anywhere to start import & validation"
       />
 
-      {/* ─── HEADER ────────────────────────────────────────────────────────── */}
-      <ReportHeader
-        title="Open Position Report (Net Position)"
-        subtitle="Live open positions, contract exposures, and mark-to-market valuations"
-        periodLabel="As of Date"
-        asOfDate={reportData?.asOfDate || asOfDate}
-        isLoading={isLoading}
-        onRefresh={fetchReport}
-        onPreviewReport={handlePreviewReport}
-        onExportPdf={handleExportPdf}
-        onExportCsv={handleExportCsv}
-        csvLabel="Export as Excel (.xlsx)"
-      />
+      {/* ─── COMPACT ACTION STRIP (Heading lives in TopBar) ───────────────── */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 text-xs text-slate-600 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-700">
+            As of <strong className="font-mono text-slate-900">{formatDateToDDMMMYYYY(reportData?.asOfDate || asOfDate)}</strong>
+          </span>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={fetchReport}
+            disabled={isLoading}
+            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-slate-500" />
+            <span>PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={handlePreviewReport}
+            className="h-8 px-3 rounded-lg bg-[#2652C8] hover:bg-[#1F42A3] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Preview</span>
+          </button>
+        </div>
+      </div>
 
       <MarketLotFallbackAlert scripts={reportData?.lotFallbackScripts} />
 

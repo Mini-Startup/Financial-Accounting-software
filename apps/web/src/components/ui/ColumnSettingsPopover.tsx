@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { SlidersHorizontal, RotateCcw, X, Lock, Columns3 } from 'lucide-react';
 import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
 import { CustomCheckbox } from './CustomCheckbox';
@@ -30,15 +30,46 @@ export function ColumnSettingsPopover({
 }: ColumnSettingsPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const popoverRef = useOutsideClickClose<HTMLDivElement>(() => setIsOpen(false));
+  const hasHydratedRef = useRef(false);
 
-  // Save to localStorage whenever visibleColumns change and storageKey is set
+  // Hydrate saved column preferences once on mount (prevents clobbering localStorage with defaults)
   useEffect(() => {
-    if (storageKey && visibleColumns.length > 0 && typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(visibleColumns));
-      } catch (e) {
-        console.warn('Could not save column preferences to localStorage:', e);
+    if (!storageKey || typeof window === 'undefined' || hasHydratedRef.current) return;
+    hasHydratedRef.current = true;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const savedKeys = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.visible)
+          ? parsed.visible
+          : null;
+      if (!savedKeys || savedKeys.length === 0) return;
+
+      const validKeySet = new Set(columns.map((c) => c.key));
+      const requiredKeys = columns.filter((c) => c.required).map((c) => c.key);
+      const next = Array.from(
+        new Set([...savedKeys.filter((k: string) => validKeySet.has(k)), ...requiredKeys])
+      );
+      if (next.length > 0) {
+        onChange(next);
       }
+    } catch (e) {
+      console.warn('Could not load column preferences from localStorage:', e);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+
+  // Persist changes only AFTER initial hydration completes
+  useEffect(() => {
+    if (!storageKey || !hasHydratedRef.current || visibleColumns.length === 0 || typeof window === 'undefined') {
+      return;
+    }
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(visibleColumns));
+    } catch (e) {
+      console.warn('Could not save column preferences to localStorage:', e);
     }
   }, [visibleColumns, storageKey]);
 

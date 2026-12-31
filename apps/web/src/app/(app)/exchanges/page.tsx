@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { ExchangePageManager } from '@/components/exchanges/ExchangePageManager';
-import { safeServerFetch } from '@/utils/serverApi';
+import { safeServerFetchList } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Exchanges | FinTrack',
@@ -10,6 +10,6 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function ExchangesPage() {
-  const exchanges = await safeServerFetch('/exchanges', []);
+  const exchanges = await safeServerFetchList('/exchanges?limit=500');
   return <ExchangePageManager initialExchanges={exchanges} />;
 }

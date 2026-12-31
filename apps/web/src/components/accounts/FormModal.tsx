@@ -163,10 +163,11 @@ export function FormModal({
       const fetchDirectClients = async () => {
         try {
           setIsLoadingDirectClients(true);
-          const res = await apiFetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/account-masters?groupName=Sundry Debtors&directOnly=true`);
+          const res = await apiFetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/account-masters?group=Sundry%20Debtors&directOnly=true&limit=500`);
           if (res.ok) {
-            const data = await res.json();
-            setDirectClients(data.filter((c: any) => c.id !== initialData?.id));
+            const payload = await res.json();
+            const list = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
+            setDirectClients(list.filter((c: any) => c.id !== initialData?.id));
           }
         } catch (err) {
           console.error('Failed to fetch direct clients:', err);

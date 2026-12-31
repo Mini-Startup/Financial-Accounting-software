@@ -586,6 +586,7 @@
     padding: var(--spacing-2) var(--spacing-3);
     border-bottom: 1px solid var(--secondary-200);
     height: 36px;
+    white-space: nowrap;
   }
   .data-table td {
     padding: var(--spacing-2) var(--spacing-3);
@@ -619,6 +620,31 @@
     line-height: 1.4;
     border-bottom: 1px solid #F1F5F9;
     vertical-align: middle;
+  }
+
+  /* Unified horizontal + vertical table scroll container */
+  .fin-table-scroll {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+  .fin-table-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .fin-table-scroll::-webkit-scrollbar-track {
+    background: #f8fafc;
+  }
+  .fin-table-scroll::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 9999px;
+    border: 2px solid #f8fafc;
+  }
+  .fin-table-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
   }
 }
 

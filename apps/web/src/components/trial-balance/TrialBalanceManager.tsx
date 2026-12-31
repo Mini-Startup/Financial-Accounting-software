@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { notify as toast } from '@/utils/toastNotify';
+import { apiFetch } from '@/utils/apiClient';
+import { useTopBar } from '@/context/TopBarContext';
 import {
   Scale,
   Search,
@@ -99,6 +101,12 @@ export function TrialBalanceManager({
   const [report, setReport] = useState<TrialBalanceReport>(initialReport);
   const [loading, setLoading] = useState(false);
 
+  const { setTopBar, resetTopBar } = useTopBar();
+  useEffect(() => {
+    setTopBar({ title: 'Trial Balance' });
+    return () => resetTopBar();
+  }, [setTopBar, resetTopBar]);
+
   // Filter States
   const [toDate, setToDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -124,7 +132,7 @@ export function TrialBalanceManager({
       const params = new URLSearchParams();
       if (asOfDate) params.set('toDate', asOfDate);
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/trial-balance?${params.toString()}`);
+      const res = await apiFetch(`/trial-balance?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
         setReport(data);

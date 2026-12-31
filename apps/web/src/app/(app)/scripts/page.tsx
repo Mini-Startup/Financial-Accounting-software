@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { ScriptPageManager } from '@/components/scripts/ScriptPageManager';
-import { safeServerFetch } from '@/utils/serverApi';
+import { safeServerFetchList } from '@/utils/serverApi';
 
 export const metadata: Metadata = {
   title: 'Scripts & Securities | FinTrack',
@@ -11,11 +11,11 @@ export const dynamic = 'force-dynamic';
 
 export default async function ScriptsPage(props: { searchParams: Promise<{ search?: string }> }) {
   const searchParams = await props.searchParams;
-  const query = searchParams?.search ? `?search=${encodeURIComponent(searchParams.search)}` : '';
+  const query = searchParams?.search ? `&search=${encodeURIComponent(searchParams.search)}` : '';
   
   const [scripts, exchanges] = await Promise.all([
-    safeServerFetch(`/scripts${query}`, []),
-    safeServerFetch('/exchanges?active=true', []),
+    safeServerFetchList(`/scripts?limit=500${query}`),
+    safeServerFetchList('/exchanges?active=true&limit=500'),
   ]);
 
   return (

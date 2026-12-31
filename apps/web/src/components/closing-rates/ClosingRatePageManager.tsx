@@ -48,12 +48,14 @@ import { cn } from '@/utils/cn';
 
 export function ClosingRatePageManager({ 
   initialClosingRates,
+  initialMeta,
   exchanges,
   scripts,
   currencies = [],
   accounts = [],
 }: { 
   initialClosingRates: any[];
+  initialMeta?: any;
   exchanges: any[];
   scripts: any[];
   currencies?: any[];
@@ -245,9 +247,10 @@ export function ClosingRatePageManager({
   // Fetch accounts if not loaded
   useEffect(() => {
     if (localAccounts.length === 0) {
-      apiFetch('/account-masters')
+      apiFetch('/account-masters/options')
         .then((res) => (res.ok ? res.json() : []))
-        .then((data) => {
+        .then((payload) => {
+          const data = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
           if (data.length > 0) setLocalAccounts(data);
         })
         .catch((err) => console.error('Failed to load accounts:', err));
@@ -303,9 +306,10 @@ export function ClosingRatePageManager({
   // Fetch currencies if not loaded
   useEffect(() => {
     if (localCurrencies.length === 0) {
-      apiFetch('/currencies')
+      apiFetch('/currencies?limit=500')
         .then((res) => (res.ok ? res.json() : []))
-        .then((data) => {
+        .then((payload) => {
+          const data = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
           if (data.length > 0) setLocalCurrencies(data);
         })
         .catch((err) => console.error('Failed to load currencies:', err));
@@ -331,9 +335,10 @@ export function ClosingRatePageManager({
   const handleScriptCreated = async () => {
     setShowScriptModal(false);
     try {
-      const res = await apiFetch('/scripts');
+      const res = await apiFetch('/scripts/options');
       if (res.ok) {
-        const updatedScripts = await res.json();
+        const payload = await res.json();
+        const updatedScripts = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
         setLocalScripts(updatedScripts);
         if (rawOpenPositionRows.length > 0) {
           const reprocessed = processOpenPositionClosingRates(rawOpenPositionRows, exchanges, updatedScripts);
@@ -357,9 +362,10 @@ export function ClosingRatePageManager({
   const handleClientCreated = async () => {
     setShowClientModal(false);
     try {
-      const res = await apiFetch('/account-masters');
+      const res = await apiFetch('/account-masters/options');
       if (res.ok) {
-        const updatedAccounts = await res.json();
+        const payload = await res.json();
+        const updatedAccounts = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
         setLocalAccounts(updatedAccounts);
         toast.success('Client created! Open position verification re-evaluated.');
       }
@@ -1473,6 +1479,7 @@ export function ClosingRatePageManager({
     <div className="w-full h-[calc(100vh-4.25rem)] flex flex-col">
       <ClosingRateDataTable
         closingRates={initialClosingRates}
+        initialMeta={initialMeta}
         exchanges={exchanges}
         scripts={localScripts}
         actionSlot={

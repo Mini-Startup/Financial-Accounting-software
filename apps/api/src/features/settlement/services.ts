@@ -6,9 +6,7 @@ export class SettlementService {
   async listSettlements() {
     return prisma.settlement.findMany({
       where: { isDeleted: false },
-      orderBy: {
-        toDate: 'desc',
-      },
+      orderBy: [{ toDate: 'desc' }, { createdAt: 'desc' }],
       include: {
         _count: {
           select: { trades: true },
