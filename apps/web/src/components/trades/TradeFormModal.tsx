@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { calculateTradeRates, type TradeRateResult } from '@/utils/brokerage';
-import { validateExpiryAgainstTradeDate, formatDateForInput, formatDateToDDMMYY } from '@/utils/dateUtils';
+import { validateExpiryAgainstTradeDate, formatDateForInput, formatDateToDDMMYY, formatDateRangeDDMMMYYYY } from '@/utils/dateUtils';
 import { generateSecurityName, formatExpiryToDDMMMYY } from '@/utils/securityName';
 import { validateTradeForm } from '@/utils/validators';
 import { useOutsideClickClose } from '../../hooks/useOutsideClickClose';
@@ -599,6 +599,46 @@ export function TradeFormModal({
                 <Lock className="w-4 h-4 text-amber-600 shrink-0" />
                 <div>
                   <span className="font-bold">Locked Settlement Record:</span> This trade was processed by a settlement cycle and is locked against modifications or deletion.
+                </div>
+              </div>
+            )}
+
+            {/* Settlement Cycle Details (Originated & Settled) */}
+            {(initialTrade?.originSettlement || initialTrade?.settlement) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 border border-slate-200/90 rounded-lg text-xs">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Originated In
+                  </span>
+                  {initialTrade?.originSettlement ? (
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-slate-900">
+                        {initialTrade.originSettlement.name}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        ({formatDateRangeDDMMMYYYY(initialTrade.originSettlement.fromDate, initialTrade.originSettlement.toDate)})
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-slate-400 font-medium mt-0.5 block">—</span>
+                  )}
+                </div>
+                <div>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Settled In
+                  </span>
+                  {initialTrade?.settlement ? (
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-[#2652C8]">
+                        {initialTrade.settlement.name}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        ({formatDateRangeDDMMMYYYY(initialTrade.settlement.fromDate, initialTrade.settlement.toDate)})
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-emerald-700 font-medium mt-0.5 block">Open Position</span>
+                  )}
                 </div>
               </div>
             )}

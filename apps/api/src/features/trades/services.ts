@@ -194,24 +194,62 @@ export class TradesService {
         break;
     }
 
-    const [rows, total, summaryAgg] = await Promise.all([
+    const isOpenView = !params?.settlementId || String(params.settlementId).toUpperCase() === 'OPEN';
+
+    const [rows, total, openBounds, summaryAgg] = await Promise.all([
       prisma.trade.findMany({
         where,
         orderBy,
         take: limit,
         skip: offset,
         include: {
-          account: true,
-          script: { include: { currency: true } },
-          exchange: true,
-          broker: true,
+          account: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              groupId: true,
+            },
+          },
+          script: {
+            select: {
+              id: true,
+              shortName: true,
+              fullName: true,
+              lotSize: true,
+              exchangeId: true,
+              currencyId: true,
+              currency: { select: { id: true, code: true, symbol: true } },
+            },
+          },
+          exchange: { select: { id: true, code: true, name: true } },
+          broker: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              groupId: true,
+            },
+          },
           settlement: {
             select: { id: true, name: true, fromDate: true, toDate: true },
           },
         },
       }),
       prisma.trade.count({ where }),
+      isOpenView
+        ? prisma.trade.aggregate({
+            where: {
+              isDeleted: false,
+              settlementId: null,
+              NOT: { AND: [{ source: 'SYSTEM' }, { tradeType: 'SETTLEMENT' }] },
+            },
+            _min: { tradeDate: true },
+            _max: { tradeDate: true },
+          })
+        : Promise.resolve(null),
       // DB-wide summary over full filtered `where` clause using clientRate ONLY
+      // (run in parallel with main query; avoid pulling extra columns)
       prisma.trade.findMany({
         where,
         select: {
@@ -245,11 +283,12 @@ export class TradesService {
     }));
 
     // Compute DB-wide Buy/Sell/Net Qty & Avg using clientRate strictly (no rate/price fallback)
+    const effectiveSummaryRows = rows.length >= total ? rows : summaryAgg;
     let buyQty = 0;
     let sellQty = 0;
     let buyValue = 0;
     let sellValue = 0;
-    for (const r of summaryAgg) {
+    for (const r of effectiveSummaryRows) {
       const qty = Math.abs(r.quantity || 0);
       const price = r.clientRate ?? 0;
       if (String(r.transactionType || '').toUpperCase() === 'BUY') {
@@ -264,20 +303,6 @@ export class TradesService {
     const buyAvg = buyQty > 0 ? buyValue / buyQty : 0;
     const sellAvg = sellQty > 0 ? sellValue / sellQty : 0;
     const netAvg = netQty !== 0 ? Math.abs((buyValue - sellValue) / netQty) : null;
-
-    // Fetch open trade min/max dates for initial UI context without shrinking to top 100
-    const openBounds =
-      !params?.settlementId || String(params.settlementId).toUpperCase() === 'OPEN'
-        ? await prisma.trade.aggregate({
-            where: {
-              isDeleted: false,
-              settlementId: null,
-              NOT: { AND: [{ source: 'SYSTEM' }, { tradeType: 'SETTLEMENT' }] },
-            },
-            _min: { tradeDate: true },
-            _max: { tradeDate: true },
-          })
-        : null;
 
     void parseMultiParam;
     return buildPaginatedResponse(
