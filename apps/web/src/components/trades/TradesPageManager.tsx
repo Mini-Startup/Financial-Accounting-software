@@ -1194,21 +1194,10 @@ export function TradesPageManager({
           )}
         </div>
 
-        <div ref={scrollContainerRef} className="fin-table-scroll relative">
-          {isFetchingTrades && (
-            <>
-              <div className="sticky top-0 left-0 right-0 h-0.5 bg-blue-100 z-30 overflow-hidden">
-                <div className="h-full w-1/2 bg-[#2652C8] animate-pulse rounded-full" />
-              </div>
-              <div className="sticky top-14 z-30 flex justify-center pointer-events-none h-0">
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 border border-blue-200 shadow-md text-xs font-semibold text-[#2652C8]">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Updating trades…</span>
-                </div>
-              </div>
-            </>
-          )}
-          <table className={cn('data-table data-table-dense w-full text-xs transition-opacity duration-150', isFetchingTrades && 'opacity-45 pointer-events-none')}>
+        <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+          <TableFilterOverlay visible={isFetchingTrades} label="Applying filter…" />
+          <div ref={scrollContainerRef} className="fin-table-scroll">
+            <table className="data-table data-table-dense w-full text-xs">
             <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 shadow-2xs">
               <tr className="whitespace-nowrap">
                 <th style={{ width: '36px' }} className="text-center">
@@ -1484,6 +1473,33 @@ export function TradesPageManager({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-sans">
+              {isFetchingTrades ? (
+                Array.from({ length: 14 }).map((_, skIdx) => (
+                  <tr key={`filter-sk-${skIdx}`} className="pointer-events-none">
+                    <td className="text-center px-2 py-2.5">
+                      <div className="h-3.5 w-3.5 mx-auto rounded bg-slate-200/80 animate-pulse" />
+                    </td>
+                    {visibleColumns.map((colKey) => (
+                      <td key={colKey} className="px-3 py-2.5">
+                        <div
+                          className="h-3.5 rounded bg-slate-200/80 animate-pulse"
+                          style={{
+                            width:
+                              colKey === 'securityName'
+                                ? '78%'
+                                : colKey === 'tradeDate'
+                                  ? '68%'
+                                  : colKey === 'quantity'
+                                    ? '42%'
+                                    : '58%',
+                          }}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              ) : (
+              <>
               {paginatedTrades.length === 0 ? (
                 <tr>
                   <td colSpan={visibleColumns.length + 1} className="py-12 text-center text-slate font-medium">
@@ -1715,6 +1731,8 @@ export function TradesPageManager({
                   </tr>
                 );
               })}
+              </>
+              )}
               {/* Infinite Scroll Sentinel */}
               {isInfiniteMode && tradesMeta.hasMore && (
                 <>
@@ -1755,6 +1773,7 @@ export function TradesPageManager({
               )}
             </tbody>
           </table>
+          </div>
         </div>
         {/* Dedicated Sibling Footer Bar (Never stretches Broker or any column!) */}
         <TableFooterBar

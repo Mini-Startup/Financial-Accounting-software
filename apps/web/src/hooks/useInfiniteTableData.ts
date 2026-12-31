@@ -80,6 +80,7 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
   const [error, setError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
   const sentinelRef = useRef<HTMLTableRowElement | HTMLDivElement | null>(null);
   const isFirstRender = useRef(true);
   const effectiveLimit = infinite ? chunkSize : pageSize;
@@ -88,9 +89,12 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
 
   const fetchSlice = useCallback(
     async (offset: number, append: boolean) => {
+      const myRequestId = ++requestIdRef.current;
+      let controller: AbortController | null = null;
       if (!append) {
         abortRef.current?.abort();
-        abortRef.current = new AbortController();
+        controller = new AbortController();
+        abortRef.current = controller;
         setIsLoading(true);
       } else {
         setIsLoadingMore(true);
@@ -100,12 +104,14 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
       try {
         const qs = buildQueryString(params, effectiveLimit, offset);
         const res = await apiFetch(`${endpoint}?${qs}`, {
-          signal: abortRef.current?.signal,
+          signal: controller?.signal,
         });
         if (!res.ok) {
           throw new Error(`Request failed (${res.status})`);
         }
         const json = (await res.json()) as PaginatedResponse<T, S>;
+        // Ignore stale response if a newer request started while we were waiting
+        if (!append && requestIdRef.current !== myRequestId) return;
         const rows = Array.isArray(json?.data) ? json.data : [];
 
         setItems((prev) => {
@@ -134,10 +140,17 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
         }
       } catch (err: any) {
         if (err?.name === 'AbortError') return;
+        if (!append && requestIdRef.current !== myRequestId) return;
         setError(err?.message || 'Failed to load data');
       } finally {
-        if (!append) setIsLoading(false);
-        else setIsLoadingMore(false);
+        if (!append) {
+          // CRITICAL: Only clear loading state if THIS request is still the latest active request!
+          if (requestIdRef.current === myRequestId) {
+            setIsLoading(false);
+          }
+        } else {
+          setIsLoadingMore(false);
+        }
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

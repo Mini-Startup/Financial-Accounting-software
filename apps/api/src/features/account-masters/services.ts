@@ -1,5 +1,8 @@
 import { NotFoundException, BadRequestException } from '../../errors';
 import { prisma, Prisma } from '../../database';
+import { TtlCache } from '../../utils/ttlCache';
+
+const accountOptionsCache = new TtlCache(60_000, 50);
 
 async function sanitizeAndPrepareAccountData(rawData: any, isUpdate = false) {
   const data = { ...rawData };
@@ -120,12 +123,14 @@ export class AccountMastersService {
       throw new BadRequestException(`An account with name '${cleanData.name}' already exists in this group`);
     }
 
-    return prisma.account.create({
+    const created = await prisma.account.create({
       data: cleanData as Prisma.AccountUncheckedCreateInput,
       include: {
         group: true,
       },
     });
+    accountOptionsCache.invalidate();
+    return created;
   }
 
   async findAll(
@@ -213,6 +218,10 @@ export class AccountMastersService {
   }
 
   async getOptions(params?: { group?: string; excludeGroups?: string }) {
+    const cacheKey = `${params?.group?.trim().toLowerCase() || '*'}::${params?.excludeGroups?.trim().toLowerCase() || '*'}`;
+    const cached = accountOptionsCache.get(cacheKey);
+    if (cached) return cached;
+
     const where: Prisma.AccountWhereInput = { isDeleted: false };
     if (params?.group) {
       where.group = { name: { equals: params.group.trim(), mode: 'insensitive' } };
@@ -236,10 +245,12 @@ export class AccountMastersService {
         group: { select: { id: true, name: true } },
       },
     });
-    return {
+    const payload = {
       data: rows,
       meta: { total: rows.length, limit: rows.length, offset: 0, hasMore: false },
     };
+    accountOptionsCache.set(cacheKey, payload);
+    return payload;
   }
 
   async findOne(id: string) {
@@ -283,13 +294,15 @@ export class AccountMastersService {
       }
     }
 
-    return prisma.account.update({
+    const updated = await prisma.account.update({
       where: { id },
       data: cleanData as Prisma.AccountUpdateInput,
       include: {
         group: true,
       },
     });
+    accountOptionsCache.invalidate();
+    return updated;
   }
 
   async remove(id: string) {
@@ -310,7 +323,7 @@ export class AccountMastersService {
       );
     }
 
-    return prisma.account.update({
+    const deleted = await prisma.account.update({
       where: { id },
       data: {
         isDeleted: true,
@@ -318,6 +331,8 @@ export class AccountMastersService {
         isActive: false,
       },
     });
+    accountOptionsCache.invalidate();
+    return deleted;
   }
 }
 

@@ -895,8 +895,24 @@ export function UniversalSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
   const columnDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Load Clients, Brokers, Scripts for instant entity search
+  // Lazy-load Clients, Brokers, Scripts ONLY when the Command Center opens
+  const hasLoadedEntitiesRef = useRef(false);
   useEffect(() => {
+    const onMutated = (e: Event) => {
+      const detail = (e as CustomEvent<{ endpoint?: string }>).detail;
+      const ep = (detail?.endpoint || '').toLowerCase();
+      if (ep.includes('account-masters') || ep.includes('scripts') || ep.includes('clients') || ep.includes('brokers')) {
+        hasLoadedEntitiesRef.current = false;
+      }
+    };
+    window.addEventListener('fintrack:data-mutated', onMutated);
+    return () => window.removeEventListener('fintrack:data-mutated', onMutated);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || hasLoadedEntitiesRef.current) return;
+    hasLoadedEntitiesRef.current = true;
+
     async function loadEntities() {
       try {
         const [accRes, scrRes] = await Promise.all([
@@ -994,7 +1010,8 @@ export function UniversalSearch() {
         }
 
         if (scrRes.ok) {
-          const scrs = await scrRes.json();
+          const scrPayload = await scrRes.json();
+          const scrs = Array.isArray(scrPayload) ? scrPayload : Array.isArray(scrPayload?.data) ? scrPayload.data : [];
           if (Array.isArray(scrs)) {
             scrs.forEach((s: any) => {
               const code = s.shortName || s.symbol || '';
@@ -1062,12 +1079,13 @@ export function UniversalSearch() {
 
         setDynamicEntities(indexed);
       } catch (err) {
+        hasLoadedEntitiesRef.current = false;
         console.error('Failed to load search entities:', err);
       }
     }
 
     loadEntities();
-  }, []);
+  }, [isOpen]);
 
   // Initialize states cleanly when modal opens or mode switches
   useEffect(() => {

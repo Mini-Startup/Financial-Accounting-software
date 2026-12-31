@@ -316,7 +316,7 @@ export function ColumnFilterPopover({
 
             {/* Compound Section Tabs */}
             {isCompound && sections && (
-              <div className="px-2 pt-2 pb-1.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center gap-1 overflow-x-auto no-scrollbar">
+              <div className="shrink-0 px-2 pt-2 pb-1.5 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center gap-1 overflow-hidden">
                 {sections.map((sec) => {
                   const isActive = activeSection?.id === sec.id;
                   return (

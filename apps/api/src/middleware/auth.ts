@@ -27,7 +27,7 @@ interface CacheEntry {
   expiresAt: number;
 }
 const userCache = new Map<string, CacheEntry>();
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 5 * 60_000;
 let cachedDefaultOwnerId: string | null = null;
 
 export function clearUserPermissionCache(userId?: string) {

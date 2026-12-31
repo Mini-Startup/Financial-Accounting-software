@@ -369,7 +369,7 @@ export function Sidebar() {
           {isExpanded ? (
             <Link
               href="/"
-              prefetch={true}
+              prefetch={false}
               className={cn(
                 "flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium text-sm transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] group mb-1 shrink-0",
                 pathname === "/"
@@ -391,7 +391,7 @@ export function Sidebar() {
             <UniversalTooltip content="Dashboard" side="right" delayMs={120}>
               <Link
                 href="/"
-                prefetch={true}
+                prefetch={false}
                 aria-label="Dashboard"
                 className={cn(
                   "w-10 h-10 mx-auto p-0 rounded-xl flex items-center justify-center transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.95] group shrink-0",
@@ -507,7 +507,7 @@ export function Sidebar() {
                                     <Link
                                       key={sub.path}
                                       href={sub.path}
-                                      prefetch={true}
+                                      prefetch={false}
                                       className={cn(
                                         "flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-120 shrink-0",
                                         subActive
@@ -539,7 +539,7 @@ export function Sidebar() {
                         <Link
                           key={child.path + child.name}
                           href={child.path}
-                          prefetch={true}
+                          prefetch={false}
                           className={cn(
                             "flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] shrink-0 group",
                             active

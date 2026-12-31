@@ -1,5 +1,8 @@
 import { NotFoundException, BadRequestException } from '../../errors';
 import { prisma, Prisma } from '../../database';
+import { TtlCache } from '../../utils/ttlCache';
+
+const scriptOptionsCache = new TtlCache(60_000, 10);
 
 export class ScriptsService {
   async create(data: {
@@ -35,7 +38,7 @@ export class ScriptsService {
       }
     }
 
-    return prisma.script.create({
+    const created = await prisma.script.create({
       data: {
         shortName: sName,
         fullName: fName,
@@ -50,6 +53,8 @@ export class ScriptsService {
         currency: true,
       },
     });
+    scriptOptionsCache.invalidate();
+    return created;
   }
 
   async findAll(search?: string, query?: Record<string, any>) {
@@ -105,6 +110,9 @@ export class ScriptsService {
   }
 
   async getOptions() {
+    const cached = scriptOptionsCache.get('all');
+    if (cached) return cached;
+
     const rows = await prisma.script.findMany({
       where: { isDeleted: false },
       orderBy: [{ shortName: 'asc' }],
@@ -120,10 +128,12 @@ export class ScriptsService {
         currency: { select: { id: true, code: true, symbol: true } },
       },
     });
-    return {
+    const payload = {
       data: rows,
       meta: { total: rows.length, limit: rows.length, offset: 0, hasMore: false },
     };
+    scriptOptionsCache.set('all', payload);
+    return payload;
   }
 
   async findOne(id: string) {
@@ -177,7 +187,7 @@ export class ScriptsService {
       }
     }
 
-    return prisma.script.update({
+    const updated = await prisma.script.update({
       where: { id },
       data: {
         ...(data.shortName !== undefined && { shortName: data.shortName.trim() }),
@@ -193,6 +203,8 @@ export class ScriptsService {
         currency: true,
       },
     });
+    scriptOptionsCache.invalidate();
+    return updated;
   }
 
   async remove(id: string) {
@@ -211,7 +223,7 @@ export class ScriptsService {
       );
     }
 
-    return prisma.script.update({
+    const deleted = await prisma.script.update({
       where: { id },
       data: {
         isDeleted: true,
@@ -219,6 +231,8 @@ export class ScriptsService {
         isActive: false,
       },
     });
+    scriptOptionsCache.invalidate();
+    return deleted;
   }
 }
 

@@ -403,21 +403,10 @@ export function ClosingRateDataTable({
         }
       />
 
-      <div ref={scrollContainerRef} className="fin-table-scroll relative">
-        {isFetchingRates && (
-          <>
-            <div className="sticky top-0 left-0 right-0 h-0.5 bg-blue-100 z-30 overflow-hidden">
-              <div className="h-full w-1/2 bg-[#2652C8] animate-pulse rounded-full" />
-            </div>
-            <div className="sticky top-14 z-30 flex justify-center pointer-events-none h-0">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 border border-blue-200 shadow-md text-xs font-semibold text-[#2652C8]">
-                <span className="w-3.5 h-3.5 rounded-full border-2 border-[#2652C8] border-t-transparent animate-spin" />
-                <span>Updating rates…</span>
-              </div>
-            </div>
-          </>
-        )}
-        <table className={cn('data-table data-table-dense w-full transition-opacity duration-150', isFetchingRates && 'opacity-45 pointer-events-none')}>
+      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+        <TableFilterOverlay visible={isFetchingRates} label="Applying filter…" />
+        <div ref={scrollContainerRef} className="fin-table-scroll">
+          <table className="data-table data-table-dense w-full">
           <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 shadow-2xs">
             <tr className="whitespace-nowrap">
               <th style={{ width: '40px' }} className="text-center">
@@ -498,7 +487,25 @@ export function ClosingRateDataTable({
             </tr>
           </thead>
           <tbody>
-            {ratesList.length === 0 ? (
+            {isFetchingRates ? (
+              Array.from({ length: 12 }).map((_, skIdx) => (
+                <tr key={`filter-sk-${skIdx}`} className="pointer-events-none border-b border-slate-100">
+                  <td className="text-center px-2 py-2.5">
+                    <div className="h-3.5 w-3.5 mx-auto rounded bg-slate-200/80 animate-pulse" />
+                  </td>
+                  {visibleColumns.map((colKey) => (
+                    <td key={colKey} className="px-3 py-2.5">
+                      <div
+                        className="h-3.5 rounded bg-slate-200/80 animate-pulse"
+                        style={{
+                          width: colKey === 'securityName' ? '75%' : colKey === 'rate' ? '45%' : '58%',
+                        }}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            ) : ratesList.length === 0 ? (
               <tr>
                 <td colSpan={visibleColumns.length + 1} className="py-12 text-center text-slate-400 text-xs">
                   No closing rates match your filters.
@@ -608,6 +615,7 @@ export function ClosingRateDataTable({
             )}
           </tbody>
         </table>
+        </div>
       </div>
 
       {/* Unified Footer Bar (NO Sum of Rates!) */}

@@ -90,24 +90,53 @@ export class ReportsService {
     if (query.brokerId) whereClause.brokerId = query.brokerId;
     if (query.scriptId) whereClause.scriptId = query.scriptId;
 
-    // 1. Concurrently fetch unsettled trades and closing rates up to asOfBoundary
+    // 1. Concurrently fetch unsettled trades (narrow select to minimize Neon transfer) and closing rates
     const [allTrades, closingRates] = await Promise.all([
       prisma.trade.findMany({
         where: whereClause,
-        include: {
-          account: true,
-          broker: true,
+        select: {
+          id: true,
+          accountId: true,
+          brokerId: true,
+          scriptId: true,
+          exchangeId: true,
+          tradeDate: true,
+          securityName: true,
+          expiry: true,
+          callPut: true,
+          strikePrice: true,
+          transactionType: true,
+          quantity: true,
+          marketLot: true,
+          rate: true,
+          clientRate: true,
+          brokerRate: true,
+          account: { select: { id: true, code: true, name: true, openingBalance: true } },
+          broker: { select: { id: true, code: true, name: true, openingBalance: true } },
           script: {
-            include: {
-              currency: true,
+            select: {
+              id: true,
+              shortName: true,
+              fullName: true,
+              lotSize: true,
+              currency: { select: { id: true, code: true, symbol: true } },
             },
           },
-          exchange: true,
+          exchange: { select: { id: true, code: true, name: true } },
         },
         orderBy: { tradeDate: 'asc' },
       }),
       prisma.closingRate.findMany({
         where: { rateDate: { gte: asOfStart }, isDeleted: false },
+        select: {
+          id: true,
+          rateDate: true,
+          rate: true,
+          securityName: true,
+          expiry: true,
+          scriptId: true,
+          exchangeId: true,
+        },
         orderBy: { rateDate: 'asc' },
       }),
     ]);

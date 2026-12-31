@@ -15,9 +15,8 @@ export const pool =
   new Pool({
     connectionString,
     max: process.env.PG_MAX_POOL ? parseInt(process.env.PG_MAX_POOL, 10) : 20,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
-    allowExitOnIdle: true,
+    idleTimeoutMillis: 60_000,
+    connectionTimeoutMillis: 8_000,
   });
 
 pool.on('error', (err) => {
