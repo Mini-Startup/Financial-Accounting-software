@@ -405,9 +405,20 @@ export function parseTradesWithDynamicTemplate(
       : String(Number((qtyNum * priceNum * marketLotNum).toFixed(4)));
 
     // Brokerage fee calculation
+    // Keep clnCommission as the raw column value when separate extra charge columns
+    // (clnExCharges, clnCharges1, clnCharges2) are mapped, so calculateBrokerBrokerage()
+    // sums all 4 columns once instead of double-counting.
     let commission = 0;
+    const rawClnCommission = parseNumeric(getCell('clnCommission', '0'));
+    const hasSeparateExtraCharges =
+      fieldIndexMap.has('clnExCharges') ||
+      fieldIndexMap.has('clnCharges1') ||
+      fieldIndexMap.has('clnCharges2');
+
     if (activeTemplate.brokerFeeFormula?.mode === 'NONE') {
       commission = 0;
+    } else if (hasSeparateExtraCharges) {
+      commission = rawClnCommission;
     } else if (brokerFeeIndices.length > 0) {
       for (const bIdx of brokerFeeIndices) {
         if (bIdx >= 0 && bIdx < fields.length) {
@@ -419,7 +430,7 @@ export function parseTradesWithDynamicTemplate(
         commission = commission * mult;
       }
     } else {
-      commission = parseNumeric(getCell('clnCommission', '0'));
+      commission = rawClnCommission;
     }
 
     const rawCP = getCell('callPut');
