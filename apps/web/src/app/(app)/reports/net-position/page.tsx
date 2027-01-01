@@ -267,7 +267,7 @@ export default function NetPositionReportPage() {
   };
 
   return (
-    <div className="w-full p-3 space-y-3">
+    <div className="w-full h-full min-h-0 flex flex-col gap-3 p-3 overflow-hidden">
       {/* Universal Drag & Drop File Listener on Open Position page */}
       <UniversalPageDropzone
         onFileDrop={handlePageFileDrop}
@@ -275,6 +275,8 @@ export default function NetPositionReportPage() {
         subtitle="Drop trade file or open position CSV anywhere to start import & validation"
       />
 
+      {/* ─── PINNED HEADER: COMPACT ACTIONS + CONTROLS BAR ─────────────────── */}
+      <div className="shrink-0 relative z-30 space-y-3">
       {/* ─── COMPACT ACTION STRIP (Heading lives in TopBar) ───────────────── */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 text-xs text-slate-600 flex-wrap">
@@ -344,7 +346,10 @@ export default function NetPositionReportPage() {
         searchPlaceholder="Filter entities or securities..."
         onResetFilters={handleResetFilters}
       />
+      </div>
 
+      {/* ─── SCROLLABLE REPORT BODY ────────────────────────────────────────── */}
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
       {/* ─── STATUS & CLOSING RATE INDICATOR ───────────────────────────────── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         {reportData && (
@@ -428,6 +433,7 @@ export default function NetPositionReportPage() {
           isLoading={false}
         />
       )}
+      </div>
 
       {/* Trade Import Modal (Mounted if trades file dropped on open position report) */}
       <TradeImportModal

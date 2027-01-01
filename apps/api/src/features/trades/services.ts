@@ -388,17 +388,21 @@ export class TradesService {
 
     if (params.fromDate || params.toDate) {
       const dateFilter: Prisma.DateTimeFilter = {};
-      if (params.fromDate) {
-        const from = parseFlexibleDate(String(params.fromDate));
+      // If only one date is selected (single-day filter), match that exact calendar day
+      // instead of leaving an open-ended range that pulls all later/earlier dates.
+      const effectiveFrom = params.fromDate || params.toDate;
+      const effectiveTo = params.toDate || params.fromDate;
+      if (effectiveFrom) {
+        const from = parseFlexibleDate(String(effectiveFrom));
         from.setUTCHours(0, 0, 0, 0);
         dateFilter.gte = from;
       }
-      if (params.toDate) {
-        const to = parseFlexibleDate(String(params.toDate));
+      if (effectiveTo) {
+        const to = parseFlexibleDate(String(effectiveTo));
         to.setUTCHours(23, 59, 59, 999);
         dateFilter.lte = to;
       }
-      where.tradeDate = dateFilter;
+      andClauses.push({ tradeDate: dateFilter });
     }
 
     const search = String(params.search || '').trim();

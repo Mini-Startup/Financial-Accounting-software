@@ -116,7 +116,7 @@ export function SettledTradesTable({ trades }: SettledTradesTableProps) {
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left border-collapse" style={{ minWidth: '1100px' }}>
             <thead>
-              <tr className="whitespace-nowrap bg-slate-50/95 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px] select-none sticky top-0 z-10 backdrop-blur-xs">
+              <tr className="whitespace-nowrap bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px] select-none sticky top-0 z-10">
                 <th className="py-3.5 px-3.5">Trade #</th>
                 <th className="py-3.5 px-3">Trade Date</th>
                 <th className="py-3.5 px-3">Type</th>

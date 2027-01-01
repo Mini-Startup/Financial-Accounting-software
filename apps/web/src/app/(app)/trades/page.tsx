@@ -16,7 +16,7 @@ export default async function TradesPage() {
     safeServerFetchList('/exchanges?active=true&limit=500'),
     safeServerFetchList('/account-masters/options'),
     safeServerFetchList('/scripts/options'),
-    safeServerFetchPaginated('/trades?settlementId=OPEN&limit=100&offset=0&sortKey=tradeDate&sortDir=desc'),
+    safeServerFetchPaginated('/trades?settlementId=OPEN&limit=900&offset=0&sortKey=tradeDate&sortDir=desc', 900),
     safeServerFetch('/settlement/settlements', []),
     safeServerFetchList('/expiry-dates?activeOnly=true&limit=500'),
   ]);

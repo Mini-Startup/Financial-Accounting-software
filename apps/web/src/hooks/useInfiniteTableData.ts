@@ -17,7 +17,7 @@ export interface UseInfiniteTableDataOptions<T, S = Record<string, unknown>> {
   initialSummary?: S;
   /** Row ID extractor for deduplication during infinite scroll */
   getId?: (item: T) => string;
-  /** Rows fetched per chunk (default 100) */
+  /** Rows fetched per chunk (default 900) */
   chunkSize?: number;
   /** If false, fetches a single fixed page instead of appending on scroll */
   infinite?: boolean;
@@ -59,7 +59,7 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
   initialMeta,
   initialSummary,
   getId = (item: any) => String(item?.id ?? ''),
-  chunkSize = 100,
+  chunkSize = 900,
   infinite = true,
   page = 1,
   pageSize = 50,
@@ -81,26 +81,48 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
 
   const abortRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
+  const isLoadingRef = useRef(false);
+  const isLoadingMoreRef = useRef(false);
+  const itemsLengthRef = useRef(initialData.length);
+  const hasMoreRef = useRef(Boolean(initialMeta?.hasMore));
   const sentinelRef = useRef<HTMLTableRowElement | HTMLDivElement | null>(null);
   const isFirstRender = useRef(true);
+
+  useEffect(() => {
+    itemsLengthRef.current = items.length;
+  }, [items.length]);
+
+  useEffect(() => {
+    hasMoreRef.current = Boolean(meta.hasMore);
+  }, [meta.hasMore]);
+
   const effectiveLimit = infinite ? chunkSize : pageSize;
   const serializedParams = JSON.stringify({ params, infinite, page, effectiveLimit });
   const prevSerialized = useRef(serializedParams);
 
   const fetchSlice = useCallback(
     async (offset: number, append: boolean) => {
-      const myRequestId = ++requestIdRef.current;
-      // Abort any previous in-flight request (both fresh filter fetches and append chunks)
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
+      // Never start overlapping append requests (prevents self-abort hang on scroll!)
+      if (append && (isLoadingRef.current || isLoadingMoreRef.current)) {
+        return;
+      }
 
+      const myRequestId = ++requestIdRef.current;
+
+      // Only abort in-flight requests when starting a fresh filter/sort/search/page fetch
       if (!append) {
+        abortRef.current?.abort();
+        isLoadingRef.current = true;
+        isLoadingMoreRef.current = false;
         setIsLoading(true);
         setIsLoadingMore(false);
       } else {
+        isLoadingMoreRef.current = true;
         setIsLoadingMore(true);
       }
+
+      const controller = new AbortController();
+      abortRef.current = controller;
       setError(null);
 
       try {
@@ -117,7 +139,10 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
         const rows = Array.isArray(json?.data) ? json.data : [];
 
         setItems((prev) => {
-          if (!append) return rows;
+          if (!append) {
+            itemsLengthRef.current = rows.length;
+            return rows;
+          }
           const seen = new Set(prev.map(getId));
           const merged = [...prev];
           for (const row of rows) {
@@ -127,16 +152,24 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
               merged.push(row);
             }
           }
+          itemsLengthRef.current = merged.length;
           return merged;
         });
-        setMeta(
-          json?.meta || {
-            total: rows.length,
-            limit: effectiveLimit,
-            offset,
-            hasMore: false,
-          }
-        );
+
+        const nextTotal = json?.meta?.total ?? (append ? offset + rows.length : rows.length);
+        const nextHasMore =
+          typeof json?.meta?.hasMore === 'boolean'
+            ? json.meta.hasMore && rows.length > 0
+            : offset + rows.length < nextTotal && rows.length > 0;
+
+        hasMoreRef.current = nextHasMore;
+        setMeta({
+          ...(json?.meta || {}),
+          total: nextTotal,
+          limit: effectiveLimit,
+          offset,
+          hasMore: nextHasMore,
+        });
         if (json?.summary !== undefined) {
           setSummary(json.summary);
         }
@@ -146,6 +179,8 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
         setError(err?.message || 'Failed to load data');
       } finally {
         if (requestIdRef.current === myRequestId) {
+          isLoadingRef.current = false;
+          isLoadingMoreRef.current = false;
           setIsLoading(false);
           setIsLoadingMore(false);
         }
@@ -169,31 +204,35 @@ export function useInfiniteTableData<T, S = Record<string, unknown>>({
   }, [serializedParams, infinite, page, effectiveLimit, fetchSlice]);
 
   const loadMore = useCallback(() => {
-    if (!infinite || isLoading || isLoadingMore || !meta.hasMore) return;
-    fetchSlice(items.length, true);
-  }, [infinite, isLoading, isLoadingMore, meta.hasMore, items.length, fetchSlice]);
+    if (!infinite || isLoadingRef.current || isLoadingMoreRef.current || !hasMoreRef.current) return;
+    fetchSlice(itemsLengthRef.current, true);
+  }, [infinite, fetchSlice]);
+
+  // Keep a stable ref to loadMore so IntersectionObserver never churns or misses a trigger
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
 
   // IntersectionObserver bound to inner `.fin-table-scroll` container
   useEffect(() => {
-    if (!infinite || !meta.hasMore) return;
+    if (!infinite || !meta.hasMore || isLoading || isLoadingMore) return;
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          loadMore();
+          loadMoreRef.current();
         }
       },
       {
         root: scrollRootRef?.current || null,
-        rootMargin: '250px',
-        threshold: 0.05,
+        rootMargin: '400px',
+        threshold: 0,
       }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [infinite, meta.hasMore, loadMore, scrollRootRef, items.length]);
+  }, [infinite, meta.hasMore, isLoading, isLoadingMore, scrollRootRef, items.length]);
 
   const refetch = useCallback(() => {
     const offset = infinite ? 0 : Math.max(0, (page - 1) * effectiveLimit);

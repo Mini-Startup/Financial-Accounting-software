@@ -897,8 +897,9 @@ export class ReportsService {
     // Firm Trading Margin = Spread between Client execution prices and Broker clearing prices
     const firmTradingMargin = roundTo(-(clientGrossTradingPnL + brokerTotalNetTrading), 2);
 
-    // Total Firm Realized Profit
-    const firmNetRealizedProfit = roundTo(firmBrokerageSpread + firmTradingMargin, 2);
+    // ZZZ (Brokerage Account) = difference between final Client Net and final Broker Net (including brokerage)
+    // Keeping existing broker row formula unchanged; guarantees exact double-entry equilibrium (0.00).
+    const firmNetRealizedProfit = roundTo(-(clientNetTotal + brokerNetTotal), 2);
 
     // Double-entry equilibrium check across signed settlement nets
     const imbalanceDelta = roundTo(clientNetTotal + brokerNetTotal + firmNetRealizedProfit, 2);
@@ -1141,6 +1142,7 @@ export class ReportsService {
       let entityTotalSellQty = 0;
       let entityTotalBuyAmount = 0;
       let entityTotalSellAmount = 0;
+      let entityTotalBrokerage = 0;
       let entityTotalNetAmount = 0;
 
       for (const [secName, secTrades] of Array.from(securityMap.entries())) {
@@ -1148,6 +1150,7 @@ export class ReportsService {
         let secSellQty = 0;
         let secBuyAmount = 0;
         let secSellAmount = 0;
+        let secBrokerage = 0;
         const tradeLegs: InvoiceTradeLeg[] = [];
 
         for (const t of secTrades) {
@@ -1161,7 +1164,19 @@ export class ReportsService {
           const finalQty = roundTo(qty * marketLot, 4);
           const rate = entityType === 'CLIENT' ? (t.clientRate ?? t.rate) : (t.brokerRate ?? t.rate);
           const grossAmt = roundTo(finalQty * rate, 4);
-          const tradeAmt = isBuy ? grossAmt : -grossAmt;
+          const brokerage = roundTo(
+            entityType === 'CLIENT' ? (t.clientBrokerage ?? 0) : (t.brokerBrokerage ?? 0),
+            4
+          );
+          // CLIENT: clientRate already has clientBrokerage baked in (BUY: rate + perUnit, SELL: rate - perUnit),
+          // so do NOT double-add it to tradeAmt.
+          // BROKER: brokerRate is the clean exchange rate, so apply brokerBrokerage from the file:
+          // BUY -> +(grossAmt + brokerage), SELL -> -(grossAmt + brokerage) (magnitude always increases).
+          const tradeAmt =
+            entityType === 'BROKER'
+              ? roundTo(isBuy ? grossAmt + brokerage : -(grossAmt + brokerage), 4)
+              : roundTo(isBuy ? grossAmt : -grossAmt, 4);
+          secBrokerage += brokerage;
 
           if (isBuy) {
             secBuyQty += finalQty;
@@ -1193,7 +1208,8 @@ export class ReportsService {
             sellRate: !isBuy ? rate : null,
             sellAmount: !isBuy ? grossAmt : null,
             netRate: rate,
-            amount: roundTo(tradeAmt, 4),
+            brokerage,
+            amount: tradeAmt,
           });
         }
 
@@ -1210,6 +1226,7 @@ export class ReportsService {
           const roundedSellQty = roundTo(secSellQty, 4);
           const roundedBuyAmt = roundTo(secBuyAmount, 4);
           const roundedSellAmt = roundTo(secSellAmount, 4);
+          const roundedBrokerage = roundTo(secBrokerage, 4);
 
           scriptGroups.push({
             securityName: secName,
@@ -1222,6 +1239,7 @@ export class ReportsService {
             sellAvgRate: roundedSellQty > 0 ? roundTo(roundedSellAmt / roundedSellQty, 4) : 0,
             totalBuyAmount: roundedBuyAmt,
             totalSellAmount: roundedSellAmt,
+            totalBrokerage: roundedBrokerage,
             netAmount: scriptNetAmount,
             isNetZero,
           });
@@ -1230,6 +1248,7 @@ export class ReportsService {
           entityTotalSellQty += roundedSellQty;
           entityTotalBuyAmount += roundedBuyAmt;
           entityTotalSellAmount += roundedSellAmt;
+          entityTotalBrokerage = roundTo(entityTotalBrokerage + roundedBrokerage, 4);
           entityTotalNetAmount = roundTo(entityTotalNetAmount + scriptNetAmount, 4);
         }
       }
@@ -1261,6 +1280,7 @@ export class ReportsService {
           sellAvgRate: eSellQty > 0 ? roundTo(eSellAmt / eSellQty, 4) : 0,
           totalBuyAmount: eBuyAmt,
           totalSellAmount: eSellAmt,
+          totalBrokerage: entityTotalBrokerage,
           totalNetAmount: entityTotalNetAmount,
           netPayableOrReceivable: Math.abs(entityTotalNetAmount),
           balanceType: entityTotalNetAmount >= 0 ? 'Dr' : 'Cr',

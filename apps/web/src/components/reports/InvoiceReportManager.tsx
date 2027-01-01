@@ -381,11 +381,13 @@ export function InvoiceReportManager() {
   };
 
   return (
-    <div className="space-y-3 p-3">
-      <MarketLotFallbackAlert scripts={invoiceData?.lotFallbackScripts} />
+    <div className="h-full min-h-0 flex flex-col gap-3 p-3 overflow-hidden">
+      <div className="shrink-0">
+        <MarketLotFallbackAlert scripts={invoiceData?.lotFallbackScripts} />
+      </div>
 
-      {/* ── Sticky Control & Filter Toolbar (Single Unified Header Row) ──── */}
-      <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm px-3.5 py-2.5 rounded-xl border border-slate-200/90 shadow-xs">
+      {/* ── Control & Filter Toolbar (Pinned above scroll container) ─────── */}
+      <div className="shrink-0 relative z-30 bg-white px-3.5 py-2.5 rounded-xl border border-slate-200/90 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Left: Entity Type Toggle & Entity/Settlement Dropdowns */}
           <div className="flex items-center gap-2 flex-wrap min-w-0">
@@ -514,7 +516,8 @@ export function InvoiceReportManager() {
         </div>
       </div>
 
-      {/* ── Main Invoices View ─────────────────────────────────────────────── */}
+      {/* ── Main Invoices View (Independent Scroll Container) ──────────────── */}
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
       {isLoading ? (
         <ReportAccordionSkeleton groups={10} />
       ) : filteredInvoices.length === 0 ? (
@@ -593,7 +596,7 @@ export function InvoiceReportManager() {
                     {/* Data Table: Script-by-Script Breakdown with Buy Qty/Rate/Amt + Sell Qty/Rate/Amt + Net */}
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs border-collapse">
-                        <thead className="sticky top-0 z-10 bg-slate-50/95">
+                        <thead className="sticky top-0 z-10 bg-slate-50">
                           <tr className="border-b border-slate-200 text-slate-700 font-bold uppercase text-[10.5px] tracking-wider select-none whitespace-nowrap">
                             <th className="py-2.5 px-3 text-left">Exch</th>
                             <th className="py-2.5 px-3 text-left">Exp. Date</th>
@@ -776,6 +779,9 @@ export function InvoiceReportManager() {
                           )}>
                             {formatNum(invoice.netPayableOrReceivable, 2)} {invoice.balanceType}
                           </div>
+                          <div className="text-[11px] font-mono font-semibold text-slate-500 mt-0.5">
+                            + {formatNum(invoice.totalBrokerage ?? 0, 2)} Brokerage
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -786,6 +792,7 @@ export function InvoiceReportManager() {
           })}
         </div>
       )}
+      </div>
     </div>
   );
 }

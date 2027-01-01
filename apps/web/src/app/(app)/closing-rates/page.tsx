@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function ClosingRatesPage() {
   const [closingRatesRes, exchanges, scripts, currencies, accounts] = await Promise.all([
-    safeServerFetchPaginated('/closing-rates?limit=100&offset=0&groupBy=DATE'),
+    safeServerFetchPaginated('/closing-rates?limit=900&offset=0&groupBy=DATE', 900),
     safeServerFetchList('/exchanges?active=true&limit=500'),
     safeServerFetchList('/scripts/options'),
     safeServerFetchList('/currencies?limit=500'),

@@ -257,6 +257,8 @@ export function TradesPageManager({
       fromDate: fromDate || undefined,
       toDate: toDate || undefined,
       search: searchQuery.trim() || undefined,
+      sortKey: sortKey || 'tradeDate',
+      sortDir: sortDir || 'desc',
       advancedConditions:
         advancedConditions.length > 0 ? JSON.stringify(advancedConditions) : undefined,
     }),
@@ -273,6 +275,8 @@ export function TradesPageManager({
       fromDate,
       toDate,
       searchQuery,
+      sortKey,
+      sortDir,
       advancedConditions,
     ]
   );
@@ -294,10 +298,10 @@ export function TradesPageManager({
     initialData: initialTrades,
     initialMeta,
     initialSummary,
-    chunkSize: 100,
+    chunkSize: 900,
     infinite: isInfiniteMode,
     page: currentPage,
-    pageSize: isInfiniteMode ? 100 : pageSize,
+    pageSize: isInfiniteMode ? 900 : pageSize,
     scrollRootRef: scrollContainerRef,
   });
 
@@ -537,13 +541,10 @@ export function TradesPageManager({
     }
   };
 
-  // Server-backed filters + instant client-side sorting (zero loading flash on sort!)
+  // Server-backed filters + server-backed sorting across ENTIRE DB (returns first 900 sorted/filtered rows)
   const filteredTrades = trades;
   const totalItems = tradesMeta.total ?? trades.length;
-  const paginatedTrades = useMemo(
-    () => (sortKey ? sortRecords(trades, sortKey, sortDir) : trades),
-    [trades, sortKey, sortDir]
-  );
+  const paginatedTrades = trades;
 
   // DB-wide summary stats (clientRate ONLY; falls back cleanly if summary absent)
   const visibleStats = useMemo(() => {
@@ -1053,31 +1054,9 @@ export function TradesPageManager({
               onChange={(val) => {
                 const nextVal = val || 'OPEN';
                 setSettlementFilter(nextVal);
-                if (nextVal !== 'OPEN') {
-                  setFromDate('');
-                  setToDate('');
-                } else {
-                  const openTrades = (trades || []).filter((t: any) => isOpenTrade(t) && t.tradeDate);
-                  if (openTrades.length > 0) {
-                    setFromDate(
-                      openTrades.reduce((min: string, t: any) => {
-                        const parts = parseTradeDateString(t.tradeDate);
-                        if (!parts) return min;
-                        return !min || parts.yyyyMmDd < min ? parts.yyyyMmDd : min;
-                      }, '')
-                    );
-                    setToDate(
-                      openTrades.reduce((max: string, t: any) => {
-                        const parts = parseTradeDateString(t.tradeDate);
-                        if (!parts) return max;
-                        return !max || parts.yyyyMmDd > max ? parts.yyyyMmDd : max;
-                      }, '')
-                    );
-                  } else {
-                    setFromDate('');
-                    setToDate('');
-                  }
-                }
+                // Clear explicit date range on cycle switch so backend always returns the full DB cycle/open view
+                setFromDate('');
+                setToDate('');
                 setCurrentPage(1);
               }}
               placeholder="Settlement"
@@ -1756,7 +1735,7 @@ export function TradesPageManager({
                       {isLoadingMore ? (
                         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200/80 text-xs font-semibold text-[#2652C8] shadow-2xs">
                           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>Loading next 100 trades…</span>
+                          <span>Loading next 900 trades…</span>
                         </div>
                       ) : (
                         <button

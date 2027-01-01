@@ -109,8 +109,10 @@ export function ClosingRateDataTable({
       securityNames: securityNameFilter,
       expiries: expiryFilter,
       groupBy,
+      sortKey: sortKey || 'rateDate',
+      sortDir: sortDir || 'desc',
     }),
-    [searchQuery, dateFilter, exchangeFilter, scriptFilter, securityNameFilter, expiryFilter, groupBy]
+    [searchQuery, dateFilter, exchangeFilter, scriptFilter, securityNameFilter, expiryFilter, groupBy, sortKey, sortDir]
   );
 
   const {
@@ -128,10 +130,10 @@ export function ClosingRateDataTable({
     params: queryParams,
     initialData: initialClosingRates,
     initialMeta,
-    chunkSize: 100,
+    chunkSize: 900,
     infinite: isInfiniteMode,
     page: currentPage,
-    pageSize: isInfiniteMode ? 100 : pageSize,
+    pageSize: isInfiniteMode ? 900 : pageSize,
     scrollRootRef: scrollContainerRef,
   });
 
@@ -300,16 +302,11 @@ export function ClosingRateDataTable({
     return src.map((e) => ({ value: e, label: formatDateToDDMMMYYYY(e) || e }));
   }, [filterOpts.expiries, ratesList]);
 
-  // Instant in-memory sorting (zero loading state on sort!)
-  const sortedRatesList = useMemo(
-    () => (sortKey ? sortRecords(ratesList, sortKey, sortDir) : ratesList),
-    [ratesList, sortKey, sortDir]
-  );
-
+  // Server-backed sorting across entire DB (returns first 900 sorted/filtered rows)
   const groupedRates = useMemo(() => {
-    if (groupBy === 'NONE') return [{ key: '__ALL__', label: '', items: sortedRatesList }];
+    if (groupBy === 'NONE') return [{ key: '__ALL__', label: '', items: ratesList }];
     const map = new Map<string, { key: string; label: string; items: any[] }>();
-    for (const item of sortedRatesList) {
+    for (const item of ratesList) {
       const k =
         groupBy === 'DATE'
           ? formatDateForInput(item.rateDate) || 'Unknown'
@@ -322,7 +319,7 @@ export function ClosingRateDataTable({
       map.get(k)!.items.push(item);
     }
     return Array.from(map.values());
-  }, [sortedRatesList, groupBy]);
+  }, [ratesList, groupBy]);
 
   const toggleGroup = (key: string) => {
     setCollapsedGroups((prev) => {
@@ -598,7 +595,7 @@ export function ClosingRateDataTable({
                     {isLoadingMore ? (
                       <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200/80 text-xs font-semibold text-[#2652C8] shadow-2xs">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Loading next 100 rates…</span>
+                        <span>Loading next 900 rates…</span>
                       </div>
                     ) : (
                       <button

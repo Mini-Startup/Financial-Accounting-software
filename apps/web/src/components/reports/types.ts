@@ -251,6 +251,7 @@ export interface InvoiceTradeLeg {
   sellRate: number | null;
   sellAmount: number | null;
   netRate: number;
+  brokerage: number;
   amount: number;
 }
 
@@ -265,6 +266,7 @@ export interface InvoiceScriptGroup {
   sellAvgRate: number;
   totalBuyAmount: number;
   totalSellAmount: number;
+  totalBrokerage: number;
   netAmount: number;
   isNetZero: boolean;
 }
@@ -286,6 +288,7 @@ export interface InvoiceEntityGroup {
   sellAvgRate: number;
   totalBuyAmount: number;
   totalSellAmount: number;
+  totalBrokerage: number;
   totalNetAmount: number;
   netPayableOrReceivable: number;
   balanceType: BalanceType;

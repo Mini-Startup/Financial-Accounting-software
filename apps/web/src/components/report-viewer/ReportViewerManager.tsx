@@ -361,6 +361,12 @@ export function ReportViewerManager() {
           s.totalSellQty,
           s.netAmount.toFixed(2),
         ]);
+        rows.push([
+          '+ Brokerage Included',
+          '',
+          '',
+          (inv.totalBrokerage ?? 0).toFixed(2),
+        ]);
         totalRows += rows.length;
 
         const subtotalRow: (string | number)[] = [
